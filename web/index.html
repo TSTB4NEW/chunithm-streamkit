@@ -31,8 +31,8 @@
 
   /* OBS 源：不做缩放适配，按 1:1 像素渲染（避免整页 zoom 导致贴图发虚） */
   html.skin-game body { --panel-w: 570px; --ui-scale: 1; }
-  /* 给骑在卡片边缘上的品牌留出溢出空间 */
-  html.skin-game body { padding-top: 84px; }
+  /* 顶部只留品牌骑跨的高度：logo 从画布 0 开始，卡片上沿切过 logo 中段 */
+  html.skin-game body { padding-top: 46px; }
   html.skin-game .jcell { width: 268px; height: 39px; background-size: 268px 39px; }
   html.skin-game .judges { gap: 4px 8px; }
   #stack {
@@ -60,8 +60,8 @@
     .qminis { flex-basis: 46px; }
     .qmini { width: 46px; height: 44px; flex-basis: 44px; }
     .qslot.expanded .art { width: 84px; height: 84px; flex-basis: 84px; }
-    .qslot.expanded .qt { font-size: 15px; }
-    .qslot.expanded .qd { font-size: 12px; }
+    .qslot.expanded .qt { font-size: 17px; }
+    .qslot.expanded .qd { font-size: 15px; }
     .qslot.expanded .qexp .er { font-size: 9px; }
     #tip { max-width: 200px; }
   }
@@ -82,8 +82,8 @@
   html.mobile .qminis { flex-basis: 46px; }
   html.mobile .qmini { width: 46px; height: 44px; flex-basis: 44px; }
   html.mobile .qslot.expanded .art { width: 84px; height: 84px; flex-basis: 84px; }
-  html.mobile .qslot.expanded .qt { font-size: 15px; }
-  html.mobile .qslot.expanded .qd { font-size: 12px; }
+  html.mobile .qslot.expanded .qt { font-size: 17px; }
+  html.mobile .qslot.expanded .qd { font-size: 15px; }
   html.mobile .qslot.expanded .qexp .er { font-size: 9px; }
   html.mobile #tip { max-width: 200px; }
 
@@ -92,6 +92,9 @@
     html.mobile .song { margin-top: 6px; gap: 8px; }
     html.mobile .title { font-size: 18px; }
     html.mobile .mc-list { max-height: 96px; }
+    html.mobile .mc-row { font-size: 15px; }
+    html.mobile .mc-row b { font-size: 14px; max-width: 120px; }
+    html.mobile .mc-row span { font-size: 15px; }
   }
 
   .mobileChat { display: none; }
@@ -108,9 +111,9 @@
   .mc-head span { font-size: 11px; font-weight: 700; color: #dfe6ff; }
   .mc-head em { font-style: normal; font-size: 8px; color: #7f88a3; }
   .mc-list { display: flex; flex-direction: column; gap: 5px; max-height: 160px; overflow-y: auto; }
-  .mc-row { display: flex; gap: 7px; font-size: 12px; line-height: 1.4; min-width: 0; }
-  .mc-row b { flex: 0 0 auto; max-width: 96px; color: #ffcf3a; font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mc-row span { color: #d5daea; min-width: 0; font-size: 12px; word-break: break-word; }
+  .mc-row { display: flex; gap: 8px; font-size: 14px; line-height: 1.45; min-width: 0; }
+  .mc-row b { flex: 0 0 auto; max-width: 112px; color: #9a5b00; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mc-row span { color: #2b303b; min-width: 0; font-size: 14px; word-break: break-word; }
   .mc-send { display: flex; gap: 6px; margin-top: 7px; }
   .mc-send input {
     flex: 1 1 auto; min-width: 0;
@@ -443,44 +446,425 @@
     transform: translateY(-50%) scale(.9); transform-origin: left center;
     background: var(--panel) no-repeat center / 265px 157px;
   }
-  /* 右侧：LATE / FAST 双向条形图（以中线为轴，左偏=late 右偏=fast） */
+  /* 右侧：还原游戏「判定详细表示」面板（素材取自 CHU_UI_Result_01_v16） */
   html.skin-game .jchart {
-    position: absolute; right: 18px; top: calc(50% + 22px);
-    width: 250px; transform: translateY(-50%); z-index: 1;
-    display: flex; flex-direction: column; gap: 9px;
+    position: absolute; right: 16px; top: calc(50% + 27px);
+    width: 253px; height: 175px; z-index: 1;
+    transform: translateY(-50%);
   }
-  html.skin-game .jrow { display: flex; align-items: center; gap: 8px; }
-  html.skin-game .jlab {
-    width: 22px; font-size: 11px; font-weight: 900; color: #8a7f95;
-    letter-spacing: .5px; text-align: right;
+  html.skin-game .jpanel {
+    position: absolute; left: 0; top: 0;
+    width: 408px; height: 282px;
+    transform: scale(.62); transform-origin: top left;
   }
-  html.skin-game .jtrack {
-    position: relative; flex: 1 1 auto; height: 13px; border-radius: 7px;
-    background: rgba(120,100,130,.10); overflow: hidden;
+  html.skin-game .jpbg { position: absolute; left: 0; top: 0; width: 408px; height: 282px; display: block; }
+  html.skin-game .jcol { position: absolute; top: 4px; height: 188px; }
+  html.skin-game .jcol .jbar {
+    position: absolute; bottom: 22px; width: 30px; height: 2px;
+    background-repeat: repeat-y; background-position: bottom center;
+    background-size: 100% 6px;
+    transition: height .35s cubic-bezier(.3,.8,.3,1);
   }
-  html.skin-game .jaxis {
-    position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
-    background: rgba(255,255,255,.9);
+  /* 柱身直接用游戏素材（红色/黄色/蓝色细条，切自 CHU_UI_Result_01_v16） */
+  html.skin-game .jcol[data-col="0"] .jbar { background-image: var(--bar-red, linear-gradient(#ff5a44,#b42216)); filter: drop-shadow(0 0 4px rgba(239,74,51,.85)); }
+  html.skin-game .jcol[data-col="1"] .jbar { background-image: var(--bar-yellow, linear-gradient(#ffe94a,#c9a400)); filter: drop-shadow(0 0 4px rgba(242,206,22,.85)); }
+  html.skin-game .jcol[data-col="2"] .jbar { background-image: var(--bar-blue, linear-gradient(#4fb6ff,#0a4fd0)); filter: drop-shadow(0 0 4px rgba(30,144,255,.85)); }
+  html.skin-game .jcol .jb-l { left: 50%; margin-left: -34px; }
+  html.skin-game .jcol .jb-f { left: 50%; margin-left: 6px; }
+  html.skin-game .jcol .jn {
+    position: absolute; bottom: 2px; line-height: 0;
+    display: flex; align-items: center;
   }
-  html.skin-game .jbl, html.skin-game .jbr {
-    position: absolute; top: 0; bottom: 0; width: 0;
-    transition: width .35s cubic-bezier(.3,.8,.3,1);
+  html.skin-game .jcol .jn img { height: 15px; width: auto; display: block;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.85)) drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+  html.skin-game .jcol .jn-l { left: 50%; margin-left: -28px; }
+  /* 右列在游戏里是镜像布局：FAST 在左、LATE 在右（与左右两侧的旋转文字一致） */
+  html.skin-game .jcol .jn-f { left: 50%; margin-left: 10px; }
+  html.skin-game .jfoot b img.jfnimg { height: 22px; width: auto; vertical-align: -4px; margin-right: 2px;
+    filter: brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+  html.skin-game .jfoot {
+    position: absolute; left: 0; top: 241px; width: 408px; height: 40px;
   }
-  html.skin-game .jbl { right: 50%; border-radius: 7px 0 0 7px;
-    background: linear-gradient(90deg, #ff9a7a, #f0442c); }
-  html.skin-game .jbr { left: 50%; border-radius: 0 7px 7px 0;
-    background: linear-gradient(90deg, #2f7dff, #7cc4ff); }
-  html.skin-game .jcnt { width: 52px; display: flex; align-items: baseline; gap: 3px; }
-  html.skin-game .jcnt b { font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; }
-  html.skin-game .jcnt .cl { color: #ef5a44; }
-  html.skin-game .jcnt .cr { color: #2f7dff; }
-  html.skin-game .jcnt em { font-style: normal; font-size: 9px; color: #b6acbd; }
-  html.skin-game .jlegend { display: flex; justify-content: space-between; padding-left: 28px; }
-  html.skin-game .jlegend .lg {
-    font-size: 9px; font-weight: 800; letter-spacing: 1px;
+  html.skin-game .jfoot b {
+    position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; font-weight: 900;
+    color: #fff; line-height: 1; text-shadow: 0 2px 3px rgba(0,0,0,.35);
+    font-variant-numeric: tabular-nums;
   }
-  html.skin-game .jlegend .lg.l { color: #ef5a44; }
-  html.skin-game .jlegend .lg.r { color: #2f7dff; }
+  html.skin-game .jfn-l { left: 150px; }
+  html.skin-game .jfn-f { left: 352px; }
+  html.skin-game .jcell { width: 268px; height: 39px; background-size: 268px 39px; }
+  html.skin-game .judges { gap: 4px 8px; }
+  #stack {
+    position: relative;
+    background: var(--bg);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 12px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 24px rgba(0,0,0,.45);
+    overflow: hidden;
+  }
+
+  /* 手机/窄屏：不再按 570px 缩放，直接铺满设备宽度 */
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    html.mobile #panel { padding: 6px 10px 8px; }
+    html.mobile .song { margin-top: 6px; gap: 8px; }
+    html.mobile .title { font-size: 18px; }
+    html.mobile .mc-list { max-height: 96px; }
+    html.mobile .mc-row { font-size: 15px; }
+    html.mobile .mc-row b { font-size: 14px; max-width: 120px; }
+    html.mobile .mc-row span { font-size: 15px; }
+  }
+
+  .mobileChat { display: none; }
+  html.mobile .mobileChat {
+    display: block;
+    border-top: 1px solid rgba(255,255,255,.08);
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.02);
+  }
+  .mc-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .mc-head span { font-size: 11px; font-weight: 700; color: #dfe6ff; }
+  .mc-head em { font-style: normal; font-size: 8px; color: #7f88a3; }
+  .mc-list { display: flex; flex-direction: column; gap: 5px; max-height: 160px; overflow-y: auto; }
+  .mc-row { display: flex; gap: 8px; font-size: 14px; line-height: 1.45; min-width: 0; }
+  .mc-row b { flex: 0 0 auto; max-width: 112px; color: #9a5b00; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mc-row span { color: #2b303b; min-width: 0; font-size: 14px; word-break: break-word; }
+  .mc-send { display: flex; gap: 6px; margin-top: 7px; }
+  .mc-send input {
+    flex: 1 1 auto; min-width: 0;
+    height: 30px; padding: 0 9px;
+    border: 1px solid rgba(255,255,255,.18); border-radius: 6px;
+    background: rgba(0,0,0,.28); color: #eef2ff;
+    font-size: 11px; font-family: inherit; outline: none;
+  }
+  .mc-send input:focus { border-color: rgba(255,207,58,.65); }
+  .mc-send button {
+    flex: 0 0 52px; height: 30px;
+    border: 1px solid rgba(255,255,255,.22); border-radius: 6px;
+    background: rgba(255,255,255,.10); color: #eef2ff;
+    font-size: 11px; font-weight: 700; font-family: inherit; cursor: pointer;
+  }
+  .mc-send button:disabled { opacity: 0.50; }
+  .mc-status { min-height: 12px; margin-top: 3px; font-size: 9px; color: #ff8a8a; }
+  .mc-status.ok { color: #9fe6b8; }
+  #stack:has(#panel.hidden):has(#queuePanel.hidden) { display: none; }
+  #panel {
+    padding: 12px 16px 16px;
+    transition: opacity .35s ease, border-color .35s ease;
+    overflow: hidden;
+  }
+  #panel.hidden { display: none; }
+
+  /* 歌曲区：封面左、文字右；难度栏在文字列底部，与封面底部对齐 */
+  .song { display: flex; gap: 12px; align-items: stretch; margin-top: 20px; }
+  .songtext {
+    flex: 1 1 auto; min-width: 0;
+    display: flex; flex-direction: column; align-items: stretch;
+  }
+  .title {
+    font-size: 26px; font-weight: 700; line-height: 1.3;
+    text-shadow: 0 1px 4px rgba(0,0,0,.8);
+    overflow: hidden; white-space: nowrap;
+  }
+  .artist {
+    font-size: 15px; color: #b9bfd4; margin-top: auto;
+    overflow: hidden; white-space: nowrap; text-align: left;
+  }
+  .jacket {
+    width: 142px; height: 142px; flex: 0 0 142px;
+    border-radius: 8px; object-fit: cover;
+    background: rgba(255,255,255,.06);
+    box-shadow: 0 2px 10px rgba(0,0,0,.5);
+  }
+  .standbyart {
+    width: 142px; height: 142px; flex: 0 0 142px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, #141826 0%, #0a0c14 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    box-shadow: inset 0 0 32px rgba(0,0,0,.65);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 11px;
+  }
+  .standbyart .eq { display: flex; gap: 4px; align-items: flex-end; height: 40px; }
+  .standbyart .eq i {
+    width: 4px; height: 100%; border-radius: 2px;
+    background: #596179; transform-origin: bottom;
+    animation: eqbar 1.15s ease-in-out infinite;
+  }
+  .standbyart .eq i:nth-child(1) { animation-delay: -.9s; }
+  .standbyart .eq i:nth-child(2) { animation-delay: -.55s; }
+  .standbyart .eq i:nth-child(3) { animation-delay: -.25s; }
+  .standbyart .eq i:nth-child(4) { animation-delay: -.7s; }
+  .standbyart .eq i:nth-child(5) { animation-delay: -.4s; }
+  @keyframes eqbar {
+    0%, 100% { transform: scaleY(.28); opacity: 0.50; }
+    50%      { transform: scaleY(.95); opacity: 1; }
+  }
+  .standbyart .slogo {
+    font-size: 9px; font-weight: 700; letter-spacing: 2.2px;
+    color: #5d6680;
+  }
+  .standby-diffs {
+    width: 100%; height: 64px; margin-top: 8px;
+    display: flex; gap: 6px;
+  }
+  .standby-diffs b {
+    flex: 1 1 0; display: flex; align-items: center; justify-content: center;
+    border: 3px solid rgba(255,255,255,.16); border-radius: 4px;
+    background: rgba(255,255,255,.02);
+    color: rgba(255,255,255,.22); font-size: 18px; font-weight: 700;
+    transform: skewX(-12deg);
+  }
+  .badges { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; font-weight: 700; letter-spacing: .4px;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(255,255,255,.08); color: #c6cbe0;
+  }
+  .badge.demo { background: rgba(255,90,90,.18); color: #ff6a6a; }
+  #srbar {
+    display: flex; align-items: center;
+    padding: 8px 14px 10px;
+  }
+  .srtoggle {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid #e6ddcf; border-radius: 999px;
+    background: rgba(255,255,255,.85);
+    padding: 3px 7px; cursor: pointer; font-family: inherit;
+    transition: border-color .45s ease, background .45s ease;
+  }
+  .srtoggle .lbl {
+    font-size: 9px; font-weight: 700; letter-spacing: .3px;
+    color: #aeb6cc;
+  }
+  .srtoggle .sw {
+    width: 24px; height: 13px; border-radius: 999px;
+    background: rgba(255,255,255,.14); position: relative;
+    transition: background .45s ease;
+  }
+  .srtoggle .sw i {
+    position: absolute; left: 2px; top: 2px;
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #9aa3b8; transition: left .45s ease, background .45s ease;
+  }
+  .srtoggle.on {
+    border-color: rgba(255,255,255,.34);
+    background: rgba(255,255,255,.05);
+  }
+  .srtoggle.on .lbl { color: #e6eaf4; }
+  .srtoggle.on .sw { background: #c9d0e0; }
+  .srtoggle.on .sw i { left: 13px; background: #11131c; }
+  #panel.preview .jacket { filter: brightness(.88); }
+
+  /* 超长曲名 / 曲师：由 JS 统一调度滚动节奏 */
+  .marq-inner { display: inline-block; white-space: nowrap; will-change: transform; }
+  .title, .artist { transition: opacity .3s ease; }
+
+  /* 切歌：曲名区从左滑入、封面从右滑入（慢→快→慢） */
+  @keyframes slideInLeft {
+    from { opacity: 0; transform: translateX(-30px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes slideInRight {
+    from { opacity: 0; transform: translateX(30px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes fadeRow {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  /* 切歌：先淡出 → 换内容 → 左右内滑淡入（慢→快→慢） */
+  #panel.song-fade .song,
+  #panel.song-fade .diffrow {
+    opacity: 0;
+    transition: opacity .17s ease;
+  }
+  #panel.song-in .songtext {
+    animation: slideInLeft .36s cubic-bezier(.65, 0, .35, 1) both;
+  }
+  #panel.song-in .jacket {
+    animation: slideInRight .36s cubic-bezier(.65, 0, .35, 1) both;
+  }
+  #panel.song-in .diffrow {
+    animation: fadeRow .32s cubic-bezier(.65, 0, .35, 1) .07s both;
+  }
+  .jacket { transition: opacity .35s ease, transform .35s ease; }
+
+  /* 6 档难度：平行四边形；绿/黄上下叠成一列以缩短总长 */
+  .diffrow {
+    display: flex; gap: 8px; margin-top: auto; padding: 9px 0 0;
+    align-items: stretch;
+    height: 76px;
+  }
+  .diffstack {
+    flex: .78 1 0; min-width: 0;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .diffstack .diffseg { flex: 1 1 0; font-size: 15px; }
+  .diffseg {
+    flex: 1 1 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-width: 0;
+    border-radius: 4px;
+    padding: 2px;
+    font-size: 22px; font-weight: 700;
+    letter-spacing: .2px;
+    border: 3px solid rgba(255,255,255,.55);
+    opacity: 0.50;
+    position: relative; overflow: visible;
+    transform: skewX(-12deg);
+    transition: opacity .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }
+  /* 常用难度（红/紫/黑）更宽更亮 */
+  .diffseg[data-d="2"] { flex: 1.10 1 0; opacity: 0.50; }
+  .diffseg[data-d="3"] { flex: 1.24 1 0; opacity: 0.50; }
+  .diffseg[data-d="4"] { flex: 1.24 1 0; opacity: 0.50; }
+  .diffseg[data-d="5"] { flex: 1.10 1 0; opacity: 0.50; }
+  /* 内容反向倾斜，保持文字竖直 */
+  .diffseg > * { transform: skewX(12deg); }
+  /* 定数右上角的上标 + */
+  .diffseg .cv { position: relative; display: inline-block; }
+  .diffseg .cv sup {
+    position: absolute; top: -.32em; right: -.52em;
+    font-size: .55em; font-weight: 700; line-height: 1;
+    opacity: 0.50;
+  }
+  /* 只显示定数，不显示难度类别 */
+  .diffseg .lv { display: none; }
+  .diffseg.we .lv { font-size: 8.5px; letter-spacing: 0; }
+  /* 选中难度：纯色平涂 + 同色描边，扁平无纵深 */
+  .diffseg.cur {
+    opacity: 1;
+    border-color: currentColor;
+  }
+  /* ULTIMA：深棕红斜纹底，和 EXPERT 的亮红边框明显区分 */
+  .diffseg.ultima {
+    background:
+      repeating-linear-gradient(135deg, rgba(255,255,255,.06) 0 2px, rgba(255,255,255,0) 2px 7px),
+      linear-gradient(135deg, #43100f 0%, #1c0507 100%) !important;
+    color: #b94343 !important;
+  }
+  .diffseg.ultima.cur {
+    background:
+      repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 2px, rgba(255,255,255,0) 2px 7px),
+      linear-gradient(135deg, #6b1114 0%, #2b0709 55%, #0a0a0d 100%) !important;
+    color: #ff3b3b !important;
+  }
+  .diffseg.ultima .lv,
+  .diffseg.ultima .cv { position: relative; z-index: 1; text-shadow: 0 1px 2px rgba(0,0,0,.75); }
+  /* WORLD'S END：彩色渐变 */
+  .diffseg.we {
+    background: linear-gradient(135deg,#ff5a5a,#ffb03a,#ffd24a,#5aff9a,#58c0ff,#b45aff,#ff5ad8) !important;
+    color: #10101a !important;
+  }
+  .diffseg.we .lv { color: #10101a; opacity: 0.50; }
+  /* 没有该难度：不显示 */
+  .diffseg.missing { display: none !important; }
+
+  /* 游玩区（待机时收起） */
+  .playonly {
+    max-height: 420px;
+    opacity: 1;
+    transition: max-height .55s ease, opacity .4s ease;
+    overflow: hidden;
+  }
+  #panel.state-idle .playonly { max-height: 0; opacity: 0; pointer-events: none; }
+  .scoreline, .judges, .feed { transition: opacity .4s ease; }
+  #panel.state-play .scoreline { transition-delay: 0ms; }
+  #panel.state-play .judges    { transition-delay: 70ms; }
+  #panel.state-play .feed      { transition-delay: 140ms; }
+
+  .scoreline {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-top: 1px solid rgba(255,255,255,.10);
+    margin-top: 12px; padding-top: 10px;
+  }
+  .score {
+    font-size: 32px; font-weight: 800; letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  }
+  .combo { font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  /* 连击数字：追平最大值时放大，断连后回落 */
+  .combo b {
+    color: #fff; font-size: 24px;
+    display: inline-block;
+    transition: font-size .28s cubic-bezier(.4,0,.2,1), color .28s ease;
+  }
+  .combo b.full { font-size: 31px; color: #fff; }
+  /* 当前连击 = 最大连击时只显示当前值，否则显示 /最大值（带过渡） */
+  #maxcombo {
+    display: inline-block; overflow: hidden; white-space: nowrap;
+    max-width: 9ch; opacity: 1; vertical-align: baseline;
+    transition: max-width .3s cubic-bezier(.4,0,.2,1),
+                opacity .22s ease, margin-left .3s ease;
+  }
+  #maxcombo.off { max-width: 0; opacity: 0; margin-left: 0; }
+
+  .judges {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 4px 20px; margin-top: 12px;
+    border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px;
+  }
+  html.skin-game .judges { gap: 5px 8px; }
+  /* 基础判定行（classic 皮肤沿用原样） */
+  .jcell { display: flex; justify-content: space-between; align-items: baseline; }
+  .jcell .l { font-size: 15px; font-weight: 700; letter-spacing: .5px; }
+  .jcell.jc .n, .jcell.jc .l { color: var(--jc); }
+  .jcell.ju .n, .jcell.ju .l { color: var(--ju); }
+  .jcell.at .n, .jcell.at .l { color: var(--at); }
+  .jcell.mi .n, .jcell.mi .l { color: var(--mi); }
+  /* 判定行：参考结算画面的彩色横条 + 白字 */
+  html.skin-game .jcell {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1px 9px 2px; border-radius: 5px;
+    background: var(--bar, rgba(255,255,255,.05));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.10),
+                0 1px 3px rgba(0,0,0,.45);
+  }
+  /* 判定区：整块用游戏结算画面的原始贴图（314×233），数字叠在条上 */
+  /* JUDGE 卡：与 SCORE 同结构（白卡 + 斜切标签 + 淡黄横条 + 面板贴图） */
+  html.skin-game .judges {
+    position: relative; display: block; width: auto;
+    margin: 16px 0 0; padding: 54px 16px 202px; height: 262px; border: 3px solid #ffffff; border-radius: 16px;
+    background-color: rgba(255,253,253,.46);
+    background-image:
+      linear-gradient(90deg, #00c2ea 0%, #12d8f8 48%, #2fe4ff 100%),
+      var(--pat-dots, none),
+      var(--pat-stripe, none),
+      var(--pat-stripey, none),
+      linear-gradient(155deg, rgba(255,253,254,.54) 0%, rgba(247,242,255,.54) 55%, rgba(242,248,255,.54) 100%);
+    background-size: 100% 44px, 97px 33px, 85px 44px, 85px 44px, auto;
+    background-position: 0 0, left 22px bottom 12px, left -10px top 110px, left 16px bottom 16px, 0 0;
+    background-repeat: no-repeat, repeat, repeat-y, no-repeat, no-repeat;
+    background-repeat: no-repeat;
+    box-shadow: 0 3px 10px rgba(150,120,100,.10);
+    overflow: hidden;
+  }
+  html.skin-game .judges::before {
+    content: ''; position: absolute; left: -3px; top: -3px; width: 232px; height: 47px;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.16) 0 5px, rgba(255,255,255,0) 5px 12px),
+      linear-gradient(95deg, #8a4dff 0%, #5f7bff 100%);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+    border-radius: 16px 0 0 0;
+  }
+  html.skin-game .judges::after {
+    content: 'JUDGE'; position: absolute; left: 20px; top: 0; height: 44px; line-height: 44px;
+    font-size: 32px; font-weight: 900; letter-spacing: 1px; color: #fff;
+    text-shadow: 0 1px 2px rgba(60,40,140,.35);
+  }
+  html.skin-game .jinner {
+    position: absolute; left: 16px; top: calc(50% + 22px);
+    width: 265px; height: 157px;
+    transform: translateY(-50%) scale(.9); transform-origin: left center;
+    background: var(--panel) no-repeat center / 265px 157px;
+  }
   html.skin-game .jcell {
     z-index: 1;
     position: absolute; left: 0; width: 265px; height: 37px;
@@ -513,15 +897,15 @@
   /* 品牌 lockup：单张图，右上角骑在边框上，待机微动 */
   html.skin-game .brand {
     position: absolute; left: 8px; right: auto; top: 0; width: 168px;
-    transform: translateY(-54%) rotate(1.2deg);
+    transform: translateY(-48%) rotate(1.2deg);
     transform-origin: 60% 50%;
     pointer-events: none; z-index: 3;
     animation: logoIdle 4.6s ease-in-out infinite;
   }
   html.skin-game .brand img { display: block; width: 100%; height: auto; }
   @keyframes logoIdle {
-    0%, 100% { transform: translateY(-54%) rotate(1.2deg) scale(1); }
-    50%      { transform: translateY(-58%) rotate(0.3deg) scale(1.025); }
+    0%, 100% { transform: translateY(-48%) rotate(1.2deg) scale(1); }
+    50%      { transform: translateY(-52%) rotate(0.3deg) scale(1.025); }
   }
   @media (prefers-reduced-motion: reduce) {
     html.skin-game .brand { animation: none; }
@@ -666,7 +1050,7 @@
   html.skin-game #queuePanel.off #qnormalWrap,
   html.skin-game #queuePanel.off #qselect,
   html.skin-game #queuePanel.off #qchoices { display: none; }
-  html.skin-game #queuePanel.off { padding-bottom: 18px; }
+  html.skin-game #queuePanel.off { padding: 0 16px; height: 44px; min-height: 44px; }
   html.skin-game #queuePanel {
     position: relative; margin: 16px 0 0; padding: 58px 16px 28px;
     border: 3px solid #ffffff; border-radius: 16px;
@@ -713,18 +1097,50 @@
   html.skin-game .qslot .qinfo { position: relative; z-index: 1; }
   html.skin-game .qslot .qd { color: var(--dc, #8a7680); font-weight: 800; }
   html.skin-game .qslot .qt {
-    color: #2f2329; font-weight: 800; line-height: 1.2;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden;
+    color: #2f2329; font-weight: 800; line-height: 1.25;
+    font-size: 16px;
+    white-space: nowrap; overflow: hidden;
+  }
+  html.skin-game .qslot .qt .qmarq { display: inline-block; white-space: nowrap; will-change: transform; }
+  html.skin-game .qslot .qt.scrolling .qmarq {
+    animation-name: qmarq; animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite; animation-direction: alternate;
+  }
+  @keyframes qmarq {
+    from { transform: translateX(0); }
+    to   { transform: translateX(var(--qshift, 0px)); }
   }
   html.skin-game .qslot .qd { font-weight: 900; letter-spacing: .2px; }
   html.skin-game .qslot .qexp .er { font-weight: 600; }
   /* 小卡（未展开）里的难度行：单行省略，避免被裁成半截 */
   html.skin-game .qslot:not(.expanded) .qd {
-    font-size: 10px; margin-top: 1px; line-height: 1.2;
+    font-size: 13px; margin-top: 3px; line-height: 1.25;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  html.skin-game .qslot .qinfo { min-height: 0; overflow: hidden; }
+  /* 小卡：曲绘铺满整张卡；歌名与难度各自绝对定位在卡片底部，互不影响 */
+  html.skin-game .qslot:not(.expanded) { display: block; }
+  html.skin-game .qslot:not(.expanded) .art {
+    position: absolute; inset: 0; width: auto; height: auto;
+    aspect-ratio: auto; flex: none; border-radius: 9px;
+  }
+  html.skin-game .qslot:not(.expanded) .art::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 58px;
+    background: linear-gradient(180deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.55) 38%, rgba(10,10,14,.88) 100%);
+    border-radius: 0 0 9px 9px; pointer-events: none;
+  }
+  html.skin-game .qslot:not(.expanded) .qinfo { position: static; height: auto; padding: 0; overflow: visible; background: none; }
+  html.skin-game .qslot:not(.expanded) .qt {
+    position: absolute; left: 8px; right: 8px; bottom: 30px; z-index: 2;
+    display: block; height: 18px; min-height: 0; max-height: 18px;
+    line-height: 18px; margin: 0; padding: 0;
+    -webkit-line-clamp: unset; -webkit-box-orient: initial;
+    color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65);
+  }
+  html.skin-game .qslot:not(.expanded) .qd {
+    position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 2;
+    height: 16px; line-height: 16px; margin: 0;
+  }
+  html.skin-game .qslot:not(.expanded) .qexp { display: none !important; margin: 0; }
   /* 删歌按钮：白底圆形，位于封面右上角 */
   html.skin-game .badge.best {
     background: linear-gradient(90deg, #ffd76a, #ffab2e);
@@ -808,10 +1224,13 @@
   @media (prefers-reduced-motion: reduce) {
     html.skin-game .bd { animation: none; }
   }
-  html.skin-game #queuePanel.collapsed { padding-bottom: 0; }
+  html.skin-game #queuePanel.collapsed { padding: 0 16px; height: 44px; min-height: 44px; }
   html.skin-game #queuePanel.collapsed #qnormalWrap,
   html.skin-game #queuePanel.collapsed #qselect,
   html.skin-game #queuePanel.collapsed #qmsg { display: none; }
+  /* 未激活时与 SCORE 折叠条保持同一高度与内边距 */
+  html.skin-game #queuePanel.off .qslot,
+  html.skin-game #queuePanel.off #qmsg { display: none; }
   html.skin-game #queuePanel .qfold {
     position: absolute; left: 0; top: 0; width: calc(100% - 96px); height: 50px;
     background: none; border: 0; padding: 0; cursor: pointer; z-index: 5;
@@ -845,7 +1264,8 @@
   html.skin-game .qdel:hover {
     background: #ff5a6e; border-color: #ff5a6e; color: #fff;
   }
-  html.skin-game .qslot.fan .qd { display: none; }
+  /* 标题改为单行后，静止卡片也有空间显示难度行 */
+  html.skin-game .qslot.fan .qd { display: block; }
 
   html.skin-game .qslot.expanded {
     background: rgba(255,255,255,.94);
@@ -859,7 +1279,32 @@
   html.skin-game .qslot .qexp .er {
     font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "MS PGothic", "Noto Sans CJK JP", sans-serif;
   }
+  html.skin-game .qslot .qt {
+    font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;  /* 与顶部歌名统一 */
+  }
   html.skin-game .qslot .qexp .er { color: #6a5a62; }
+  html.skin-game .qslot .qexp .er-best { color: #2f2a33; font-weight: 700; }
+  html.skin-game .qslot .qexp .er-best i { font-style: normal; opacity: .45; margin: 0 2px; }
+  html.skin-game .qslot .qexp .er-best em {
+    font-style: normal; margin-left: 4px; padding: 0 4px; border-radius: 3px;
+    background: #ffcf3a; color: #55320a; font-size: 9px; font-weight: 800;
+  }
+  html.skin-game .qslot .qexp .er-none { color: #8a8290; font-weight: 600; }
+  html.skin-game .qslot .qexp .er-dens { display: flex; align-items: center; gap: 6px; }
+  html.skin-game .qslot .qexp .er-dens .qdb {
+    display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; line-height: 0;
+  }
+  html.skin-game .qslot .qexp .er-dens .qdb i {
+    display: block; width: 3px; border-radius: 1px;
+    background: var(--rc, #9aa3b8); opacity: .85;
+  }
+  html.skin-game .qslot .qexp .er-dens em {
+    font-family: inherit;
+    font-style: normal; font-size: 10px; font-weight: 700;
+    padding: 1px 5px; border-radius: 6px;
+    background: color-mix(in srgb, var(--rc, #9aa3b8) 22%, transparent);
+    color: var(--rc, #9aa3b8);
+  }
   html.skin-game .qslot .qexp .er b {
     color: #a58d97; font-weight: 700; margin-right: 4px;
   }
@@ -917,6 +1362,22 @@
     clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
     border-radius: 16px 0 0 0;
   }
+  /* 分数模式切换（累计 / 距满分） */
+  html.skin-game .scmode {
+    position: absolute; right: 12px; top: 8px; z-index: 4;
+    border-color: rgba(255,122,26,.55);
+    background: rgba(255,255,255,.72);
+  }
+  html.skin-game .scmode .sw { background: #ff7a1a; }
+  html.skin-game .scmode .sw i {
+    display: block; position: absolute; left: 0; top: 0; width: 18px; height: 18px;
+    font: 800 13px/18px "Segoe UI","Microsoft YaHei",sans-serif;
+    font-style: normal; color: #fff; text-align: center;
+    background: transparent; border-radius: 50%;
+  }
+  html.skin-game .scmode.on { background: rgba(255,122,26,.20); border-color: #ff7a1a; }
+  html.skin-game .scmode:hover { background: rgba(255,255,255,.92); }
+  html.skin-game .scmode:focus-visible { outline: 2px solid #ff8a00; outline-offset: 2px; }
   html.skin-game .scoreline::after {
     content: 'SCORE'; position: absolute; left: 20px; top: 0; height: 44px; line-height: 44px;
     font-size: 32px; font-weight: 900; letter-spacing: 1px; color: #fff;
@@ -1344,15 +1805,17 @@
   html.skin-game .scoreline .score .sd { height: 68px; vertical-align: -6px; margin: 0 1px; }
   html.skin-game .scoreline .score .sd.comma { height: 42px; vertical-align: -12px; margin: 0 2px; }
   html.skin-game .scfoot {
-    position: absolute; left: 20px; bottom: 10px;
-    display: flex; align-items: center; gap: 14px;
+    position: absolute; left: 20px; right: 18px; bottom: 10px;
+    display: flex; align-items: center; gap: 10px;
   }
+  html.skin-game .scfoot .combo { margin-left: auto; flex: 0 0 auto; white-space: nowrap; }
   html.skin-game .rankbox { display: flex; align-items: center; }
   html.skin-game .rankart { display: flex; align-items: flex-end; gap: 0; height: 30px; }
   html.skin-game .rankart img { height: 30px; width: auto; display: block; }
   html.skin-game .rankart img.plus { height: 14px; margin-left: 1px; align-self: flex-start; }
   html.skin-game .rankart.pop { animation: rankPop .36s cubic-bezier(.2,.9,.3,1.25); }
   html.skin-game .rankart.hidden { display: none; }
+
   @keyframes rankPop {
     0%   { transform: scale(.55); opacity: 0; }
     60%  { transform: scale(1.12); opacity: 1; }
@@ -1480,6 +1943,134 @@
     mask: var(--cw, none) no-repeat center / contain;
   }
   html.skin-game .cmlbl.glyph { color: #1c1b22; }
+  /* 场景流程胶囊（/state.flow） */
+  #flowPill{position:absolute;right:10px;bottom:10px;z-index:40;display:inline-flex;
+    align-items:center;gap:8px;padding:7px 14px 7px 11px;border-radius:999px;
+    background:rgba(14,16,24,.72);border:1px solid rgba(255,255,255,.10);
+    color:#eef1f7;font:600 13px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;
+    box-shadow:0 6px 20px rgba(0,0,0,.35);backdrop-filter:blur(8px);
+    pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+  #flowPill.hidden{opacity:0;transform:translateY(4px);pointer-events:none}
+  #flowPill .fpdot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none;
+    box-shadow:0 0 8px currentColor}
+  #flowPill .fpname{letter-spacing:.3px}
+  #flowPill .fptag{font-size:10px;font-weight:700;letter-spacing:.8px;opacity:.55;
+    padding-left:8px;border-left:1px solid rgba(255,255,255,.14)}
+  #flowPill .fptime{font-size:11px;opacity:.45;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+  html.mobile #flowPill{font-size:12px;padding:6px 12px 6px 10px}  /* COMBO：数字右移、放大 */
+  html.skin-game .scfoot { right: 10px; }
+  html.skin-game .scfoot .combo { margin-left: auto; }
+  html.skin-game .scfoot .combo b { min-width: 54px; text-align: right; }
+  html.skin-game .scfoot #maxcombo { min-width: 78px; text-align: left; }
+  html.skin-game .scfoot .combo b, html.skin-game .scfoot #maxcombo { display: inline-block; }
+  html.skin-game .mslash-black {
+    font-style: normal; font-weight: 900; font-size: 20px; line-height: 1;
+    color: #2b2830; margin: 0 3px; vertical-align: baseline;
+  }
+  html.skin-game .combo b { font-size: 28px; }
+  html.skin-game .combo b.full { font-size: 34px; }  /* 手机：连击数字略小，避免挤出卡片 */
+  html.mobile .combo b { font-size: 22px; }
+  html.mobile .combo b.full { font-size: 26px; }
+  html.mobile .scfoot { right: 12px; }
+  /* —— 轻量模式（?lite=1）——
+     针对 OBS 浏览器源：去掉 backdrop-filter / 阴影 / 无限动画，
+     这些都是持续合成与重绘的来源，弱显卡上会明显拖慢预览与串流 */
+  html.lite * {
+    /* 只让动画“瞬间跑完一次”：入场动画保持最终状态，无限循环动画不再持续重绘 */
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  html.lite .bgdeco { display: none !important; }
+  /* —— 手机弹幕面板：浅底卡片上用深色字，字号加大 —— */
+  html.skin-game .mc-head span { color: #2b303b; font-size: 13px; }
+  html.skin-game .mc-head em { color: #6b7280; font-size: 10px; }
+  html.skin-game .mc-list { gap: 6px; }
+  html.skin-game .mc-row b { color: #9a5b00; }
+  html.skin-game .mc-row span { color: #2b303b; }
+  html.skin-game .mc-send input {
+    background: #fff; color: #2b303b; border-color: rgba(0,0,0,.16);
+    font-size: 14px;
+  }
+  html.skin-game .mc-send input::placeholder { color: #9aa1ad; }
+  html.skin-game .mc-send button {
+    border-color: rgba(0,0,0,.16); background: #f2f4f8; color: #2b303b; font-size: 13px;
+  }
+  html.skin-game .mc-status { color: #d94848; font-size: 11px; }
+  html.skin-game .mc-status.ok { color: #1f9d55; }
+  /* —— 未开始打歌（待机 / 选曲）时：SCORE 卡片常驻，但折叠成一条标题栏 —— */
+  html.skin-game #panel.standby .scoreline,
+  html.skin-game #panel.state-idle .scoreline {
+    padding: 0 16px; height: 44px; min-height: 44px;
+  }
+  html.skin-game #panel.standby .scoreline .scrow,
+  html.skin-game #panel.standby .scoreline .scfoot,
+  html.skin-game #panel.state-idle .scoreline .scrow,
+  html.skin-game #panel.state-idle .scoreline .scfoot { display: none; }
+  html.skin-game #panel.standby .scoreline .scmode,
+  html.skin-game #panel.state-idle .scoreline .scmode { top: 9px; }
+
+
+  /* ============ 点歌卡背景方案（?qc=1 / 2 / 3 / 4） ============ */
+  html.skin-game.qc1 .qslot.diff::after,
+  html.skin-game.qc2 .qslot.diff::after,
+  html.skin-game.qc3 .qslot.diff::after { display: none; }
+  /* 1：纯白卡 + 底部难度色条 */
+  html.skin-game.qc1 .qslot {
+    background: #fff; backdrop-filter: none;
+    box-shadow: 0 2px 6px rgba(90,70,60,.12);
+  }
+  html.skin-game.qc1 .qslot.diff::before {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+    background: var(--dc, transparent);
+    border-radius: 0 0 9px 9px; z-index: 2;
+  }
+  /* 2：白卡 + 顶部难度色渐隐条 */
+  html.skin-game.qc2 .qslot {
+    background: #fff; backdrop-filter: none; box-shadow: none;
+  }
+  html.skin-game.qc2 .qslot.diff::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 0; height: 30px;
+    background: linear-gradient(180deg, var(--dband, transparent), transparent);
+    border-radius: 9px 9px 0 0; z-index: 2;
+  }
+  /* 3：深色卡 + 难度色描边（和 ULTIMA 风格统一） */
+  html.skin-game.qc3 .qslot {
+    background: linear-gradient(160deg, #3d4149 0%, #2f333a 100%);
+    backdrop-filter: none;
+    border-color: var(--dc, rgba(255,255,255,.3));
+    box-shadow: 0 3px 10px rgba(40,35,45,.22);
+  }
+  /* 难度色荧光：内圈描边 + 外发光 */
+  html.skin-game.qc3 .qslot.diff {
+    box-shadow:
+      0 0 16px var(--dband, transparent),
+      0 0 30px -6px var(--dband, transparent),
+      0 3px 10px rgba(40,35,45,.22);
+  }
+  html.skin-game.qc3 .qslot .qt { color: #f4f5f8; }
+  html.skin-game.qc3 .qslot .qd { color: var(--dcTxt, #c9cfda); }
+  html.skin-game.qc3 .qslot .art { background: rgba(255,255,255,.08); }
+  /* ULTIMA：黑边在中灰底上太闷，改用浅色内圈 + 银白荧光，文字提亮 */
+  html.skin-game.qc3 .qslot.ultima .qd { color: #e3e6ec; }
+  /* ULTIMA 同样只用外发光，几何完全一致，避免看起来更细 */
+  html.skin-game.qc3 .qslot.ultima.diff {
+    box-shadow:
+      0 0 16px rgba(226,232,244,.30),
+      0 0 30px -6px rgba(226,232,244,.22),
+      0 3px 10px rgba(40,35,45,.22);
+  }
+  html.skin-game.qc3 .qslot .pbadge { color: #11131a; }
+  /* 4：现状（磨砂），对照用 */
+  html.skin-game.qc1 .qslot.ultima,
+  html.skin-game.qc2 .qslot.ultima {
+    background: #fff; box-shadow: 0 2px 6px rgba(20,20,24,.20);
+  }
+
 </style>
 </head>
 <body>
@@ -1530,16 +2121,19 @@
       </div>
     </div>
 
-    <div class="playonly">
-      <div class="scoreline">
+    <div class="scoreline">
         <i class="shine"></i>
+        <button id="scMode" class="srtoggle scmode on" type="button" title="切换分数显示：累计 / 距满分">
+          <span class="sw"><i>+</i></span>
+        </button>
         <span class="scrow"><span class="score" id="score">0</span></span>
         <span class="scfoot">
           <span class="rankbox"><span class="rankart" id="rankart"></span></span>
           <span class="cmslot" id="cmslot"></span>
           <span class="combo"><span class="cmlbl" id="cmlbl">COMBO</span><b id="combo">0</b><span id="maxcombo"></span></span>
         </span>
-      </div>
+    </div>
+    <div class="playonly">
       <div class="judges">
         <i class="shine"></i>
         <div class="jinner">
@@ -1549,10 +2143,22 @@
         <div class="jcell mi"><span class="l">MISS</span><span class="n" id="mi">0</span></div>
         </div>
         <div class="jchart" id="jchart">
-          <div class="jrow"><span class="jlab">JC</span><div class="jtrack"><i class="jbl"></i><i class="jbr"></i><span class="jaxis"></span></div><span class="jcnt"><b class="cl">0</b><em>/</em><b class="cr">0</b></span></div>
-          <div class="jrow"><span class="jlab">JU</span><div class="jtrack"><i class="jbl"></i><i class="jbr"></i><span class="jaxis"></span></div><span class="jcnt"><b class="cl">0</b><em>/</em><b class="cr">0</b></span></div>
-          <div class="jrow"><span class="jlab">AT</span><div class="jtrack"><i class="jbl"></i><i class="jbr"></i><span class="jaxis"></span></div><span class="jcnt"><b class="cl">0</b><em>/</em><b class="cr">0</b></span></div>
-          <div class="jlegend"><span class="lg l">LATE</span><span class="lg r">FAST</span></div>
+          <div class="jpanel">
+            <img class="jpbg" id="jpbg" alt="">
+            <div class="jcol" data-col="0" style="left:0;width:119px">
+              <i class="jbar jb-l"></i><i class="jbar jb-f"></i>
+              <b class="jn jn-l">0</b><b class="jn jn-f">0</b>
+            </div>
+            <div class="jcol" data-col="1" style="left:120px;width:170px">
+              <i class="jbar jb-l"></i><i class="jbar jb-f"></i>
+              <b class="jn jn-l">0</b><b class="jn jn-f">0</b>
+            </div>
+            <div class="jcol" data-col="2" style="left:291px;width:116px">
+              <i class="jbar jb-l"></i><i class="jbar jb-f"></i>
+              <b class="jn jn-l">0</b><b class="jn jn-f">0</b>
+            </div>
+            <div class="jfoot"><b class="jfn-l">0</b><b class="jfn-f">0</b></div>
+          </div>
         </div>
       </div>
 
@@ -1587,6 +2193,7 @@
     </div>
     <div id="mcStatus" class="mc-status"></div>
   </div>
+  <div id="flowPill" class="hidden"><i class="fpdot"></i><span class="fpname">—</span><span class="fptag">—</span><span class="fptime"></span></div>
   </div>
   <div id="tip"></div>
 
@@ -1605,7 +2212,8 @@
   var phoneUA = /iPhone|iPod|iPad|Tablet|Windows Phone|Android.*Mobile|Mobile/i.test(ua);
   var touchNarrow = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches &&
                        window.innerWidth <= 1024);
-  if (phoneUA || touchNarrow) document.documentElement.classList.add('mobile');
+  if (phoneUA || touchNarrow || /[?&]mobile=1/.test(location.search))
+    document.documentElement.classList.add('mobile');
   var $ = function (id) { return document.getElementById(id); };
   var panel = $('panel'), feedEl = $('feed');
   if (!feedEl) feedEl = document.createElement('div'); // 判定流已移除，占位避免空引用
@@ -1619,20 +2227,116 @@
   if (queuePanel && $('srbar')) queuePanel.insertBefore($('srbar'), queuePanel.firstChild);
   var mcInputEl = $('mcInput'), mcSendEl = $('mcSend'), mcStatusEl = $('mcStatus');
   var lastChatSig = '';
+  (function () {
+    var b = $('scMode');
+    if (b) b.addEventListener('click', function () {
+      scoreMode = scoreMode === 'minus' ? 'plus' : 'minus';
+      try { localStorage.setItem(SCORE_MODE_KEY, scoreMode); } catch (e) {}
+      applyScoreModeUI();
+      renderScore();
+    });
+  })();
   var qEls = {}, qSlots = [], qMoreEl = null;
   var tipEl = $('tip'), dragState = null, dragGuardUntil = 0;
   var lastQueueItems = [], queueHoverId = 0, queueFan = false, queueFanTimer = 0;
   var currentPlayDiff = -1;
   var lastSelectSig = '';
   var lastQueueSig = null;
+  // 账号历史成绩表（由服务器导出文件转换，键 = 歌曲id_难度）
+  var BEST = null;
+  var PLAYS = null;              // 本机游玩记录（插件写 plays.json）
+  var DENSITY = null;           // 谱面密度（懒加载，紧凑编码）
+  var DENSITY_LABS = [];        // 标签表（density.json 的 _l 字段）
+  var densityLoading = false;
+  function ensureDensity() {
+    if (DENSITY || densityLoading) return;
+    densityLoading = true;
+    fetch('density.json').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        DENSITY_LABS = j._l || [];
+        DENSITY = j;
+        lastQueueSig = null;     // 触发重绘，补上密度行
+      }).catch(function () {});
+  }
+  var HARVEST = null;            // 从游戏内存采集的全量成绩（插件写 harvest.json）
+  function bestOf(musicId, diff) {
+    var k = musicId + '_' + diff;
+    var a = (BEST && BEST[k]) || null;       // 导出导入
+    var b = (PLAYS && PLAYS[k]) || null;     // 本地记录 [score,count]
+    var h = (HARVEST && HARVEST[k]) || null; // 内存采集 [score,...]
+    if (!a && !b && !h) return null;
+    var score = Math.max(a ? a[0] : 0, b ? b[0] : 0, h ? h[0] : 0);
+    var count = Math.max(a ? a[1] : 0, b ? b[1] : 0);
+    var meta = a || h || [0, 0, 0, 0, 0, false, false];
+    return [score, count, meta[2] || 0, meta[3] || 0, meta[4] || 0,
+            !!meta[5], !!meta[6]];
+  }
+  (function loadBest() {
+    fetch('best.json').then(function (r) { return r.json(); }).then(function (j) {
+      BEST = j || null;
+      lastQueueSig = null;          // 强制重绘点歌卡片
+    }).catch(function () {});
+    fetch('plays.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      PLAYS = j || null;
+      lastQueueSig = null;
+    }).catch(function () {});
+    fetch('harvest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      HARVEST = j || null;
+      lastQueueSig = null;
+    }).catch(function () {});
+  })();
   var choiceScrollTimer = 0;
   var choiceScrollRAF = 0;
   var lastQNotice = '';
   var API = (location.protocol === 'file:') ? 'http://127.0.0.1:8770' : '';
 
+  // —— 分数显示模式：SCORE+ 累计 / SCORE− 距满分（1,010,000 − 分数）——
+  var SCORE_MODE_KEY = 'csk.scoreMode';
+  var scoreMode = 'plus';
+  try { if (localStorage.getItem(SCORE_MODE_KEY) === 'minus') scoreMode = 'minus'; } catch (e) {}
+  // URL 参数可固定模式：?scoremode=minus / ?scoremode=plus（OBS 每个源单独设定）
+  var qm = (location.search.match(/[?&]scoremode=(minus|plus)/) || [])[1];
+  if (qm) scoreMode = qm;
+  var lastSnap = null;
+  var lastTh = 0;   // 极限分数（理论最高分）：评级和 SCORE− 共用
+  function scoreValue(g) {
+    var sc = g.score | 0;
+    if (scoreMode === 'minus') return lastTh > 0 ? lastTh : sc;
+    return sc;
+  }
+  function renderScore() {
+    if (!lastSnap || !lastSnap.game) return;
+    setScore($('score'), scoreValue(lastSnap.game));
+  }
+  function applyScoreModeUI() {
+    var b = $('scMode');
+    if (!b) return;
+    var glyph = b.querySelector('.sw i');
+    if (glyph) glyph.textContent = scoreMode === 'minus' ? '−' : '+';
+    b.classList.toggle('on', scoreMode === 'plus');
+    b.setAttribute('data-mode', scoreMode);
+    b.title = scoreMode === 'minus'
+      ? '当前：极限分数（剩余音符全 JC 的最终分）。点击切回累计分数'
+      : '当前：累计分数。点击切换为极限分数';
+  }
+  applyScoreModeUI();
+
   var DIFF_NAMES = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', "WORLD'S END"];
   var DIFF_COLORS = ['#5aff9a', '#ffb03a', '#ff5a3c', '#b45aff', '#ff3b3b', '#ff5ad8'];
   // 点歌卡片/候选区配色：ULTIMA 与上方难度框一致（棕红）
+  function mixHex(hex, other, t) {
+    function parse(h) {
+      h = (h || '').replace('#', '');
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      return [parseInt(h.substr(0, 2), 16) || 0, parseInt(h.substr(2, 2), 16) || 0, parseInt(h.substr(4, 2), 16) || 0];
+    }
+    var a = parse(hex), b = parse(other);
+    var r = Math.round(a[0] + (b[0] - a[0]) * t);
+    var g = Math.round(a[1] + (b[1] - a[1]) * t);
+    var bl = Math.round(a[2] + (b[2] - a[2]) * t);
+    return 'rgb(' + r + ',' + g + ',' + bl + ')';
+  }
   function hexA(hex, a) {
     var h = String(hex).replace('#', '');
     if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
@@ -1664,7 +2368,30 @@
 
   // —— 皮肤：默认 game（游戏内字体）；?skin=classic 回到原版字体 ——
   var SKIN = (location.search.indexOf('skin=classic') >= 0) ? 'classic' : 'game';
+
+  // 轻量模式：?lite=1 —— 只做数据更新，关掉模糊/阴影/无限动画，降低 OBS 浏览器源开销
+  var QSTYLE = (function () {
+    var m = location.search.match(/[?&]qc=(\d)/);
+    return m ? ('qc' + m[1]) : 'qc3';   // 默认方案 3（深色卡）
+  })();
+  document.documentElement.classList.add(QSTYLE);
+  var LITE_MODE = /[?&]lite=1/.test(location.search);
+  if (LITE_MODE) document.documentElement.classList.add('lite');
   var SCORE_D = null, JD = null, RANK_IMG = null, DECO2 = null;
+  (function loadJudgeBars() {
+    fetch('judge_bars.json').then(function (r) { return r.json(); }).then(function (j) {
+      var root = document.documentElement;
+      if (j.red) root.style.setProperty('--bar-red', 'url(' + j.red.m + ')');
+      if (j.yellow) root.style.setProperty('--bar-yellow', 'url(' + j.yellow.m + ')');
+      if (j.blue) root.style.setProperty('--bar-blue', 'url(' + j.blue.m + ')');
+    }).catch(function () {});
+  })();
+  (function loadJudgePanel() {
+    fetch('judge_panel.json').then(function (r) { return r.json(); }).then(function (j) {
+      var im = document.getElementById('jpbg');
+      if (im && j && j.m) im.src = j.m;
+    }).catch(function () {});
+  })();
   if (SKIN === 'game') {
     // 数字按游戏实际字号取对应 RFZ 位图（18/24/32pt 原生尺寸，1:1 不缩放）
     var DGS = { 18: null, 24: null, 32: null };
@@ -1747,14 +2474,93 @@
   }
 
   // 游戏里的数字都是图集里的“金属数字”贴图（白→灰渐变 + 镀层边）
+  // 游戏数字字体：底部黑色数字（COMBO 用）
+  var NUM_B = null;
+  // 分数数字按评级配色（CHU_UI_Result_score_NUM_01_v250 五行：银/橙/蓝/金/彩）
+  var SDC = null;
+  var SCORE_SET = null;          // 当前使用的字形集（null = 退回默认白色数字）
+  (function loadScoreColors() {
+    fetch('score_digits_color.json').then(function (r) { return r.json(); })
+      .then(function (j) { SDC = j || null; }).catch(function () {});
+  })();
+  function rankColorKey(rank) {
+    if (rank === 'SSS+' || rank === 'SSS' || rank === 'SS+' || rank === 'SS' ||
+        rank === 'S+' || rank === 'S') return 'rainbow';
+    if (rank === 'AAA' || rank === 'AA' || rank === 'A') return 'gold';
+    if (rank === 'BBB' || rank === 'BB' || rank === 'B') return 'blue';
+    if (rank === 'C') return 'orange';
+    return 'silver';   // D
+  }
+  function applyScoreColor(rank) {
+    if (!SDC) return;
+    var key = rankColorKey(rank);
+    if (SCORE_SET && SCORE_SET._key === key) return;
+    var set = SDC[key] && SDC[key].chars;
+    if (!set) return;
+    set._key = key;
+    SCORE_SET = set;
+    var el = document.getElementById('score');
+    if (el) { el._dv = null; renderScore(); }   // 强制重绘
+  }
+  var NUM_C = null;
+  (function loadNumColors() {
+    fetch('num_colors.json').then(function (r) { return r.json(); }).then(function (j) {
+      NUM_C = j || null;
+    }).catch(function () {});
+  })();
+  (function loadNumBlack() {
+    fetch('num_black.json').then(function (r) { return r.json(); }).then(function (j) {
+      NUM_B = j.chars || null;
+    }).catch(function () {});
+  })();
+  function setDigB(el, v, cls) {
+    if (!el) return;
+    var str = String(v);
+    if (!NUM_B) { if (el.textContent !== str) el.textContent = str; return; }
+    if (el._bv === str) return;
+    el._bv = str;
+    var out = '';
+    for (var i = 0; i < str.length; ++i) {
+      var c = str.charAt(i), g = NUM_B[c];
+      out += g ? '<img class="' + cls + '" src="' + g.m + '" alt="">' : c;
+    }
+    el.innerHTML = out;
+  }
+  // 底部 LATE/FAST：白色描边数字
+  function numImgs(key, v) {
+    var set = NUM_C && NUM_C[key] ? NUM_C[key].chars : null;
+    var str = String(v);
+    if (!set) return str;
+    var out = '';
+    for (var i = 0; i < str.length; ++i) {
+      var c = str.charAt(i), g = set[c];
+      out += g ? '<img src="' + g.m + '" alt="">' : c;
+    }
+    return out;
+  }
+  function setNumImg(el, v) {
+    if (!el) return;
+    var str = String(v);
+    if (!NUM_B) { el._nv = null; el.textContent = str; return; }
+    if (el._nv === str) return;
+    el._nv = str;
+    var out = '';
+    for (var i = 0; i < str.length; ++i) {
+      var c = str.charAt(i), g = NUM_B[c];
+      out += g ? '<img class="jfnimg" src="' + g.m + '" alt="">' : c;
+    }
+    el.innerHTML = out;
+  }
+
   function setDig(el, v, cls) {
     var str = String(v);
-    if (!SCORE_D) { if (el.innerHTML !== str) el.innerHTML = str; return; }
+    var SET = SCORE_SET || SCORE_D;
+    if (!SET) { if (el.innerHTML !== str) el.innerHTML = str; return; }
     if (el._dv === str && el._dc === cls) return;
     el._dv = str; el._dc = cls;
     var out = '';
     for (var i = 0; i < str.length; ++i) {
-      var c = str.charAt(i), g = SCORE_D[c];
+      var c = str.charAt(i), g = SET[c];
       out += g ? '<img class="' + cls + (c === ',' ? ' comma' : '') + '" data-c="' + c + '" src="' + g.m + '" alt="">' : c;
     }
     el.innerHTML = out;
@@ -1810,12 +2616,12 @@
   }
 
   function setMaxCombo(el, v) {
-    if (!SCORE_D || !v) { el.innerHTML = ''; return; }
+    if (!NUM_B || !v) { el.innerHTML = ''; return; }
     if (el._dv === v) return;
     el._dv = v;
-    var str = String(v), out = '<i class="mslash">/</i>';
+    var str = String(v), out = '<i class="mslash-black">/</i>';
     for (var i2 = 0; i2 < str.length; ++i2) {
-      var c = str.charAt(i2), g = SCORE_D[c];
+      var c = str.charAt(i2), g = NUM_B[c];
       out += g ? '<img class="sd mc" src="' + g.m + '" alt="">' : c;
     }
     el.innerHTML = out;
@@ -1848,6 +2654,28 @@
   var marqTimer = null;
   var marqItems = [];
   var marqSigLast = '';
+
+  // 点歌卡标题：单行，溢出时来回滚动（不受主标题跑马灯影响）
+  function setQueueTitle(el, text) {
+    if (!el) return;
+    el._qtext = text;
+    el.classList.remove('scrolling');
+    el.textContent = '';
+    var sp = document.createElement('span');
+    sp.className = 'qmarq';
+    sp.textContent = text;
+    el.appendChild(sp);
+    requestAnimationFrame(function () {
+      if (!el.isConnected) return;
+      var over = sp.scrollWidth - el.clientWidth;
+      if (over > 4) {
+        var dur = Math.max(5, Math.min(16, (over + 20) / 30));
+        sp.style.setProperty('--qshift', (-(over + 6)) + 'px');
+        sp.style.animationDuration = dur.toFixed(1) + 's';
+        el.classList.add('scrolling');
+      }
+    });
+  }
 
   function marqStop() {
     if (marqTimer) { clearTimeout(marqTimer); marqTimer = null; }
@@ -2171,6 +2999,7 @@
       if (isCard && Number(el.dataset.reqId) === hover) {
         el.classList.add('expanded');
         el.classList.remove('stacked');
+        if (el._qtext) requestAnimationFrame(function(){ setQueueTitle(el.querySelector('.qt'), el._qtext); });
         el.classList.remove('fan');
         el.style.left = '0px';
         el.style.top = '0px';
@@ -2390,17 +3219,19 @@
       im.setAttribute('data-id', it.song_id);
       im.src = API + '/jacket/' + it.song_id + '.png';
     }
-    card.querySelector('.qt').textContent = it.title || '';
+    setQueueTitle(card.querySelector('.qt'), it.title || '');
     var qd = card.querySelector('.qd');
     var diff = (typeof it.difficulty === 'number') ? it.difficulty : -1;
     if (diff >= 0 && diff < DIFF_NAMES.length) {
       var col = QDIFF_COLORS[diff];
-      var accent = (diff === 4) ? '#ff4a4a' : col;
+      var accent = (diff === 4) ? '#141418' : col;   // ULTIMA：黑色主题
       card.classList.add('diff');
       card.classList.remove('no-diff');
-      card.style.borderColor = col;
-      card.style.setProperty('--dband', hexA(col, diff === 4 ? 0.22 : 0.30));
+      card.style.borderColor = (diff === 4) ? '#141418' : col;
+      card.style.setProperty('--dband', hexA((diff === 4) ? '#141418' : col, diff === 4 ? 0.10 : 0.30));
       card.style.setProperty('--dc', accent);
+      // 深色卡上文字用提亮版难度色：低亮度彩色会显得比白字细
+      card.style.setProperty('--dcTxt', (diff === 4) ? '#e3e6ec' : mixHex(accent, '#ffffff', 0.26));
       card.style.setProperty('--rc', accent);
       qd.textContent = DIFF_NAMES[diff];
       var cval = (it['const'] !== null && it['const'] !== undefined) ? Number(it['const']) : 0;
@@ -2430,6 +3261,29 @@
       if (it.version) eh += '<div class="er"><b>版本</b>' + escHtml(it.version) + '</div>';
       if (it.genre) eh += '<div class="er"><b>分类</b>' + escHtml(it.genre) + '</div>';
       if (it.user) eh += '<div class="er"><b>点歌</b>' + escHtml(it.user) + '</div>';
+      if (diff >= 0) {
+        var dens = DENSITY ? DENSITY[(it.song_id | 0) + '_' + diff] : null;
+        if (typeof dens === 'string' && dens.length >= 21) {
+          var bars = '';
+          for (var bi = 0; bi < 10; ++bi) {
+            var hv = parseInt(dens.substr(bi * 2, 2), 16) || 0;
+            bars += '<i style="height:' + Math.max(10, hv) + '%"></i>';
+          }
+          var dlab = DENSITY_LABS[parseInt(dens.charAt(20), 10)] || '';
+          eh = '<div class="er er-dens"><b>密度</b><span class="qdb">' + bars +
+               '</span><em>' + dlab + '</em></div>' + eh;
+        } else if (!DENSITY && diff >= 0) {
+          ensureDensity();          // 首次展开时才拉取
+        }
+        var be = bestOf(it.song_id, diff);
+        if (be) {
+          eh = '<div class="er er-best"><b>BEST</b>' + fmtScore(be[0]) +
+               (be[1] > 0 ? ' <i>·</i> ' + be[1] + ' 次' : '') +
+               (be[5] ? ' <em>FC</em>' : '') + (be[6] ? ' <em>AJ</em>' : '') + '</div>' + eh;
+        } else if (BEST || PLAYS) {
+          eh = '<div class="er er-best er-none"><b>BEST</b>未游玩</div>' + eh;
+        }
+      }
       exp.innerHTML = eh;
     }
   }
@@ -2802,15 +3656,45 @@
     }
   }
 
+
+  // —— 场景流程胶囊 ——
+  var FLOW_NAMES = ['模式选择','继续奖励','教程','课程选择','地图选择','票券选择',
+    '选歌','课程准备','联机选择','联机','全国对战','游玩中','单曲结算','总分结算',
+    '奖励箱','Mate Garden','Game Over'];
+  var FLOW_TAGS = {menu:'MENU',play:'PLAY',result:'RESULT',event:'EVENT',idle:'IDLE'};
+  var FLOW_COLORS = {menu:'#5aa9ff',play:'#3ddc97',result:'#ffb454',event:'#c98cff',idle:'#8b93a7'};
+  var flowPillEl = document.getElementById('flowPill');
+  function applyFlow(f, nowTs) {
+    if (!flowPillEl) return;
+    var ok = !!(f && f.ok) && !location.search.match(/[?&]flow=0/);
+    if (!ok) { flowPillEl.classList.add('hidden'); return; }
+    var idx = (f.index | 0);
+    var group = f.group || 'event';
+    var color = FLOW_COLORS[group] || FLOW_COLORS.event;
+    flowPillEl.classList.remove('hidden');
+    flowPillEl.style.color = color;
+    flowPillEl.querySelector('.fpdot').style.background = color;
+    flowPillEl.querySelector('.fpname').textContent = FLOW_NAMES[idx] || ('未知(' + idx + ')');
+    flowPillEl.querySelector('.fptag').textContent = FLOW_TAGS[group] || '—';
+    var el = flowPillEl.querySelector('.fptime');
+    var secs = (f.since && nowTs) ? Math.max(0, (nowTs - f.since) / 1000) : 0;
+    el.textContent = secs ? secs.toFixed(1) + 's' : '';
+  }
+
   function applyState(s) {
     if (!s || !s.game) return;
     var g = s.game, song = s.song || {};
+    applyFlow(s.flow, s.ts);
     currentPlayDiff = (typeof g.difficulty === 'number') ? g.difficulty : -1;
     applyQueue(s.request, s.pending);
     applyMobileChat(s.chat);
     var srOn = !!(s.request && s.request.enabled);
     srToggleEl.classList.toggle('on', srOn);
-    var inGame = !!g.in_game || !!s.demo;
+    // 卡片状态跟「游玩流程对象」走：11=游玩中，12/13=结算（保留成绩卡）；其余=待机
+    var flowOk = !!(s.flow && s.flow.ok);
+    var flowIdx = flowOk ? (s.flow.index | 0) : -1;
+    var inGame = !!s.demo ||
+      (flowOk ? (flowIdx === 11 || flowIdx === 12 || flowIdx === 13) : !!g.in_game);
     // 播放中：选中难度块的边框渐变色开始流动
     var stackEl = document.getElementById('stack');
     if (stackEl) stackEl.classList.toggle('in-game', !!inGame);
@@ -2849,7 +3733,11 @@
       if (!swapLocked) applySongInfo(song, g);
     }
 
-    // 选歌界面的历史最佳（Hooked；换曲由插件清零）
+    // 选歌界面的历史最佳（插件 hook 拿不到时，用账号导出表兜底）
+    if (!(g.best_score | 0) && g.music_id > 0 && g.difficulty >= 0) {
+      var _be = bestOf(g.music_id | 0, g.difficulty | 0);
+      if (_be && _be[0] > 0) g.best_score = _be[0];
+    }
     (function () {
       var be = $('bestbadge'), bs = g.best_score | 0;
       if (!be) return;
@@ -2861,9 +3749,25 @@
       }
     })();
 
-    setScore($('score'), g.score | 0);
+    // 极限分数（理论最高）：优先用游戏 hook 给的 max_score，否则按判定数推算
+    lastTh = (function () {
+      var jcN = g.justice_crit | 0, juN = g.justice | 0;
+      var atN = g.attack | 0, miN = g.miss | 0;
+      var judged = jcN + juN + atN + miN;
+      var nt = g.note_total | 0, th = 0;
+      var ms = g.max_score | 0;
+      if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
+        th = ms;
+      } else if (nt > 0 && judged <= nt) {
+        th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
+        if (th > 1010000) th = 1010000;
+      }
+      return th;
+    })();
+    lastSnap = s;
+    renderScore();
     var cNow = g.combo | 0, mcNow = g.max_combo | 0;
-    setDig($('combo'), cNow, 'sd cmb');
+    setDigB($('combo'), cNow, 'sd cmb');
     // 追平最大连击 → 数字放大强调
     $('combo').classList.toggle('full', mcNow > 0 && cNow >= mcNow);
     var mxe = $('maxcombo');
@@ -2902,20 +3806,13 @@
         return ['D', 'd'];
       }
 
-      // 理论最高分：剩余音符全按 JUSTICE CRITICAL 计算的最终分数
-      var nt = g.note_total | 0, th = 0;
-      // 优先用游戏自己算的理论最高分（hook 捕获），没有再用本地推算兜底
-      var ms = g.max_score | 0;
-      if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
-        th = ms;
-      } else if (nt > 0 && judged <= nt) {
-        th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
-        if (th > 1010000) th = 1010000;
-      }
+      // 理论最高分（极限分数）：上面已算好，评级按它走
+      var th = lastTh;
       var art = $('rankart');
       if (art) {
         var rt = rankOf(th || (g.score | 0));
         art._rkTxt = rt[0];
+        applyScoreColor(rt[0]);
         if (RANK_IMG && art._rk !== rt[0]) {
           art._rk = rt[0];
           art.innerHTML = rankHTML(rt[0]);
@@ -2925,10 +3822,11 @@
         }
         art.classList.toggle('hidden', !th && !RANK_IMG);
       }
+
       fitScore();
     })();
 
-    // 右侧双向条形图：三组判定的 LATE（左）/ FAST（右）分布
+    // 右侧判定面板：左=ATTACK 中=JUSTICE CRITICAL 右=JUSTICE（素材已烘焙底图）
     (function () {
       var chart = $('jchart');
       if (!chart) return;
@@ -2936,20 +3834,36 @@
       var lat = g.late_attack | 0, fat = g.fast_attack | 0;
       var lju = Math.max(0, (g.late | 0) - ljc - lat);
       var fju = Math.max(0, (g.fast | 0) - fjc - fat);
-      var data = [[ljc, fjc], [lju, fju], [lat, fat]];
+      // 面板布局（底图烘焙的斜排标签）：
+      //   左列 = LATE 侧：ATTACK-LATE  |  JUSTICE-LATE
+      //   中列 = JUSTICE CRITICAL：JC-LATE | JC-FAST
+      //   右列 = FAST 侧：JUSTICE-FAST | ATTACK-FAST
+      var data = [[lat, lju], [ljc, fjc], [fju, fat]];
+      // 数据没变就整块跳过：applyState 每秒跑 ~20 次，避免持续重建 DOM
+      var sig = lat + ',' + fat + ',' + ljc + ',' + fjc + ',' + lju + ',' + fju;
+      if (chart._sig === sig) return;
+      chart._sig = sig;
       var max = 1, i, j;
       for (i = 0; i < 3; ++i) for (j = 0; j < 2; ++j) if (data[i][j] > max) max = data[i][j];
-      var rows = chart.querySelectorAll('.jrow');
-      for (i = 0; i < rows.length && i < 3; ++i) {
-        var bl = rows[i].querySelector('.jbl'), br = rows[i].querySelector('.jbr');
-        var cl = rows[i].querySelector('.cl'), cr = rows[i].querySelector('.cr');
-        var lv = data[i][0], rv = data[i][1];
-        if (bl) bl.style.width = (lv / max * 50) + '%';
-        if (br) br.style.width = (rv / max * 50) + '%';
-        if (cl) cl.textContent = lv;
-        if (cr) cr.textContent = rv;
-        rows[i].style.opacity = (lv || rv) ? '1' : '.45';
+      var cols = chart.querySelectorAll('.jcol');
+      var BARBOT = 22, BARMAX = 158;   // 面板像素：柱底/最大高度
+      for (i = 0; i < cols.length && i < 3; ++i) {
+        var col = cols[i], lv = data[i][0], rv = data[i][1];
+        var bl = col.querySelector('.jb-l'), bf = col.querySelector('.jb-f');
+        var nl = col.querySelector('.jn-l'), nf = col.querySelector('.jn-f');
+        var hl = 2 + lv / max * BARMAX, hf = 2 + rv / max * BARMAX;
+        if (bl) bl.style.height = hl + 'px';
+        if (bf) bf.style.height = hf + 'px';
+        var fontKey = ['orange', 'gold', 'blue'][i];
+        if (nl) nl.innerHTML = numImgs(fontKey, lv);
+        if (nf) nf.innerHTML = numImgs(fontKey, rv);
+        col.style.opacity = (lv || rv) ? '1' : '.72';
       }
+      var fl = chart.querySelector('.jfn-l'), ff = chart.querySelector('.jfn-f');
+      var sumL = data[0][0] + data[0][1] + data[1][0];   // AT-L + J-L + JC-L
+      var sumF = data[1][1] + data[2][0] + data[2][1];   // JC-F + J-F + AT-F
+      if (fl) setNumImg(fl, sumL);
+      if (ff) setNumImg(ff, sumF);
     })();
     // 达成状态：全 JC → ALL JUSTICE，非 JC 但仍无断连 → FULL COMBO
     var nJC = g.justice_crit | 0, nJ = g.justice | 0;
@@ -3026,10 +3940,17 @@
       .catch(function () {});
   });
 
+  // standalone qh: ?qh=<reqId> 强制展开某张点歌卡（调试用）
+  (function () {
+    var m = location.search.match(/[?&]qh=(\d+)/);
+    if (!m) return;
+    setTimeout(function () { queueHoverId = Number(m[1]); layoutQueue(); }, 900);
+  })();
   if (location.search.indexOf('board=1') >= 0) queuePanel.classList.remove('hidden');
   if (location.search.indexOf('qdemo=1') >= 0) {
     setTimeout(function () {
       window.__qdemo = true;
+
       applyQueue({ __demo: true, enabled: true, items: [
         { id: 1, song_id: 928, difficulty: 3, 'const': 14.9, title: "DON'T STOP ROCKIN' ~Ouroboros~", artist: 'cosMo@暴走P', playing: false },
         { id: 2, song_id: 1234, difficulty: 4, 'const': 15.2, title: 'the EmpErroR', artist: 'sasakure.UK', playing: false },

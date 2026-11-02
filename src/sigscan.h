@@ -60,6 +60,40 @@ inline void ForEachReadableRegion(uintptr_t minAddr, uintptr_t maxAddr,
     }
 }
 
+// —— 扫描性能辅助 ——
+// 复用缓冲：避免每个 16MB 分块都新建 vector（游戏进程内堆抖动会拖慢渲染线程）
+inline std::vector<uint8_t>& ScanBuf(size_t need) {
+    static std::vector<uint8_t> buf;
+    if (buf.size() < need) buf.resize(need, 0);
+    return buf;
+}
+
+// 只枚举「私有可写」内存（堆）。判定字符串、曲目结构都落在堆里，
+// 过滤掉映像/只读映射后，扫描量从约 1.4GB 降到约 300MB。
+inline void ForEachPrivateRegion(uintptr_t minAddr, uintptr_t maxAddr,
+                                 const std::function<bool(uintptr_t, size_t)>& fn) {
+    uintptr_t addr = minAddr;
+    MEMORY_BASIC_INFORMATION mbi{};
+    while (addr < maxAddr) {
+        if (!VirtualQuery((LPCVOID)addr, &mbi, sizeof(mbi))) {
+            addr += 0x1000;
+            continue;
+        }
+        uintptr_t base = (uintptr_t)mbi.BaseAddress;
+        size_t rsize = mbi.RegionSize;
+        uintptr_t nxt = rsize ? base + rsize : addr + 0x1000;
+        DWORD prot = mbi.Protect & 0xFF;
+        if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && rsize > 0 &&
+            !(mbi.Protect & PAGE_GUARD) &&
+            (prot == PAGE_READWRITE || prot == PAGE_WRITECOPY || prot == PAGE_READONLY)) {
+            uintptr_t rb = std::max(base, minAddr);
+            uintptr_t re = std::min(nxt, maxAddr);
+            if (re > rb && !fn(rb, (size_t)(re - rb))) return;
+        }
+        addr = (nxt > addr) ? nxt : addr + 0x1000;
+    }
+}
+
 // 字符串签名定位（Chuni2Api 同款机制）：
 //   在堆内存中搜索文本（可选要求 NUL 结尾），验证标记字节，
 //   值地址 = 字符串起始 + value_offset。pick_highest=1 时取运行时
@@ -81,41 +115,39 @@ inline bool ScanStringHeap(const StringSigSpec& spec, uintptr_t& outValueAddr) {
     if (needle.empty()) return false;
 
     std::vector<std::pair<uintptr_t, uintptr_t>> hits; // (值地址, 命中点)
-    const size_t kChunk = 16 << 20;
-    ForEachReadableRegion(spec.min_addr, kScanMaxAddr, [&](uintptr_t base, size_t size) {
+    const size_t kChunk = 4 << 20;
+    std::vector<uint8_t>& buf = ScanBuf(kChunk);
+    ForEachPrivateRegion(spec.min_addr, kScanMaxAddr, [&](uintptr_t base, size_t size) {
         if (hits.size() >= spec.max_hits) return false;
         size_t done = 0;
         while (done < size) {
             size_t n = std::min(kChunk, size - done);
-            std::vector<uint8_t> buf(n);
             if (!SafeRead(base + done, buf.data(), n)) break;
+            const uint8_t* p = buf.data();
+            size_t limit = (n >= needle.size()) ? (n - needle.size() + 1) : 0;
             size_t off = 0;
-            while (off + needle.size() <= n) {
-                size_t pos = off;
-                bool found = false;
-                for (; pos + needle.size() <= n; ++pos) {
-                    if (memcmp(buf.data() + pos, needle.data(), needle.size()) == 0) {
-                        found = true;
-                        break;
+            while (off < limit) {
+                const uint8_t* q = (const uint8_t*)memchr(p + off, needle[0], limit - off);
+                if (!q) break;
+                size_t pos = (size_t)(q - p);
+                bool matched = memcmp(p + pos, needle.data(), needle.size()) == 0;
+                if (matched) {
+                    uintptr_t hit = base + done + pos;
+                    bool markerOk = true;
+                    if (spec.marker_offset) {
+                        uintptr_t ma = hit + spec.marker_offset;
+                        markerOk = ma + spec.marker.size() <= base + size;
+                        if (markerOk) {
+                            std::vector<uint8_t> mb(spec.marker.size());
+                            markerOk = SafeRead(ma, mb.data(), mb.size()) && mb == spec.marker;
+                        }
                     }
-                }
-                if (!found) break;
-                uintptr_t hit = base + done + pos;
-                bool markerOk = true;
-                if (spec.marker_offset) {
-                    uintptr_t ma = hit + spec.marker_offset;
-                    markerOk = ma + spec.marker.size() <= base + size;
                     if (markerOk) {
-                        std::vector<uint8_t> mb(spec.marker.size());
-                        markerOk = SafeRead(ma, mb.data(), mb.size()) &&
-                                   mb == spec.marker;
+                        hits.push_back({hit + spec.value_offset, hit});
+                        if (hits.size() >= spec.max_hits) return false;
                     }
                 }
-                if (markerOk) {
-                    hits.push_back({hit + spec.value_offset, hit});
-                    if (hits.size() >= spec.max_hits) return false;
-                }
-                off = pos + 1;
+                off = pos + 1;   // 无论是否命中都前进，避免死循环
             }
             if (n <= needle.size()) break;
             done += n - (needle.size() - 1); // 块间重叠，避免漏掉跨块字符串
@@ -182,7 +214,9 @@ public:
         std::vector<bool> mask;
         if (!ParsePattern(pattern, bytes, mask)) return hits;
 
-        std::vector<uint8_t> buf(0x10000);
+        std::vector<uint8_t>& buf = ScanBuf(1 << 20);
+        const size_t chunkMax = 1 << 20;
+        const size_t plen = bytes.size();
         uintptr_t cur = base_;
         uintptr_t end = base_ + size_;
         while (cur < end) {
@@ -192,20 +226,42 @@ public:
                 (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ |
                                 PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY | PAGE_WRITECOPY))) {
                 uintptr_t regionEnd = std::min<uintptr_t>(end, cur + mbi.RegionSize);
-                for (uintptr_t p = cur; p + bytes.size() <= regionEnd;) {
-                    size_t chunk = std::min(buf.size(), (size_t)(regionEnd - p));
+                for (uintptr_t p = cur; p + plen <= regionEnd;) {
+                    size_t chunk = std::min(chunkMax, (size_t)(regionEnd - p));
                     if (!SafeRead(p, buf.data(), chunk)) break;
-                    for (size_t i = 0; i + bytes.size() <= chunk; ++i) {
-                        bool ok = true;
-                        for (size_t j = 0; j < bytes.size(); ++j) {
-                            if (mask[j] && buf[i + j] != bytes[j]) { ok = false; break; }
+                    size_t limit = (chunk >= plen) ? (chunk - plen + 1) : 0;
+                    size_t i = 0;
+                    if (mask[0]) {
+                        // 首字节固定：memchr 跳着找，比逐字节比较快一个数量级
+                        const uint8_t* bp = buf.data();
+                        while (i < limit) {
+                            const uint8_t* q = (const uint8_t*)memchr(bp + i, bytes[0], limit - i);
+                            if (!q) break;
+                            size_t pos = (size_t)(q - bp);
+                            bool ok = true;
+                            for (size_t j = 1; j < plen; ++j) {
+                                if (mask[j] && bp[pos + j] != bytes[j]) { ok = false; break; }
+                            }
+                            if (ok) {
+                                hits.push_back({p + pos});
+                                if (hits.size() >= maxHits) return hits;
+                            }
+                            i = pos + 1;
                         }
-                        if (ok) {
-                            hits.push_back({p + i});
-                            if (hits.size() >= maxHits) return hits;
+                    } else {
+                        for (; i < limit; ++i) {
+                            bool ok = true;
+                            for (size_t j = 0; j < plen; ++j) {
+                                if (mask[j] && buf[i + j] != bytes[j]) { ok = false; break; }
+                            }
+                            if (ok) {
+                                hits.push_back({p + i});
+                                if (hits.size() >= maxHits) return hits;
+                            }
                         }
                     }
-                    p += chunk;
+                    if (chunk <= plen) break;
+                    p += chunk - (plen - 1);   // 块间重叠，避免跨块漏匹配
                 }
             }
             cur += mbi.RegionSize;
@@ -322,13 +378,13 @@ inline bool ScanSongStruct(uintptr_t& outAddr, uint32_t& outMusicId, uint32_t& o
     bool got = false;
     uintptr_t best = 0;
     uint32_t bestMid = 0, bestEnc = 0;
-    const size_t kChunk = 16 << 20;
-    ForEachReadableRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
+    const size_t kChunk = 4 << 20;
+    std::vector<uint8_t>& buf = ScanBuf(kChunk);
+    ForEachPrivateRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
         if (size < 16) return true;
         size_t done = 0;
         while (done < size) {
             size_t n = std::min(kChunk, size - done);
-            std::vector<uint8_t> buf(n);
             if (!SafeRead(base + done, buf.data(), n)) break;
             const uint32_t* a = reinterpret_cast<const uint32_t*>(buf.data());
             size_t cnt = n / 4;
@@ -366,13 +422,13 @@ inline bool ScanCurrentDiff(uint32_t& outDiff, uint32_t& outMusicId) {
     bool got = false;
     uintptr_t best = 0;
     uint32_t bestDiff = 0, bestMid = 0;
-    const size_t kChunk = 16 << 20;
-    ForEachReadableRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
+    const size_t kChunk = 4 << 20;
+    std::vector<uint8_t>& buf = ScanBuf(kChunk);
+    ForEachPrivateRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
         if (size < 64) return true;
         size_t done = 0;
         while (done < size) {
             size_t n = std::min(kChunk, size - done);
-            std::vector<uint8_t> buf(n);
             if (!SafeRead(base + done, buf.data(), n)) break;
             const uint32_t* a = reinterpret_cast<const uint32_t*>(buf.data());
             size_t cnt = n / 4;

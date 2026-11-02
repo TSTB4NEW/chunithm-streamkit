@@ -15,6 +15,9 @@
 
 #include "app.h"
 #include "httpd.h"
+#include "plays.h"
+
+static std::string g_playsPath;    // web\plays.json
 #include "ini.h"
 #include "log.h"
 #include "memory.h"
@@ -22,6 +25,7 @@
 #include "bili.h"
 
 #include "hook.h"
+#include "flow.h"
 #include "sigscan.h"
 #include "state.h"
 #include "util.h"
@@ -167,6 +171,8 @@ static void DemoThread() {
 }
 
 static void WorkerThread() {
+    // 采样/扫描都不和渲染线程抢 CPU
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     // 工作线程：先等游戏主流程跑起来，避开 capnhook iohook 的初始化窗口，
     // 期间不做任何文件 I/O（ini 读取也在等待之后）。
     Sleep(1500);
@@ -270,6 +276,18 @@ static void WorkerThread() {
     Profile profile;
     profile.Load(ini, profileName);
 
+    // —— 场景流程（vtable 扫描，独立线程）——
+    // 用堆对象：扫描线程 detach 后不在退出时 join，避免加载器锁/悬垂访问
+    FlowWatcher* flow = nullptr;
+    bool wantFlow = parse_i32(ini.Get("flow", "enabled", "1"), 1) != 0;
+    if (wantFlow && scanner.base()) {
+        flow = new FlowWatcher();
+        flow->Start(scanner.base() + kFlowVptrRva);
+        L().Info("flow: watching vptr %p", (void*)(scanner.base() + kFlowVptrRva));
+    } else if (wantFlow) {
+        L().Info("flow: module base unknown, disabled");
+    }
+
     // —— 分数/连击写入指令 inline hook（只捕获，不改变游戏逻辑）——
     // 是否安装由配置决定，方便出问题时一键关闭回退到「只读判定」
     bool wantScoreHook = parse_i32(ini.Get(profileName, "score.hook", "1"), 1) != 0;
@@ -287,6 +305,10 @@ static void WorkerThread() {
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
     bool flHookOk = hook::InstallFastLate();
+    // 判定探针（临时调试，定位判定时机差值用；默认关闭）
+    bool wantJudgeProbe = parse_i32(ini.Get("general", "judge_probe", "0"), 0) != 0;
+    bool probeOk = wantJudgeProbe ? hook::InstallJudgeProbe() : false;
+    if (wantJudgeProbe) L().Info("judge probe: %s", probeOk ? "installed" : "failed");
     if (!flHookOk) {
         L().Info("FAST/LATE hook FAILED — early/late stats will stay 0. "
                  "Game update may have changed bytes at RVA 0x7B2E1D; "
@@ -311,7 +333,9 @@ static void WorkerThread() {
         if (GetFileAttributesA((webRoot + "\\index.html").c_str()) == INVALID_FILE_ATTRIBUTES)
             webRoot = dllDir + "\\" + sub;   // 旧版布局兜底
     }
-    L().Info("web root: %s", webRoot.c_str());
+    g_playsPath = webRoot + (char)92 + "plays.json";
+    bool playsLoaded = plays::Load(g_playsPath);
+    L().Info("plays: %s (%zu entries)", playsLoaded ? "loaded" : "new", plays::Table().size());
     g_http.Start(port, host, webRoot);
 
     // 封面：DDS 分散在 bin\option\A*（版本更新包）和 data\A000（基础包）
@@ -399,7 +423,7 @@ static void WorkerThread() {
             bc.protover = atoi(ini.Get("danmaku", "protover", "1").c_str());
             App* ap = &app;
             auto dmCb = [ap](const bili::Event& e) {
-                L().Info("danmaku <%s> %s", e.user.c_str(), e.text.c_str());
+                L().Debug("danmaku <%s> %s", e.user.c_str(), e.text.c_str());
                 std::string t = trim(e.text);
 
                 // 房主可运行时开关点歌（关闭后仍允许再开启）
@@ -497,6 +521,7 @@ static void WorkerThread() {
 
     // —— 主采样循环 ——
     uint32_t lastResolve = 0;
+    uint32_t resolveBackoff = 2000;   // 解析失败时指数退避，避免每 2 秒扫一次堆
     uint32_t lastSongScan = 0;
     uint32_t lastDiffScan = 0;
     uint32_t diffScanUntil = 0;
@@ -504,9 +529,13 @@ static void WorkerThread() {
     uint32_t lastFlSeq = 0;
     uint32_t lastSelectCheck = 0;
     bool prevInGame = false;
+    // 本局记录（用于写入 plays.json）
+    uint32_t playMusicId = 0, playMaxScore = 0;
+    int playDiff = -1;
     uint32_t prevMusicId = 0;
     Snapshot local;
     while (!g_stop.load()) {
+        if (wantJudgeProbe) hook::DrainJudgeProbe();
         if (!demo) {
             if (app.request_enabled) {
                 uint32_t now = now_ms();
@@ -515,22 +544,26 @@ static void WorkerThread() {
                     app.ExpireSelection();
                 }
             }
-            // 字符串签名扫描较耗时（~1秒/次）。只要四个判定字段还没全部解析成功，
-            // 就每 2 秒重扫一次；全部解析后缓存地址（同一会话内地址稳定）。
+            // 字符串签名扫描只扫私有堆（约 300MB），解析成功后地址在整个会话内稳定。
+            // 失败时指数退避到 60 秒，避免反复扫描拖慢游戏。
             if (!profile.JudgesOk()) {
                 uint32_t now = now_ms();
-                if (now - lastResolve >= 2000) {
+                if (now - lastResolve >= resolveBackoff) {
                     lastResolve = now;
                     profile.Resolve(scanner);
                     app.snap.profile_ok = profile.AnyOk();
+                    if (profile.JudgesOk()) resolveBackoff = 2000;
+                    else resolveBackoff = resolveBackoff >= 60000 ? 60000 : resolveBackoff * 2;
+                    L().Info("profile resolve: %s (next retry in %ums)",
+                             profile.JudgesOk() ? "ok" : "incomplete", resolveBackoff);
                 }
             }
             // 曲目结构（换歌后地址会变）：每 10 秒重扫一次
             {
                 uint32_t now = now_ms();
-                if (now - lastSongScan >= 10000) {
+                if (now - lastSongScan >= 30000) {
                     lastSongScan = now;
-                    profile.RescanSong();
+                    profile.RescanSong(local.in_game);
                 }
             }
             // FAST/LATE：hook 内部自动维护主对象，离开对局时清零
@@ -552,7 +585,15 @@ static void WorkerThread() {
                 }
             }
             local = Snapshot{};
+            LARGE_INTEGER t0, t1, freq;
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&t0);
             profile.Sample(local);
+            if (flow) {
+                // 对局中流程对象不存在：停止扫描，只做读取
+                flow->SetPaused(local.in_game);
+                flow->Sample(local);
+            }
             local.profile_name = profileName;
             local.plugin_version = app.version;
             local.db_size = (uint32_t)app.db.size();
@@ -570,6 +611,16 @@ static void WorkerThread() {
                     prevMusicId = 0;
                 }
             }
+            // 本局成绩跟踪：进入对局后取分数最大值，结束时落盘
+            if (local.in_game) {
+                if (!prevInGame) { playMusicId = 0; playMaxScore = 0; playDiff = -1; }
+                if (local.music_id) playMusicId = local.music_id;
+                if (local.difficulty >= 0) playDiff = local.difficulty;
+                if (local.score > playMaxScore) playMaxScore = local.score;
+            } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
+                plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
+                L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
+            }
             if (!profile.AnyOk()) {
                 local.hint = "尚未定位到判定数据（内存签名扫描失败）。"
                              "请确认 profile 配置与游戏版本匹配，详见 README 校准章节。";
@@ -580,11 +631,30 @@ static void WorkerThread() {
                 std::lock_guard<std::mutex> g(app.mtx);
                 app.snap = local;
             }
+            QueryPerformanceCounter(&t1);
+            {
+                static double accUs = 0, maxUs = 0;
+                static int n = 0;
+                static uint32_t lastReport = 0;
+                double us = (double)(t1.QuadPart - t0.QuadPart) * 1e6 / (double)freq.QuadPart;
+                accUs += us; if (us > maxUs) maxUs = us; ++n;
+                uint32_t nowMs = now_ms();
+                if (lastReport == 0) lastReport = nowMs;
+                if (nowMs - lastReport >= 5000) {
+                    L().Info("sample: avg %.0fus max %.0fus n=%d in_game=%d",
+                             accUs / (n > 0 ? n : 1), maxUs, n, local.in_game ? 1 : 0);
+                    accUs = 0; maxUs = 0; n = 0; lastReport = nowMs;
+                }
+            }
             prevInGame = local.in_game;
         }
-        Sleep((DWORD)pollMs);
+        // 非对局时降低采样频率：选歌/菜单阶段没必要 30Hz 读内存
+        DWORD sleepMs = prevInGame ? (DWORD)pollMs
+                                   : (DWORD)(pollMs > 100 ? pollMs : 100);
+        Sleep(sleepMs);
     }
 
+    if (flow) flow->Stop();
     g_http.Stop();
     if (demoThread.joinable()) demoThread.join();
     L().Info("worker thread exit");
@@ -607,7 +677,7 @@ extern "C" __declspec(dllexport) void InitializeASI() {
 }
 
 extern "C" __declspec(dllexport) const char* GetCSKVersion() {
-    return "chunithm-streamkit 1.0.6";
+    return "chunithm-streamkit 1.0.7";
 }
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {

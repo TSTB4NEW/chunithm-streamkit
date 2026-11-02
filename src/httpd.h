@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace csk {
@@ -33,7 +34,8 @@ private:
     void ClientLoop(SOCKET s);
     bool ReadRequest(SOCKET s, std::string& out);
     void SendAll(SOCKET s, const char* b, size_t n);
-    void ServeResponse(SOCKET s, const std::string& path, const std::string& method);
+    void ServeResponse(SOCKET s, const std::string& path, const std::string& method,
+                       const std::string& reqHeaders);
     void ServeJacket(SOCKET s, const std::string& idStr);
     void ServeSse(SOCKET s);
     void RegisterClient(SOCKET s);
@@ -48,6 +50,14 @@ private:
     std::vector<std::string> jacket_roots_;
     std::string cache_root_;
     std::string layout_path_;
+
+    // 静态文件缓存：避免每个请求都读盘（按修改时间+大小失效）
+    struct CachedFile {
+        std::string data;
+        uint64_t stamp = 0;
+    };
+    std::mutex file_mtx_;
+    std::unordered_map<std::string, CachedFile> file_cache_;
 };
 
 } // namespace csk

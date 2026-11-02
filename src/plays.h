@@ -1,0 +1,82 @@
+// plays.h — 本机游玩记录：每局结束后累计 (歌曲, 难度) → 最高分 / 次数
+// 存成 web\plays.json，覆盖层会把它和导入的 best.json 合并显示。
+// 格式（故意极简，便于自己解析）：
+//   {"386_2":[1008899,3],"234_2":[1008433,1]}
+#pragma once
+
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace plays {
+
+struct Rec {
+    uint32_t score = 0;
+    uint32_t count = 0;
+};
+
+inline std::map<std::string, Rec>& Table() {
+    static std::map<std::string, Rec> t;
+    return t;
+}
+
+inline bool Load(const std::string& path) {
+    Table().clear();
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::string s;
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) s.append(buf, n);
+    fclose(f);
+
+    // 逐对解析 "key":[score,count]
+    size_t i = 0;
+    while ((i = s.find('"', i)) != std::string::npos) {
+        size_t k0 = i + 1;
+        size_t k1 = s.find('"', k0);
+        if (k1 == std::string::npos) break;
+        std::string key = s.substr(k0, k1 - k0);
+        size_t lb = s.find('[', k1);
+        size_t rb = (lb == std::string::npos) ? std::string::npos : s.find(']', lb);
+        if (lb == std::string::npos || rb == std::string::npos) break;
+        uint32_t v0 = 0, v1 = 0;
+        sscanf(s.c_str() + lb + 1, "%u,%u", &v0, &v1);
+        Rec r; r.score = v0; r.count = v1;
+        Table()[key] = r;
+        i = rb + 1;
+    }
+    return true;
+}
+
+inline void Save(const std::string& path) {
+    std::string out = "{";
+    bool first = true;
+    for (auto& kv : Table()) {
+        char line[96];
+        snprintf(line, sizeof(line), "%s\"%s\":[%u,%u]", first ? "" : ",",
+                 kv.first.c_str(), kv.second.score, kv.second.count);
+        out += line;
+        first = false;
+    }
+    out += "}";
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return;
+    fwrite(out.data(), 1, out.size(), f);
+    fclose(f);
+}
+
+// 一局结束：分数取历史最大，次数 +1
+inline void Record(const std::string& path, uint32_t musicId, int diff, uint32_t score) {
+    if (musicId == 0 || diff < 0 || score == 0) return;
+    char key[32];
+    snprintf(key, sizeof(key), "%u_%d", musicId, diff);
+    Rec& r = Table()[key];
+    if (score > r.score) r.score = score;
+    r.count += 1;
+    Save(path);
+}
+
+}  // namespace plays

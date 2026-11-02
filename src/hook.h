@@ -74,6 +74,18 @@ uint32_t MaxScore();
 void ResetMaxScore();
 constexpr uintptr_t kMaxScoreWriteRva = 0x96A427;
 
+// —— 判定探针（临时调试用）——
+// chusanApp.exe + 0x7B2D40:  56 57 8B 7C 24 0C    push esi / push edi / mov edi,[esp+0xC]
+// 判定统计更新函数的入口。探针记录「调用者返回地址 + 参数 + 调用者栈」，
+// 用来找出真正做判定（含时机差值）的代码位置。默认关闭，只写日志，不改游戏逻辑。
+bool InstallJudgeProbe();
+bool JudgeProbeInstalled();
+void DrainJudgeProbe();   // 工作线程周期调用，把环形缓冲落盘
+constexpr uintptr_t kJudgeProbeRva = 0x7B2D40;
+constexpr uintptr_t kJudgeProbeBack = 0x7B2D46;
+// 判定分发函数入口：55 8B 6C 24 08 56（push ebp / mov ebp,[esp+8] / push esi）
+constexpr uintptr_t kJudgeProbeBRva = 0x7B1040;
+
 // —— FAST / LATE 计数 hook ——
 // chusanApp.exe + 0x7B2E1D:  mov [edx+0x58], ecx ; mov ecx, esi（共 5 字节）
 // 上游：lea edx,[ebx+eax*4] —— 计数器是「按索引的数组」，+0x58 只是元素偏移

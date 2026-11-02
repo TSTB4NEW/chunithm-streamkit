@@ -234,7 +234,10 @@ public:
     }
 
     // 重新扫描「当前选中歌曲」结构（换歌后地址会变）
-    void RescanSong() {        bool needSong = false;
+    void RescanSong(bool inGame = false) {
+        // 对局中曲目结构不会变；这时扫堆只会在游戏线程上抢 CPU，直接跳过
+        if (inGame) return;
+        bool needSong = false;
         for (auto& f : fields_)
             if (f.pattern == "song" || f.pattern == "song_diff") needSong = true;
         if (!needSong) return;

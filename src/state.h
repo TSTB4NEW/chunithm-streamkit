@@ -92,6 +92,10 @@ struct Snapshot {
     bool demo = false;
     bool profile_ok = false;   // 至少解析出一组可用地址
     std::string status = "idle"; // idle / playing / demo
+    // —— 场景流程（vtable 扫描；-1=未连接）——
+    bool flow_ok = false;
+    int flow_index = -1;        // 0..16，见 FlowName()
+    uint32_t flow_since = 0;    // 进入该场景的时刻（GetTickCount，0=未知）
     // —— 插件自身 ——
     std::string profile_name;
     uint32_t db_size = 0;

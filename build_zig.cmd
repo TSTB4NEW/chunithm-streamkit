@@ -37,7 +37,7 @@ for %%f in (constants context dictionary transform platform) do (
 )
 
 echo == building ASI (x86) ==
-"%ZIGEXE%" c++ %CFLAGS% -shared -s -o build_zig\chunithm_streamkit.asi src\main.cpp src\app.cpp src\httpd.cpp src\hook.cpp %BROBJ% -lws2_32
+"%ZIGEXE%" c++ %CFLAGS% -shared -s -o build_zig\chunithm_streamkit.asi src\main.cpp src\app.cpp src\httpd.cpp src\hook.cpp %BROBJ% -lws2_32 -lpsapi
 if errorlevel 1 exit /b 1
 
 echo == building test host (pure C, no C++ runtime) ==

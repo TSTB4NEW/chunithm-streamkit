@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <string>
 #include <winhttp.h>
+#include <psapi.h>
 
 namespace csk {
 
@@ -28,6 +29,10 @@ struct CacheEntry {
 
 static void PruneJacketCache(const std::string& dir) {
     if (dir.empty()) return;
+    static uint32_t lastPrune = 0;
+    uint32_t now = now_ms();
+    if (lastPrune && now - lastPrune < 60000) return;   // 60 秒节流，避免频繁列目录
+    lastPrune = now;
     std::vector<CacheEntry> items;
     unsigned long long total = 0;
     WIN32_FIND_DATAA fd;
@@ -341,7 +346,8 @@ bool HttpServer::ReadRequest(SOCKET s, std::string& out) {
     return false;
 }
 
-void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::string& method) {
+void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::string& method,
+                              const std::string& reqHeaders) {
     App& app = App::Get();
     // 登录 / 调试 / 布局接口只允许本机访问；局域网仅开放叠加层与点歌交互
     bool localPeer = true;
@@ -390,7 +396,19 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
             ",\"logged_in\":" + (bili::HasAuth() ? "true" : "false") +
             ",\"uid\":" + std::to_string(bili::CurrentUid()) +
             ",\"db\":" + std::to_string(app.db.size()) +
-            ",\"aliases\":" + std::to_string(app.db.AliasCount()) + "}";
+            ",\"aliases\":" + std::to_string(app.db.AliasCount());
+        {
+            PROCESS_MEMORY_COUNTERS_EX pmc{};
+            if (GetProcessMemoryInfo(GetCurrentProcess(),
+                                     reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc),
+                                     sizeof(pmc))) {
+                body += ",\"mem\":{\"working_mb\":" +
+                        std::to_string(pmc.WorkingSetSize / 1048576ull) +
+                        ",\"private_mb\":" + std::to_string(pmc.PrivateUsage / 1048576ull) +
+                        ",\"peak_mb\":" + std::to_string(pmc.PeakWorkingSetSize / 1048576ull) + "}";
+            }
+        }
+        body += "}";
         char cl[64];
         snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
         SendAll(s, kHdrJson, strlen(kHdrJson));
@@ -646,43 +664,84 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
         }
     }
     std::string full = web_root_ + "\\" + name;
-    FILE* f = fopen(full.c_str(), "rb");
-    if (!f) {
+
+    // ---- 文件元信息（用于 ETag / 缓存失效）----
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExA(full.c_str(), GetFileExInfoStandard, &fad)) {
         SendAll(s, kHdr404, strlen(kHdr404));
         return;
     }
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz < 0 || sz > (16 << 20)) { fclose(f); SendAll(s, kHdr404, strlen(kHdr404)); return; }
-    std::string body;
-    body.resize((size_t)sz);
-    if (sz > 0) fread(&body[0], 1, (size_t)sz, f);
-    fclose(f);
-    const char* hdr = kHdrHtml;
+    uint64_t fsize = ((uint64_t)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
+    uint64_t stamp = ((uint64_t)fad.ftLastWriteTime.dwHighDateTime << 32) |
+                     fad.ftLastWriteTime.dwLowDateTime;
+    if (fsize > (16u << 20)) { SendAll(s, kHdr404, strlen(kHdr404)); return; }
+
+    char etag[64];
+    snprintf(etag, sizeof(etag), "\"%llx-%llx\"",
+             (unsigned long long)fsize, (unsigned long long)stamp);
+
     std::string ext;
     size_t dot = name.find_last_of('.');
     if (dot != std::string::npos) ext = name.substr(dot);
-    if (ext == ".css") {
-        hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/css; charset=utf-8\r\n"
-              "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n";
-    } else if (ext == ".js") {
-        hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/javascript; charset=utf-8\r\n"
-              "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n";
-    } else if (ext == ".png") {
-        hdr = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n"
-              "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n";
-    } else if (ext == ".svg") {
-        hdr = "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n"
-              "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n";
-    } else if (ext == ".json") {
-        hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
-              "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n";
+    bool isHtml = (ext == ".html" || ext.empty());
+
+    // ---- 浏览器已缓存同一版本：回 304，不传正文 ----
+    if (!isHtml && reqHeaders.find(etag) != std::string::npos) {
+        char h304[256];
+        snprintf(h304, sizeof(h304),
+                 "HTTP/1.1 304 Not Modified\r\nETag: %s\r\n"
+                 "Access-Control-Allow-Origin: *\r\n"
+                 "Cache-Control: no-cache\r\n"
+                 "Connection: close\r\n\r\n", etag);
+        SendAll(s, h304, strlen(h304));
+        return;
     }
-    char cl[64];
-    snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+
+    // ---- 内存缓存：同一版本不重复读盘 ----
+    std::string body;
+    bool cached = false;
+    {
+        std::lock_guard<std::mutex> lk(file_mtx_);
+        auto it = file_cache_.find(name);
+        if (it != file_cache_.end() && it->second.stamp == stamp) {
+            body = it->second.data;
+            cached = true;
+        }
+    }
+    if (!cached) {
+        FILE* f = fopen(full.c_str(), "rb");
+        if (!f) { SendAll(s, kHdr404, strlen(kHdr404)); return; }
+        body.resize((size_t)fsize);
+        if (fsize > 0 && fread(&body[0], 1, (size_t)fsize, f) != (size_t)fsize) {
+            fclose(f);
+            SendAll(s, kHdr404, strlen(kHdr404));
+            return;
+        }
+        fclose(f);
+        if (fsize < (2u << 20)) {          // 只缓存 2MB 以下
+            std::lock_guard<std::mutex> lk(file_mtx_);
+            file_cache_[name] = CachedFile{body, stamp};
+        }
+    }
+
+    const char* ctype = "text/html; charset=utf-8";
+    if (ext == ".css")        ctype = "text/css; charset=utf-8";
+    else if (ext == ".js")    ctype = "application/javascript; charset=utf-8";
+    else if (ext == ".png")   ctype = "image/png";
+    else if (ext == ".svg")   ctype = "image/svg+xml";
+    else if (ext == ".json")  ctype = "application/json; charset=utf-8";
+
+    char hdr[512];
+    snprintf(hdr, sizeof(hdr),
+             "HTTP/1.1 200 OK\r\nContent-Type: %s\r\n"
+             "Access-Control-Allow-Origin: *\r\n"
+             "%s"
+             "ETag: %s\r\n"
+             "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+             ctype,
+             isHtml ? "Cache-Control: no-store\r\n" : "Cache-Control: no-cache\r\n",
+             etag, body.size());
     SendAll(s, hdr, strlen(hdr));
-    SendAll(s, cl, strlen(cl));
     SendAll(s, body.data(), body.size());
 }
 
@@ -1009,7 +1068,7 @@ void HttpServer::ClientLoop(SOCKET s) {
         ServeSse(s);
         return;
     }
-    ServeResponse(s, path, method);
+    ServeResponse(s, path, method, req);
     closesocket(s);
 }
 

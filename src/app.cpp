@@ -2,6 +2,7 @@
 #include "app.h"
 #include "util.h"
 #include "hook.h"
+#include "flow.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -1055,6 +1056,11 @@ std::string App::BuildStateJson(bool withFeed) {
     s += "\"game\":{";
     AppendGameJson(s, snap);
     s += "},";
+
+    s += "\"flow\":{\"ok\":" + std::string(snap.flow_ok ? "true" : "false") +
+         ",\"index\":" + std::to_string(snap.flow_index) +
+         ",\"group\":\"" + std::string(snap.flow_ok ? FlowGroup(snap.flow_index) : "idle") + "\"" +
+         ",\"since\":" + std::to_string(snap.flow_since) + "},";
 
     s += "\"request\":" + BuildRequestsJsonLocked() + ",";
     s += "\"pending\":" + BuildPendingJsonLocked() + ",";

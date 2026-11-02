@@ -109,6 +109,11 @@ volatile uint32_t csk_hook_fl_main = 0;
 volatile uint32_t csk_hook_fl_base = 0;
 volatile uint32_t csk_hook_fl_val = 0;
 void* csk_hook_fl_back = nullptr;
+// 判定探针环形缓冲（每个槽 16 dword：ret/arg1/arg2/ecx/esp + 11 个栈 dword）
+volatile uint32_t csk_probe_w = 0;
+uint32_t csk_probe_ring[256 * 128];
+void* csk_probe_back = nullptr;
+void* csk_probe_b_back = nullptr;
 }
 
 // 汇编 stub：保存现场 → 记录 edi → 还原 → 执行原指令 → 跳回
@@ -320,10 +325,145 @@ uint32_t Diff() { return csk_hook_diff; }
 
 void ResetDiff() { csk_hook_diff = 0; }
 
+// —— 判定探针 stub ——
+// 两个探针共用环形缓冲，每槽 512 字节（128 dword）：
+//   [0] tag   [1] ret   [2] ecx   [3] arg1   [4] arg2
+//   [5..10] 六个 FAST/LATE 计数器（仅探针 A）
+//   [11..42] 入口栈 32 dword
+//   byte 176..303 = XMM0..XMM7
+extern "C" __attribute__((naked)) void csk_probe_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl csk_probe_w, %eax\n\t"
+        "andl $0xff, %eax\n\t"
+        "shll $9, %eax\n\t"
+        "addl $csk_probe_ring, %eax\n\t"
+        "movl $1, 0(%eax)\n\t"
+        "movl 0x20(%esp), %edx\n\t"
+        "movl %edx, 4(%eax)\n\t"
+        "movl %ecx, 8(%eax)\n\t"
+        "movl 0x24(%esp), %edx\n\t"
+        "movl %edx, 12(%eax)\n\t"
+        "movl 0x28(%esp), %edx\n\t"
+        "movl %edx, 16(%eax)\n\t"
+        "movl 0x6c(%ecx), %edx\n\t"
+        "movl %edx, 20(%eax)\n\t"
+        "movl 0x70(%ecx), %edx\n\t"
+        "movl %edx, 24(%eax)\n\t"
+        "movl 0x78(%ecx), %edx\n\t"
+        "movl %edx, 28(%eax)\n\t"
+        "movl 0x7c(%ecx), %edx\n\t"
+        "movl %edx, 32(%eax)\n\t"
+        "movl 0x84(%ecx), %edx\n\t"
+        "movl %edx, 36(%eax)\n\t"
+        "movl 0x88(%ecx), %edx\n\t"
+        "movl %edx, 40(%eax)\n\t"
+        "leal 0x20(%esp), %esi\n\t"
+        "leal 44(%eax), %edi\n\t"
+        "movl $32, %ecx\n\t"
+        "rep movsl\n\t"
+        "movups %xmm0, 176(%eax)\n\t"
+        "movups %xmm1, 192(%eax)\n\t"
+        "movups %xmm2, 208(%eax)\n\t"
+        "movups %xmm3, 224(%eax)\n\t"
+        "movups %xmm4, 240(%eax)\n\t"
+        "movups %xmm5, 256(%eax)\n\t"
+        "movups %xmm6, 272(%eax)\n\t"
+        "movups %xmm7, 288(%eax)\n\t"
+        "incl csk_probe_w\n\t"
+        "popal\n\t"
+        ".byte 0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C\n\t"
+        "jmp *csk_probe_back\n\t"
+    );
+}
+
+// 探针 B：判定分发函数入口 0x7B1040（55 8B 6C 24 08 56）
+extern "C" __attribute__((naked)) void csk_probe_b_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl csk_probe_w, %eax\n\t"
+        "andl $0xff, %eax\n\t"
+        "shll $9, %eax\n\t"
+        "addl $csk_probe_ring, %eax\n\t"
+        "movl $2, 0(%eax)\n\t"
+        "movl 0x20(%esp), %edx\n\t"
+        "movl %edx, 4(%eax)\n\t"
+        "movl %ecx, 8(%eax)\n\t"
+        "movl 0x24(%esp), %edx\n\t"
+        "movl %edx, 12(%eax)\n\t"
+        "movl 0x28(%esp), %edx\n\t"
+        "movl %edx, 16(%eax)\n\t"
+        "movl $0, 20(%eax)\n\t"
+        "movl $0, 24(%eax)\n\t"
+        "movl $0, 28(%eax)\n\t"
+        "movl $0, 32(%eax)\n\t"
+        "movl $0, 36(%eax)\n\t"
+        "movl $0, 40(%eax)\n\t"
+        "leal 0x20(%esp), %esi\n\t"
+        "leal 44(%eax), %edi\n\t"
+        "movl $32, %ecx\n\t"
+        "rep movsl\n\t"
+        "movups %xmm0, 176(%eax)\n\t"
+        "movups %xmm1, 192(%eax)\n\t"
+        "movups %xmm2, 208(%eax)\n\t"
+        "movups %xmm3, 224(%eax)\n\t"
+        "movups %xmm4, 240(%eax)\n\t"
+        "movups %xmm5, 256(%eax)\n\t"
+        "movups %xmm6, 272(%eax)\n\t"
+        "movups %xmm7, 288(%eax)\n\t"
+        "incl csk_probe_w\n\t"
+        "popal\n\t"
+        ".byte 0x55, 0x8B, 0x6C, 0x24, 0x08, 0x56\n\t"
+        "jmp *csk_probe_b_back\n\t"
+    );
+}
+
+static bool g_probe_installed = false;
+static bool g_probe_b_installed = false;
+static const uint8_t kOrigProbe[6] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C};
+static const uint8_t kOrigProbeB[6] = {0x55, 0x8B, 0x6C, 0x24, 0x08, 0x56};
+
+bool InstallJudgeProbe() {
+    if (!g_probe_installed) {
+        g_probe_installed = InstallAt(kJudgeProbeRva, kOrigProbe, sizeof(kOrigProbe),
+                                      (void*)&csk_probe_stub, nullptr, &csk_probe_back);
+        HookLog("judge probe A: %s (back=%p)", g_probe_installed ? "ok" : "fail", csk_probe_back);
+    }
+    if (!g_probe_b_installed) {
+        g_probe_b_installed = InstallAt(kJudgeProbeBRva, kOrigProbeB, sizeof(kOrigProbeB),
+                                        (void*)&csk_probe_b_stub, nullptr, &csk_probe_b_back);
+        HookLog("judge probe B: %s (back=%p)", g_probe_b_installed ? "ok" : "fail", csk_probe_b_back);
+    }
+    return g_probe_installed;
+}
+
+bool JudgeProbeInstalled() { return g_probe_installed || g_probe_b_installed; }
+
+void DrainJudgeProbe() {
+    if (!JudgeProbeInstalled()) return;
+    static uint32_t rd = 0;
+    uint32_t w = csk_probe_w;
+    if (w - rd > 256) rd = w - 256;
+    char xm[220];
+    while (rd != w) {
+        const uint32_t* s = &csk_probe_ring[(rd & 0xff) * 128];
+        int n = 0;
+        for (int i = 0; i < 8 && n < (int)sizeof(xm) - 12; ++i) {
+            const uint32_t* x = &s[44 + i * 4];
+            n += snprintf(xm + n, sizeof(xm) - (size_t)n, " %08X%08X%08X%08X",
+                          x[3], x[2], x[1], x[0]);
+        }
+        L().Info("jprobe #%u tag=%u ret=%08X ecx=%08X a1=%08X a2=%08X "
+                 "at=%u/%u j=%u/%u jc=%u/%u xmm=%s",
+                 rd, s[0], s[1], s[2], s[3], s[4],
+                 s[5], s[6], s[7], s[8], s[9], s[10], xm);
+        ++rd;
+    }
+}
+
 // —— FAST / LATE 计数 hook ——
 // 原指令 5 字节：89 4A 58 (mov [edx+58],ecx) + 8B CE (mov ecx,esi)
 static const uint8_t kOrigFl[5] = {0x89, 0x4A, 0x58, 0x8B, 0xCE};
-
 bool InstallFastLate() {
     if (g_fl_installed) return true;
     g_fl_installed = InstallAt(kFlWriteRva, kOrigFl, sizeof(kOrigFl),

@@ -42,3 +42,7 @@ __pycache__/
 .tmp_*
 .dsh-ops-update-*.lock
 *.lock
+
+# ---- mock/fixture ----
+_mock_state.json
+build.log
