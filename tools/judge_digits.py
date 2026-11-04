@@ -24,7 +24,7 @@ from srd_crops import sections
 
 SRD = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\play\result\CHU_UI_Result_01_v10.srd"
 TEX = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\texture\CHU_UI_Result_score_NUM_00.dds"
-OUT = r"X:\杂物\文档\deepseek-harness\default-workspace\chunithm-streamkit\web\judge_digits.json"
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(os.sep, '/'), 'web/judge_digits.json')
 
 # rect index of digit "0" for each set (10 digits follow, row-major)
 SETS = {"jc": 11, "ju": 21, "at": 31, "mi": 41, "white": 0}

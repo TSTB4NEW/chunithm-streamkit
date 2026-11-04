@@ -17,7 +17,7 @@ from srd_crops import sections
 
 TEX = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\texture\CHU_UI_Result_score_NUM_01_v250.dds"
 SRD = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\play\result\CHU_UI_Result_01_v10.srd"
-OUT = r"X:\杂物\文档\deepseek-harness\default-workspace\chunithm-streamkit\web\score_digits.json"
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(os.sep, '/'), 'web/score_digits.json')
 
 
 

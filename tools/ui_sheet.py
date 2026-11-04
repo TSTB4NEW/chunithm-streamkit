@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dds2png import read_dds
 
 TEXDIR = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\texture"
-OUT = r"X:\杂物\文档\deepseek-harness\default-workspace\chunithm-streamkit\.tmp_ui\sheet.png"
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(os.sep, '/'), '.tmp_ui/sheet.png')
 
 
 def main():

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dds2png import read_dds
 
 TEX = r"X:\Game\Chunithm\SDHD - MATE\data\surfboard\texture\CHU_UI_Result_01_v16.dds"
-OUT_DIR = r"X:\杂物\文档\deepseek-harness\default-workspace\chunithm-streamkit\.tmp_ui\rows"
+OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(os.sep, '/'), '.tmp_ui/rows')
 ROI = (600, 760, 1000, 1010)   # atlas region holding the judge panel
 
 
