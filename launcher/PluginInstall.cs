@@ -238,6 +238,86 @@ namespace StreamKit.Launcher
             };
         }
 
+        /// <summary>
+        /// 首次把插件数据从游戏目录搬到 <启动器>\data（只搬一次，之后 ini 里就有 data_dir 了）。
+        /// 插件是"只读内存 + 写自己的日志/缓存"，这些东西不该堆在游戏目录里：
+        /// 卸载时要能只删两处，多开时也要能各用各的数据。改造只在启动时做一次，且只复制不删原件。
+        /// </summary>
+        public static string MigrateDataDirOnce()
+        {
+            try
+            {
+                if (Paths.Fresh) return null;                     // 测试模式不碰真实数据
+                var bin = Paths.GameBin;
+                if (!Paths.GameBinExists) return null;            // 还不知道游戏在哪
+
+                var ini = Paths.PluginIni;
+                if (!File.Exists(ini))
+                {
+                    // 只有 asi、没有 ini：deploy.cmd 只铺 asi 和 web，配置得由启动器补。
+                    // 没有 ini 的话插件拿的是默认值，日志/缓存全散在 bin 里，data_dir 也没人写。
+                    var tpl = System.IO.Path.Combine(PackageDir, "chunithm_streamkit.ini.example");
+                    if (!File.Exists(tpl)) return null;
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ini) ?? bin);
+                    File.Copy(tpl, ini);
+                }
+                var data = LauncherDataDir;
+                if (Directory.Exists(data) &&
+                    Directory.EnumerateFileSystemEntries(data).Any()) return null;   // 已经搬过了
+
+                var all = IniFile.AllValues(ini);
+                string cur = null;
+                all.TryGetValue("general.data_dir", out cur);
+                if (!string.IsNullOrWhiteSpace(cur))
+                {
+                    var abs = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(cur)
+                        ? cur : System.IO.Path.Combine(bin, cur));
+                    // 已经指向游戏目录外面了 → 说明用户自己配过，别动
+                    if (!abs.StartsWith(bin, StringComparison.OrdinalIgnoreCase)) return null;
+                }
+
+                var cfgDir = Paths.PluginConfigDir;
+                Directory.CreateDirectory(data);
+                foreach (var sub in new[] { "logs", "cache" }) Directory.CreateDirectory(System.IO.Path.Combine(data, sub));
+
+                int copied = 0;
+                foreach (var name in new[] { "auth.txt", "songrequest.tsv", "layout.json",
+                                             "music_alias.tsv", "music_db.tsv", "best.json", "plays.json" })
+                {
+                    var src = System.IO.Path.Combine(cfgDir, name);
+                    if (!File.Exists(src)) continue;
+                    var dst = System.IO.Path.Combine(data, name);
+                    if (File.Exists(dst)) continue;
+                    File.Copy(src, dst);
+                    ++copied;
+                }
+                var webSrc = System.IO.Path.Combine(cfgDir, "web");
+                if (!Directory.Exists(webSrc))
+                    webSrc = System.IO.Path.Combine(PackageDir, "web");   // 发布包里也带一份叠层页面
+                if (Directory.Exists(webSrc))
+                {
+                    foreach (var f in Directory.GetFiles(webSrc, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = System.IO.Path.GetRelativePath(webSrc, f);
+                        var dst = System.IO.Path.Combine(data, "web", rel);
+                        if (File.Exists(dst)) continue;
+                        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dst) ?? data);
+                        File.Copy(f, dst);
+                    }
+                }
+
+                IniFile.Save(ini, new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["general.data_dir"] = data
+                }, out _);
+                return "data-dir: migrated " + copied + " files -> " + data;
+            }
+            catch (Exception e)
+            {
+                return "data-dir: migrate failed: " + e.Message;
+            }
+        }
+
         /// <summary>算一遍计划：dry_run 时只读不写。</summary>
         public static JsonObject Run(string gameBin, bool dryRun, bool overwrite, bool force)
         {

@@ -157,6 +157,11 @@ namespace StreamKit.Launcher
 
         public void Start()
         {
+            // 首次把日志/缓存/凭据从游戏目录搬回启动器（只搬一次，写 ini 的 data_dir）。
+            // 这些是插件的产物，塞在游戏目录里既不好备份也不好多开，先搬再读配置。
+            var migrated = PluginInstall.MigrateDataDirOnce();
+            if (migrated != null) Log.Write(migrated);
+
             ApplySongReqConfig();    // 先读 ini（含 Max），再加载队列
             _req.EnsureLoaded();     // 曲库/别名先加载，点歌不依赖游戏是否开着
             _req.FetchOnlineAliases();   // 落雪别名后台拉一次（和插件同一个接口）
