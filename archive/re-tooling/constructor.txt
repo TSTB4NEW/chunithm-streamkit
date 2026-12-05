@@ -1,0 +1,170 @@
+        public SetupForm()
+        {
+            Text = "CHUNITHM StreamKit 设置";
+            ClientSize = new Size(920, 760);
+            StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            BackColor = Bg;
+            ForeColor = Fg;
+            Font = new Font("Microsoft YaHei UI", 9F);
+            DoubleBuffered = true;
+
+            Label title = MakeLabel("CHUNITHM StreamKit 设置", 22, 16, 17F, true);
+            Controls.Add(title);
+            Controls.Add(MakeLabel("先扫码登录、配置模块，再启动游戏", 22, 50, 9F, false, Dim));
+
+            Panel gameCard = MakeCard(22, 86, 876, 72);
+            Controls.Add(gameCard);
+            gameCard.Controls.Add(MakeLabel("游戏 bin", 18, 26, 9F, false, Dim));
+            _gameBox = new TextBox();
+            _gameBox.Location = new Point(104, 22);
+            _gameBox.Size = new Size(630, 28);
+            _gameBox.ReadOnly = true;
+            _gameBox.BackColor = Color.FromArgb(8, 10, 16);
+            _gameBox.ForeColor = Fg;
+            _gameBox.BorderStyle = BorderStyle.FixedSingle;
+            gameCard.Controls.Add(_gameBox);
+            Button choose = MakeButton("选择目录", 748, 20, 110);
+            choose.Click += delegate { ChooseGame(); };
+            gameCard.Controls.Add(choose);
+
+            Panel loginCard = MakeCard(22, 180, 360, 358);
+            Controls.Add(loginCard);
+            loginCard.Controls.Add(MakeLabel("B站扫码登录", 18, 14, 11F, true));
+            _qrBox = new PictureBox();
+            _qrBox.Location = new Point(60, 48);
+            _qrBox.Size = new Size(240, 240);
+            _qrBox.SizeMode = PictureBoxSizeMode.Zoom;
+            _qrBox.BackColor = Color.White;
+            _qrBox.BorderStyle = BorderStyle.FixedSingle;
+            loginCard.Controls.Add(_qrBox);
+            _qrStatus = MakeLabel("点击“生成二维码”，手机扫码并确认。", 18, 296, 8.5F, false, Dim);
+            _qrStatus.Size = new Size(324, 22);
+            loginCard.Controls.Add(_qrStatus);
+            _authStatus = MakeLabel("未登录", 18, 320, 8.5F, false, Red);
+            _authStatus.Size = new Size(324, 22);
+            loginCard.Controls.Add(_authStatus);
+            _qrButton = MakeButton("生成二维码", 18, 316, 145);
+            _qrButton.Click += delegate { GenerateQr(); };
+            loginCard.Controls.Add(_qrButton);
+            Button refreshAuth = MakeButton("刷新登录", 175, 316, 100);
+            refreshAuth.Click += delegate { LoadState(); };
+            loginCard.Controls.Add(refreshAuth);
+
+            Panel moduleCard = MakeCard(400, 180, 498, 178);
+            Controls.Add(moduleCard);
+            moduleCard.Controls.Add(MakeLabel("功能开关", 18, 12, 11F, true));
+            _reqCard = new ToggleCard();
+            _reqCard.Title = "点歌板";
+            _reqCard.Subtitle = "接收弹幕点歌指令";
+            _reqCard.Location = new Point(18, 44);
+            _reqCard.Size = new Size(222, 118);
+            _reqCard.CheckedChanged += delegate { _requests = _reqCard.Checked; UpdateToggles(); };
+            moduleCard.Controls.Add(_reqCard);
+            _dmCard = new ToggleCard();
+            _dmCard.Title = "弹幕接收";
+            _dmCard.Subtitle = "连接 B站直播间";
+            _dmCard.Location = new Point(258, 44);
+            _dmCard.Size = new Size(222, 118);
+            _dmCard.CheckedChanged += delegate { _danmaku = _dmCard.Checked; UpdateToggles(); };
+            moduleCard.Controls.Add(_dmCard);
+
+            Panel configCard = MakeCard(400, 372, 498, 166);
+            Controls.Add(configCard);
+            configCard.Controls.Add(MakeLabel("连接与直播间", 18, 12, 11F, true));
+            configCard.Controls.Add(MakeLabel("监听地址", 18, 54, 8.5F, false, Dim));
+            _hostBox = new ComboBox();
+            _hostBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _hostBox.Items.Add("127.0.0.1（仅本机）");
+            _hostBox.Items.Add("0.0.0.0（局域网）");
+            _hostBox.Location = new Point(98, 50);
+            _hostBox.Size = new Size(190, 28);
+            _hostBox.BackColor = Color.FromArgb(8, 10, 16);
+            _hostBox.ForeColor = Fg;
+            _hostBox.SelectedIndexChanged += delegate { UpdateUrls(); };
+            configCard.Controls.Add(_hostBox);
+
+            configCard.Controls.Add(MakeLabel("端口", 306, 54, 8.5F, false, Dim));
+            _portBox = new NumericUpDown();
+            _portBox.Minimum = 1;
+            _portBox.Maximum = 65535;
+            _portBox.Value = 8770;
+            _portBox.Location = new Point(352, 50);
+            _portBox.Size = new Size(100, 28);
+            _portBox.BackColor = Color.FromArgb(8, 10, 16);
+            _portBox.ForeColor = Fg;
+            _portBox.ValueChanged += delegate { UpdateUrls(); };
+            configCard.Controls.Add(_portBox);
+
+            configCard.Controls.Add(MakeLabel("直播间号", 18, 94, 8.5F, false, Dim));
+            _roomBox = new TextBox();
+            _roomBox.Location = new Point(98, 90);
+            _roomBox.Size = new Size(354, 28);
+            _roomBox.BackColor = Color.FromArgb(8, 10, 16);
+            _roomBox.ForeColor = Fg;
+            _roomBox.BorderStyle = BorderStyle.FixedSingle;
+            configCard.Controls.Add(_roomBox);
+
+            _sendBox = new CheckBox();
+            _sendBox.Text = "允许手机网页发弹幕";
+            _sendBox.Location = new Point(18, 128);
+            _sendBox.Size = new Size(230, 24);
+            _sendBox.ForeColor = Fg;
+            configCard.Controls.Add(_sendBox);
+            configCard.Controls.Add(MakeLabel("保存后重启游戏生效", 270, 130, 8F, false, Dim));
+
+            Panel urlCard = MakeCard(22, 552, 876, 126);
+            Controls.Add(urlCard);
+            urlCard.Controls.Add(MakeLabel("网页 / OBS 地址", 18, 12, 11F, true));
+            _urlMain = MakeLabel("", 18, 42, 9F, false, Fg);
+            _urlMain.Size = new Size(620, 22);
+            urlCard.Controls.Add(_urlMain);
+            _urlChat = MakeLabel("", 18, 68, 9F, false, Fg);
+            _urlChat.Size = new Size(620, 22);
+            urlCard.Controls.Add(_urlChat);
+            _urlSetup = MakeLabel("", 18, 94, 9F, false, Fg);
+            _urlSetup.Size = new Size(620, 22);
+            urlCard.Controls.Add(_urlSetup);
+            _urlLan = MakeLabel("", 18, 116, 8.5F, false, Dim);
+            _urlLan.Size = new Size(700, 18);
+            urlCard.Controls.Add(_urlLan);
+            Button copyUrl = MakeButton("复制本机地址", 720, 32, 136);
+            copyUrl.Click += delegate
+            {
+                try { Clipboard.SetText("http://127.0.0.1:" + ((int)_portBox.Value) + "/"); } catch { }
+                copyUrl.Text = "已复制";
+                Timer t = new Timer();
+                t.Interval = 1200;
+                t.Tick += delegate { copyUrl.Text = "复制本机地址"; t.Stop(); t.Dispose(); };
+                t.Start();
+            };
+            urlCard.Controls.Add(copyUrl);
+
+            Button save = MakeButton("只保存配置", 22, 700, 130);
+            save.Click += delegate { SaveConfig(false); };
+            Controls.Add(save);
+            Button launch = MakeButton("保存并启动游戏", 164, 700, 180);
+            launch.BackColor = Color.FromArgb(36, 92, 58);
+            launch.FlatAppearance.BorderColor = Color.FromArgb(90, 200, 130);
+            launch.Click += delegate { SaveConfig(true); };
+            Controls.Add(launch);
+            _msg = MakeLabel("", 362, 706, 9F, false, Green);
+            _msg.Size = new Size(380, 22);
+            Controls.Add(_msg);
+            Button close = MakeButton("关闭", 796, 700, 102);
+            close.Click += delegate { Close(); };
+            Controls.Add(close);
+
+            _pollTimer = new Timer();
+            _pollTimer.Interval = 2000;
+            _pollTimer.Tick += delegate { PollQr(); };
+
+            Load += delegate
+            {
+                DetectGame();
+                LoadState();
+                UpdateUrls();
+            };
+            FormClosing += delegate { _pollTimer.Stop(); };
+        }

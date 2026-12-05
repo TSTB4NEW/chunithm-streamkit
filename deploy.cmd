@@ -35,6 +35,7 @@ echo == launcher self-check (game does NOT need to be running) ==
 if exist "%~dp0launcher\dist\ChunithmStreamkit.Launcher.exe" (
   python "%~dp0launcher\check-launcher.py"
   python "%~dp0launcher\check-ui.py"
+  python "%~dp0launcher\check-install.py"
 ) else (
   echo [skip] launcher\dist not built - run build-launcher.cmd first
 )
