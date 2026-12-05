@@ -302,6 +302,19 @@ def main():
             (code == 409 and splan.get("needs_confirm") is True) or code == 404,
             "code=%s %s" % (code, json.dumps(splan, ensure_ascii=False)[:120]))
 
+        # ---- 账号卡号：只读 + 打码 + 两道闸 ----
+        card = get(port, "/api/card")
+        ok("/api/card 起来了", card.get("ok") is True and isinstance(card.get("presets"), list))
+        okd("卡号是打码的（不出现完整 20 位）",
+            ("•" in (card.get("current_masked") or "")) and
+            len((card.get("current_masked") or "").replace(" ", "").replace("•", "")) <= 8,
+            str(card.get("current_masked")))
+        ccode, _c = post(port, "/api/card/save", {"name": "x", "card": "123"})
+        ok("卡号位数不对会被挡", ccode == 400, "code=%s" % ccode)
+        if card.get("exists") and card.get("game_bin"):
+            scode, _s = post(port, "/api/card/switch", {"card": "0" * 20})
+            okd("换卡号不确认会被挡", scode == 409, "code=%s" % scode)
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

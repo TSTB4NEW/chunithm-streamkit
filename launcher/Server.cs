@@ -1245,6 +1245,10 @@ namespace StreamKit.Launcher
                 case "state/migrate": StateMigrateEndpoint(ctx); return;
                 case "gamebin": GameBinEndpoint(ctx); return;
                 case "pick-folder": PickFolderEndpoint(ctx); return;
+                case "card": CardEndpoint(ctx); return;
+                case "card/save": CardSaveEndpoint(ctx); return;
+                case "card/delete": CardDeleteEndpoint(ctx); return;
+                case "card/switch": CardSwitchEndpoint(ctx); return;
                 case "data/migrate": DataMigrateEndpoint(ctx); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
@@ -1705,6 +1709,268 @@ namespace StreamKit.Launcher
         /// 弹系统「选择文件夹」对话框，回 { ok, path }。粘贴路径太麻烦，① 卡上的「浏览…」用它。
         /// 对话框必须在 UI 线程开，所以借主窗口的 Invoke 回到 WinForms 线程。
         /// </summary>
+        // ---------------- 账号卡号（bin\\DEVICE\\aime.txt） ----------------
+        // 这是游戏目录里的文件：切换卡号 = 改它，必须确认 + 留痕 + 游戏没在跑。
+
+        private static string AimePath => System.IO.Path.Combine(Paths.GameBin, "DEVICE", "aime.txt");
+
+        private static string CardsDir => System.IO.Path.Combine(Paths.PluginDataDir, "cards");
+
+        private static string CardsIndexPath => System.IO.Path.Combine(CardsDir, "index.json");
+
+        /// <summary>中间 12 位打码，只露前 4 后 4。界面上任何时候都不显示完整卡号。</summary>
+        private static string MaskCard(string s)
+        {
+            s = (s ?? "").Trim();
+            if (s.Length <= 8) return s;
+            return s.Substring(0, 4) + " •••• •••• •••• " + s.Substring(s.Length - 4);
+        }
+
+        private static bool IsValidCard(string s)
+        {
+            s = (s ?? "").Trim();
+            if (s.Length != 20) return false;
+            foreach (var c in s)
+                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+                    return false;
+            return true;
+        }
+
+        private static string ReadCurrentCard()
+        {
+            try
+            {
+                if (!File.Exists(AimePath)) return "";
+                return File.ReadAllText(AimePath).Trim();
+            }
+            catch { return ""; }
+        }
+
+        private static JsonArray ReadCardPresets()
+        {
+            var arr = new JsonArray();
+            try
+            {
+                if (!File.Exists(CardsIndexPath)) return arr;
+                if (JsonNode.Parse(File.ReadAllText(CardsIndexPath)) is JsonObject root &&
+                    root["items"] is JsonArray items)
+                {
+                    foreach (var it in items)
+                    {
+                        if (!(it is JsonObject o)) continue;
+                        arr.Add(new JsonObject
+                        {
+                            ["id"] = o["id"]?.ToString() ?? "",
+                            ["name"] = o["name"]?.ToString() ?? "",
+                            ["card"] = o["card"]?.ToString() ?? ""
+                        });
+                    }
+                }
+            }
+            catch { }
+            return arr;
+        }
+
+        private static void WriteCardPresets(JsonArray items)
+        {
+            Directory.CreateDirectory(CardsDir);
+            File.WriteAllText(CardsIndexPath, new JsonObject { ["items"] = items }.ToJsonString());
+        }
+
+        /// <summary>卡号现状 + 预设清单。只读；完整卡号只留在服务端，出厂一律打码。</summary>
+        private void CardEndpoint(HttpListenerContext ctx)
+        {
+            var cur = ReadCurrentCard();
+            var list = new JsonArray();
+            foreach (var node in ReadCardPresets())
+            {
+                if (!(node is JsonObject o)) continue;
+                var card = o["card"]?.ToString() ?? "";
+                list.Add(new JsonObject
+                {
+                    ["id"] = o["id"]?.ToString() ?? "",
+                    ["name"] = o["name"]?.ToString() ?? "",
+                    ["masked"] = MaskCard(card),
+                    ["is_current"] = card.Length > 0 && card == cur,
+                    ["valid"] = IsValidCard(card)
+                });
+            }
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["path"] = AimePath,
+                ["exists"] = File.Exists(AimePath),
+                ["game_bin"] = Paths.GameBinExists ? Paths.GameBin : "",
+                ["current_masked"] = cur.Length > 0 ? MaskCard(cur) : "",
+                ["current_valid"] = IsValidCard(cur),
+                ["game_running"] = Paths.GameRunning,
+                ["presets"] = list,
+                ["cards_dir"] = CardsDir
+            });
+        }
+
+        /// <summary>保存/更新一条卡号预设。写启动器自己的 data\\cards\\index.json，不碰游戏目录。</summary>
+        private void CardSaveEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var name = (body["name"]?.ToString() ?? "").Trim();
+                var card = (body["card"]?.ToString() ?? "").Trim();
+                var id = (body["id"]?.ToString() ?? "").Trim();
+                if (!IsValidCard(card))
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "卡号必须是 20 位（数字/字母）" });
+                    return;
+                }
+                if (name.Length == 0) name = card.Substring(card.Length - 4);
+                var items = ReadCardPresets();
+                bool updated = false;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i] is JsonObject o && id.Length > 0 && (o["id"]?.ToString() ?? "") == id)
+                    {
+                        o["name"] = name;
+                        o["card"] = card;
+                        updated = true;
+                        break;
+                    }
+                }
+                if (!updated)
+                {
+                    items.Add(new JsonObject
+                    {
+                        ["id"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(),
+                        ["name"] = name,
+                        ["card"] = card
+                    });
+                }
+                try
+                {
+                    WriteCardPresets(items);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["updated"] = updated, ["masked"] = MaskCard(card) });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        private void CardDeleteEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var id = (body["id"]?.ToString() ?? "").Trim();
+                var items = ReadCardPresets();
+                var keep = new JsonArray();
+                int removed = 0;
+                foreach (var node in items)
+                {
+                    if (node is JsonObject o && id.Length > 0 && (o["id"]?.ToString() ?? "") == id)
+                    {
+                        removed++;
+                        continue;
+                    }
+                    if (node is JsonObject k)
+                        keep.Add(new JsonObject
+                        {
+                            ["id"] = k["id"]?.ToString() ?? "",
+                            ["name"] = k["name"]?.ToString() ?? "",
+                            ["card"] = k["card"]?.ToString() ?? ""
+                        });
+                }
+                try
+                {
+                    WriteCardPresets(keep);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["removed"] = removed });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        /// <summary>
+        /// 切换卡号 = 写游戏目录里的 bin\\DEVICE\\aime.txt。
+        /// 规则：游戏没在跑；不确认不动盘；第一次改先留 .bak；改完记 GameDir 日志。
+        /// </summary>
+        private void CardSwitchEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var id = (body["id"]?.ToString() ?? "").Trim();
+                var card = (body["card"]?.ToString() ?? "").Trim();
+
+                if (card.Length == 0 && id.Length > 0)
+                {
+                    foreach (var node in ReadCardPresets())
+                        if (node is JsonObject o && (o["id"]?.ToString() ?? "") == id)
+                            card = o["card"]?.ToString() ?? "";
+                }
+                if (!IsValidCard(card))
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "卡号必须是 20 位（数字/字母）" });
+                    return;
+                }
+                if (!Paths.GameBinExists)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "还没选游戏目录" });
+                    return;
+                }
+                if (Paths.GameRunning)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["error"] = "游戏正在运行，先关掉游戏再换卡号",
+                        ["game_running"] = true
+                    });
+                    return;
+                }
+
+                bool confirm = false;
+                try { if (body["confirm"] != null) confirm = body["confirm"].GetValue<bool>(); } catch { }
+                var from = ReadCurrentCard();
+                if (!confirm)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["path"] = AimePath,
+                        ["from_masked"] = from.Length > 0 ? MaskCard(from) : "（没有）",
+                        ["to_masked"] = MaskCard(card)
+                    });
+                    return;
+                }
+
+                try
+                {
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AimePath));
+                    string backup = null;
+                    if (File.Exists(AimePath))
+                    {
+                        backup = AimePath + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        File.Copy(AimePath, backup, true);
+                    }
+                    File.WriteAllText(AimePath, card);
+                    GameDir.Note(AimePath, "card switch " + MaskCard(from) + " -> " + MaskCard(card));
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["masked"] = MaskCard(card),
+                        ["backup"] = backup,
+                        ["restart"] = "下次启动游戏生效"
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
         private void PickFolderEndpoint(HttpListenerContext ctx)
         {
             string picked = null;
