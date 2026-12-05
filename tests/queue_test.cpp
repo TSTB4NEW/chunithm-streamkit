@@ -237,8 +237,9 @@ int main() {
               "MATE selects MATE song");
     }
     app.ClearRequests();
-    Check(app.AddRandomRequest("rand", 301, "原创") == "added", "random by genre");
-    Check(app.BuildRequestsJson().find("\"song_id\":1001") != std::string::npos,
+    Check(app.AddRandomRequest("rand", 301, "测试分类") == "added", "random by genre");
+    // 「测试分类」只有 1005 一首，结果必须是它（不能用有歧义的分类，否则随机选到别的歌就红）
+    Check(app.BuildRequestsJson().find("\"song_id\":1005") != std::string::npos,
           "random genre picked matching song");
     app.ClearRequests();
     Check(app.AddRandomRequest("rand", 302, "NEW PLUS") == "added", "random by version");
