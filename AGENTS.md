@@ -58,6 +58,8 @@ bin\
 - 改完必跑：`build-launcher.cmd debug` → `python launcher/check-launcher.py`（44 项）→
   `python launcher/check-ui.py`（26 项，3 场景）→ `--shot=D:\a.png` 看一眼渲染；`--js=gotoPage(N)` 可以先切页再截
   （`游戏设置` 是 `data-p=1`）。动了安装/卸载再跑 `python launcher/check-install.py`（29 项，用假游戏目录真装真卸）。
+- **自检不许弹窗**：`--headless` 只起 HTTP 服务、不建窗口；`check-launcher.py` 与 `check-install.py` 默认就带它
+  （要窗口版加 `--windowed`）。`check-ui.py` 必须真窗口（要做 DOM 审计），**只在用户要求时**跑。
 - 打发布包：`pack.cmd` → `dist\ChunithmStreamkit-<版本>.zip`（自带 `plugin\`，解压即用）。
   **pack.cmd 必须 ASCII + CRLF**：cmd.exe 读 UTF-8 中文注释会散架，LF 也会让它把整段当一行。
 - **改 UI 逻辑别靠截图判断**：先在 `check-ui.py` 里加断言再改。过去靠肉眼，同一个"开关真值和 ini

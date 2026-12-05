@@ -108,6 +108,9 @@ def main():
     print("exe  %s%s" % (exe, "   [--fresh 测试模式]" if fresh else ""))
     # --multi：并行跑多个套件时别被单实例锁挡掉
     cmd = [exe, "--multi", "--dev", "--port=%d" % port]
+    # 默认 headless：自检不该在别人屏幕上开开关关。要看窗口就传 --windowed
+    if "--windowed" not in args:
+        cmd.append("--headless")
     if fresh:
         cmd.append("--fresh")
     proc = subprocess.Popen(cmd)

@@ -51,6 +51,15 @@ namespace StreamKit.Launcher
                     host = new Server(options);
                     host.Start();
                     Log.T("http listening");
+
+                    // --headless：只跑服务，不建窗口。自检脚本用它，别在别人屏幕上开开关关。
+                    if (options.Headless)
+                    {
+                        Log.Write("headless: no window, API only");
+                        Thread.Sleep(Timeout.Infinite);
+                        return;
+                    }
+
                     using (var form = new MainForm(host))
                     {
                         Log.T("form created");
@@ -84,6 +93,7 @@ namespace StreamKit.Launcher
         public bool Dev;         // 直接指向仓库 design/，方便边改边看
         public bool Multi;       // 跳过单实例锁
         public bool Fresh;       // --fresh：测试模式，状态目录用临时目录、每次启动清空（模拟新用户，不保存账户）
+        public bool Headless;    // --headless：只起 HTTP 服务，不建窗口（自动化/自检用，别在别人屏幕上弹窗）
         public string Shot;      // --shot=文件：渲染完截一张就退出（自查用）
         public string Js;        // --js=脚本：截图前先跑一段 JS（切页、展开面板）
         public int ShotDelay = 1400;   // --shotdelay=ms：截图前等多久
@@ -104,6 +114,8 @@ namespace StreamKit.Launcher
                 }
                 else if (a.Equals("--dev", StringComparison.OrdinalIgnoreCase))
                     o.Dev = true;
+                else if (a.Equals("--headless", StringComparison.OrdinalIgnoreCase))
+                    o.Headless = true;
                 else if (a.Equals("--fresh", StringComparison.OrdinalIgnoreCase))
                     o.Fresh = true;
                 else if (a.Equals("--multi", StringComparison.OrdinalIgnoreCase))

@@ -90,7 +90,8 @@ def main():
 
     print("exe  %s" % exe)
     print("fake %s" % fake)
-    proc = subprocess.Popen([exe, "--multi", "--dev", "--port=%d" % port],
+    # headless：只起服务不建窗口（装了窗口版也测不到额外东西，只是吵）
+    proc = subprocess.Popen([exe, "--multi", "--dev", "--headless", "--port=%d" % port],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(40):
