@@ -125,7 +125,7 @@ def run(exe, tag):
 def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clickable):
     print("== %s ==" % name)
     if audit is None:
-        ok("%s 拿到审计结果" % name, False, "没有 UI_AUDIT")
+        ok("%s 拿到审计结果" % name, False, "没有 UI_AUDIT（看 launcher.log 里这轮有没有 JS ERROR / UI_AUDIT）")
         return
     ok("ini 已加载", audit.get("ready") is True)
 
