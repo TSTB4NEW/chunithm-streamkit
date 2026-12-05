@@ -191,14 +191,6 @@ public:
         return n;
     }
 
-    // VersionName 翻不出来时回 "V" + 内部码（例如 V25000）。用来区分"真名字"和"兜底码"。
-    static bool IsUnknownVersionName(const std::string& s) {
-        if (s.size() < 2 || s[0] != 'V') return false;
-        for (size_t i = 1; i < s.size(); ++i)
-            if (s[i] < '0' || s[i] > '9') return false;
-        return true;
-    }
-
     static std::string VersionName(uint32_t code) {
         switch (code) {
         case 10000: return "CHUNITHM";
@@ -221,98 +213,6 @@ public:
         }
     }
 
-    // 仅用于导入/测试。运行时不要调用：标题、曲师、定数、分类、版本
-    // 一律以本地 music_db.tsv 为准；在线只允许补充别名。
-    size_t MergeSongMetaJson(const std::string& json) {
-        auto fieldString = [](const std::string& o, const char* key) {
-            std::string pat = std::string("\"") + key + "\"";
-            size_t k = o.find(pat);
-            if (k == std::string::npos) return std::string();
-            size_t c = o.find(':', k);
-            if (c == std::string::npos) return std::string();
-            size_t q = o.find('"', c);
-            if (q == std::string::npos) return std::string();
-            std::string out;
-            for (++q; q < o.size(); ++q) {
-                if (o[q] == '\\') {
-                    if (q + 1 < o.size()) out += o[++q];
-                } else if (o[q] == '"') {
-                    break;
-                } else {
-                    out += o[q];
-                }
-            }
-            return out;
-        };
-        auto fieldUint = [](const std::string& o, const char* key) {
-            std::string pat = std::string("\"") + key + "\"";
-            size_t k = o.find(pat);
-            if (k == std::string::npos) return (uint32_t)0;
-            size_t c = o.find(':', k);
-            if (c == std::string::npos) return (uint32_t)0;
-            uint32_t v = 0;
-            bool started = false;
-            for (size_t i = c + 1; i < o.size(); ++i) {
-                char ch = o[i];
-                if (ch >= '0' && ch <= '9') {
-                    started = true;
-                    v = v * 10 + (uint32_t)(ch - '0');
-                } else if (started) {
-                    break;
-                } else if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') {
-                    break;
-                }
-            }
-            return v;
-        };
-
-        size_t p = json.find("\"songs\":[");
-        if (p == std::string::npos) return 0;
-        p = json.find('{', p);
-        size_t n = 0;
-        std::lock_guard<std::mutex> g(aliasMtx_);
-        while (p != std::string::npos && p < json.size()) {
-            int depth = 0;
-            bool inStr = false, esc = false;
-            size_t e = p;
-            for (; e < json.size(); ++e) {
-                char c = json[e];
-                if (inStr) {
-                    if (esc) esc = false;
-                    else if (c == '\\') esc = true;
-                    else if (c == '"') inStr = false;
-                } else if (c == '"') {
-                    inStr = true;
-                } else if (c == '{') {
-                    ++depth;
-                } else if (c == '}') {
-                    if (--depth == 0) break;
-                }
-            }
-            if (e >= json.size()) break;
-            std::string obj = json.substr(p, e - p + 1);
-            uint32_t id = fieldUint(obj, "id");
-            std::string genre = fieldString(obj, "genre");
-            uint32_t ver = fieldUint(obj, "version");
-            auto it = songs_.find(id);
-            if (it != songs_.end()) {
-                if (!genre.empty()) it->second.genre = genre;
-                if (ver > 0) {
-                    it->second.version_code = ver;
-                    // 版本名的优先级：
-                    //  1) 在线回来的码能翻成名（AIR / SUN …）→ 用在线那个；
-                    //  2) 翻不出来（新版本，会得到 V25000 这种）→ 保留曲库文件里已有的名字；
-                    //  3) 文件里也没有 → 退到内部码。
-                    std::string mapped = VersionName(ver);
-                    bool known = !mapped.empty() && !IsUnknownVersionName(mapped);
-                    if (known || it->second.version.empty()) it->second.version = mapped;
-                }
-                ++n;
-            }
-            p = json.find('{', e + 1);
-        }
-        return n;
-    }
 
     std::vector<SongInfo> SnapshotSongs() const {
         std::lock_guard<std::mutex> g(aliasMtx_);

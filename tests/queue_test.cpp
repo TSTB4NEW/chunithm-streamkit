@@ -237,9 +237,7 @@ int main() {
               "MATE selects MATE song");
     }
     app.ClearRequests();
-    app.db.MergeSongMetaJson(
-        "{\"songs\":[{\"id\":1001,\"genre\":\"东方Project\",\"version\":11000}]}");
-    Check(app.AddRandomRequest("rand", 301, "东方") == "added", "random by genre");
+    Check(app.AddRandomRequest("rand", 301, "原创") == "added", "random by genre");
     Check(app.BuildRequestsJson().find("\"song_id\":1001") != std::string::npos,
           "random genre picked matching song");
     app.ClearRequests();
