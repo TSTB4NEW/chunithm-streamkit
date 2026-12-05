@@ -2618,7 +2618,7 @@
      断在哪一项，面板里那一行本身就是入口（点了跳到能修它的页面）。
      详细状态都在「游戏设置」页按 ①..⑦ 的配置顺序分卡片摆着，这里只做提醒。
      额外功能（计分板 / 弹幕 / 点歌 / 小人）留在右下那张卡，和这边不混。 */
-  var READY_ST = { doctor: null, status: null, plan: null };
+  var READY_ST = { doctor: null, status: null, plan: null, settings: null };
 
   function readyItems() {
     var d = READY_ST.doctor || {};
@@ -2765,11 +2765,45 @@
            '<span class="mark">' + mark + '</span></div>';
   }
 
+  /* 设置页只认 /api/settings 一个来源。
+     这里把它翻成页面原来吃的形状（d / plan / st），下面的绘制逻辑一个字没动 ——
+     换的是数据来源，不是画法。S1 之后再把形状本身也拉直。 */
+  function settingsView(S) {
+    var pl = S.plugin || {}, paths = S.paths || {};
+    var byName = {}, byDir = {};
+    (S.files || []).forEach(function (f) { byName[f.name] = f; });
+    (S.dirs || []).forEach(function (x) { byDir[x.name] = x; });
+    var db = byName['music_db.tsv'] || {};
+    var al = byName['music_alias.tsv'] || {};
+    var best = byName['best.json'] || {};
+    var web = byDir.web || {};
+    return {
+      doctor: {
+        game_bin: paths.game_bin || '',
+        loader_hints: pl.loader_hints || [],
+        installed: pl.ledger || null,
+        update_available: pl.update_available === true,
+        asi: pl.asi === true,
+        loader: pl.loader === true,
+        data_dir: paths.data || '',
+        legacy_state: S.legacy_state || null,
+        data_in_game_dir: paths.data_in_game_dir === true,
+        music_db: db.exists === true,
+        music_db_path: db.path || '',
+        music_alias: al.exists === true
+      },
+      plan: { files: S.files || [] },
+      st: { best_mtime: best.mtime || 0, web_files: web.count || 0 }
+    };
+  }
+
   function paintSettings() {
-    var d = READY_ST.doctor || {};
-    var plan = READY_ST.plan || {};
-    var st = READY_ST.status || {};
-    if (!READY_ST.doctor) return;
+    var S = READY_ST.settings;
+    if (!S || !S.ok) return;
+    var view = settingsView(S);
+    var d = view.doctor;
+    var plan = view.plan;
+    var st = view.st;
     var hints = d.loader_hints || [];
     var hasGame = hints.indexOf('chusanApp.exe') >= 0;
     var inst = d.installed || null;
@@ -2785,7 +2819,7 @@
     // ② 插件文件：一张卡只留一份清单（以前 chips + 明细网格两套指示器，重复得很）
     var files = document.getElementById('stFiles');
     if (files) {
-      var web = (plan.files || []).filter(function (x) { return (x.name || '').indexOf('web/') === 0; }).length;
+      var web = st.web_files || 0;
       var ver = d.update_available === true ? '发布包有更新'
         : (inst ? ('已装 v' + (inst.launcher_version || '?'))
                 : (d.asi ? '已装 · 判不出（没台账）' : '未安装'));
@@ -2845,11 +2879,13 @@
     return Promise.all([
       getJson('/api/plugin/doctor').catch(function () { return null; }),
       getJson('/api/status').catch(function () { return null; }),
-      getJson('/api/plugin/install').catch(function () { return null; })
+      getJson('/api/plugin/install').catch(function () { return null; }),
+      getJson('/api/settings').catch(function () { return null; })
     ]).then(function (r) {
       READY_ST.doctor = r[0];
       READY_ST.status = r[1];
       READY_ST.plan = r[2];
+      READY_ST.settings = r[3];
       tbReadyEl();
       paintReadyPanel();
       try {

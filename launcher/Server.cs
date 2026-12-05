@@ -1484,6 +1484,7 @@ namespace StreamKit.Launcher
                 AddFileRow(files, "layout.json", dataDir, "layout.json", "live");
                 AddFileRow(files, "ui-flags.json", dataDir, System.IO.Path.Combine("web", "ui-flags.json"), "live");
                 AddDirRow(dirs, "cache", System.IO.Path.Combine(dataDir, "cache"));
+                AddDirRow(dirs, "web", webDir);
                 AddDirRow(dirs, "logs", System.IO.Path.Combine(dataDir, "logs"));
             }
 
@@ -1536,7 +1537,10 @@ namespace StreamKit.Launcher
                     ["config_dir"] = Paths.PluginConfigDir,
                     ["data"] = dataDir,
                     ["web"] = webDir,
-                    ["logs"] = string.IsNullOrEmpty(dataDir) ? "" : System.IO.Path.Combine(dataDir, "logs")
+                    ["logs"] = string.IsNullOrEmpty(dataDir) ? "" : System.IO.Path.Combine(dataDir, "logs"),
+                    // 数据还在游戏目录里时，界面要提示"安装会把它搬到启动器"
+                    ["data_in_game_dir"] = Paths.GameBinExists &&
+                        Paths.PluginDataDir.StartsWith(Paths.GameBin, StringComparison.OrdinalIgnoreCase)
                 },
                 ["plugin"] = new JsonObject
                 {
