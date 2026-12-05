@@ -166,7 +166,7 @@ namespace StreamKit.Launcher
                 try { if (!string.IsNullOrEmpty(p.From)) p.Bytes = new FileInfo(p.From).Length; } catch { }
                 if (p.Action == "missing" && p.Required)
                     errors.Add("发布包里缺 " + p.Name + "（跑一次 build_zig.cmd / build-launcher.cmd）");
-                else if (p.Action == "missing" && p.Name == "music_db.tsv")
+                else if (p.Name == "music_db.tsv" && (p.Action == "missing" || p.Action == "skip"))
                     warnings.Add("没找到曲库 music_db.tsv：发布包和游戏目录都没有，装完要在「游戏设置」里拉一次曲库");
             }
 
