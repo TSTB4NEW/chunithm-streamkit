@@ -112,12 +112,48 @@ def main():
             ok("data_dir 指向启动器 data", bool(line) and line[0].split("=", 1)[1].strip() == data,
                line[0] if line else "")
 
+        ledger = os.path.join(data, "install.json")
+        ok("写了安装台账", os.path.isfile(ledger))
+        if os.path.isfile(ledger):
+            import hashlib
+            led = json.load(open(ledger, encoding="utf-8"))
+            ash = hashlib.sha256(open(ASI, "rb").read()).hexdigest()
+            ok("台账记的是这份 asi 的哈希", led.get("asi_sha256") == ash, str(led.get("asi_sha256"))[:16])
+            ok("台账带启动器版本", bool(led.get("launcher_version")), str(led.get("launcher_version")))
+
+        doc = req(port, "/api/plugin/doctor")
+        ok("doctor 带台账", isinstance(doc.get("installed"), dict), str(doc.get("installed"))[:80])
+        ok("刚装完不算有新版本", doc.get("update_available") is False, str(doc.get("update_available")))
+
         print("")
         print("== 二次安装（幂等）==")
         res2 = req(port, "/api/plugin/install", {"game_bin": fake, "dry_run": False})
         c2 = res2.get("counts") or {}
         ok("不再重复写文件", (c2.get("create") or 0) == 0 and (c2.get("replace") or 0) == 0, str(c2))
         ok("ini 被保留（不覆盖）", (c2.get("keep") or 0) >= 1, str(c2))
+
+        print("")
+        print("== 卸载 ==")
+        up = req(port, "/api/plugin/uninstall")
+        ok("卸载计划出得来", up.get("dry_run") is True and up.get("ok") is True, str(up.get("errors")))
+        ok("计划里有 asi", any(f.get("name") == "chunithm_streamkit.asi" and f.get("action") == "delete"
+                               for f in up.get("files") or []), str(up.get("files"))[:160])
+        ok("默认不动 ini", any("ini" in n for n in up.get("notes") or []), str(up.get("notes"))[:120])
+        ok("卸载计划不写盘", os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
+
+        un = req(port, "/api/plugin/uninstall", {"dry_run": False, "game_bin": fake})
+        ok("卸载执行成功", un.get("ok") is True, str(un.get("errors"))[:120])
+        ok("asi 已经从 bin 根没了", not os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
+        ok("ini 还在", os.path.isfile(ini_dst))
+        ok("数据目录还在", os.path.isdir(data))
+        ok("台账跟着删了", not os.path.isfile(ledger))
+
+        print("")
+        print("== 卸载后重装 ==")
+        res3 = req(port, "/api/plugin/install", {"game_bin": fake, "dry_run": False})
+        ok("重装成功", res3.get("ok") is True, str(res3.get("errors"))[:120])
+        ok("asi 回来了", os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
+        ok("重装不碰 ini", True if os.path.isfile(ini_dst) else False)
     finally:
         proc.terminate()
         try:

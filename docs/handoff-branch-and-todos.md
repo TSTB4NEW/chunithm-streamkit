@@ -108,7 +108,23 @@ AGENTS.md 里那套 hook 流程就是靠这批 `scan_/find_/dump_/probe_` 脚本
 日志一写就把新目录建出来了，迁移判「新目录已存在」直接 return。
 所以必须有显式的 `PrepareStateDir()` 调用点，不能靠类型初始化兜底。
 
-### ④ 启动器安装功能 —— ✅ 已完成（见 `docs/data-layout.md` §6）
+### ⑤ 旧的安装壳子已删，不再做独立 Setup.exe —— ✅ 结论已定
+
+`setup/SetupApp.cs`（1060 行 WinForms，`StreamKitSetup` 0.1.0）已删除：它做的每件事
+（选游戏目录 / 拷 payload / 写 ini / B 站扫码 / 起游戏 / 运行检查）现在都在启动器里，
+而且做得更细（有 dry-run 计划、安装台账、体检 verdict、能复检）。
+
+**不另做 Setup.exe 的四条理由**
+
+1. 启动器本身就是安装器：`/api/plugin/install` + `/api/plugin/uninstall` 已经覆盖装、卸、更新。
+2. 绿色包解压即用：没有注册表、没有服务、没有驱动；卸载 = 删目录 + 删游戏目录里两处。
+3. 多一个 exe 就多一份要改名、要自检、要写版本号的东西（这次改名动了 22 个文件）。
+4. Setup.exe 只能"装一次就忘"，启动器能随时复检（doctor / 台账 / 更新提示）。
+
+**真要"正规安装感"时**（Program Files + 开始菜单 + 控制面板卸载项 + 提权）：
+用 Inno Setup 写 20 行脚本去包 `pack.cmd` 出来的 zip，不要手写 C# Setup 壳子。
+
+### ④ 启动器安装功能 —— ✅ 已完成（见 `docs/data-layout.md` §6、§7）
 `GET/POST /api/plugin/install` + `launcher/PluginInstall.cs`：复制 asi 到 `bin` 根、其余进
 `<启动器>\data`、写 `[general] data_dir`；ini 与登录/点歌/布局这三样用户数据永不覆盖（首装算迁移）。
 发不出去的情况（缺 `chusanApp.exe`、发布包缺 asi）直接拒并说明原因。

@@ -76,6 +76,157 @@ namespace StreamKit.Launcher
             return "keep";
         }
 
+        // ---------------- 安装台账 ----------------
+        // 一次成功安装后记下 asi 的 sha256 与启动器版本，下次就能回答
+        // 「装的是哪个版本 / 发布包是不是更新」——插件自己只在运行时才有 /health。
+
+        public static string LedgerPath => Path.Combine(LauncherDataDir, "install.json");
+
+        private static string AsiSource =>
+            PickFile(@"plugin\chunithm_streamkit.asi", @"build_zig\chunithm_streamkit.asi");
+
+        public static string Sha256(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = File.OpenRead(path))
+                    return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+            }
+            catch { return null; }
+        }
+
+        public static JsonObject ReadLedger()
+        {
+            try
+            {
+                if (!File.Exists(LedgerPath)) return null;
+                return System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(LedgerPath)) as JsonObject;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>发布包的 asi 和台账里记的不是同一份 → 有新版本。null = 判断不了。</summary>
+        public static bool? UpdateAvailable()
+        {
+            var ledger = ReadLedger();
+            var src = AsiSource;
+            if (ledger == null || src == null) return null;
+            var have = ledger["asi_sha256"]?.ToString();
+            if (string.IsNullOrEmpty(have)) return null;
+            var now = Sha256(src);
+            if (string.IsNullOrEmpty(now)) return null;
+            return have != now;
+        }
+
+        private static void WriteLedger(int files)
+        {
+            try
+            {
+                var src = AsiSource;
+                var obj = new JsonObject
+                {
+                    ["asi_sha256"] = src == null ? "" : Sha256(src),
+                    ["asi_size"] = src == null ? 0 : new FileInfo(src).Length,
+                    ["launcher_version"] = Server.AppVersion,
+                    ["installed_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    ["files"] = files,
+                    ["data_dir"] = LauncherDataDir
+                };
+                Directory.CreateDirectory(LauncherDataDir);
+                File.WriteAllText(LedgerPath, obj.ToJsonString());
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 卸载：删 bin 根的 asi（以及历史上误放进 cfg 目录的那份），台账跟着删。
+        /// ini 与 data\ 默认保留——那里面是配置、登录凭据、曲库、点歌队列，删了没法后悔。
+        /// </summary>
+        public static JsonObject RunUninstall(string gameBin, bool dryRun, bool removeIni, bool removeData)
+        {
+            var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
+            var cfgDir = Path.Combine(bin, "chunithm_streamkit");
+            var data = LauncherDataDir;
+            var errors = new List<string>();
+            var notes = new List<string>();
+            if (!Directory.Exists(bin)) errors.Add("游戏目录不存在：" + bin);
+
+            var items = new List<Piece>();
+            foreach (var path in new[]
+                     {
+                         Path.Combine(bin, "chunithm_streamkit.asi"),
+                         Path.Combine(cfgDir, "chunithm_streamkit.asi")   // 历史误装位置
+                     })
+            {
+                items.Add(new Piece { Name = Path.GetFileName(path), From = path, To = path, Always = false });
+            }
+            var ini = Path.Combine(cfgDir, "chunithm_streamkit.ini");
+            items.Add(new Piece { Name = "chunithm_streamkit.ini", From = ini, To = ini, Always = false });
+            items.Add(new Piece { Name = "install.json", From = LedgerPath, To = LedgerPath, Always = false });
+
+            foreach (var it in items)
+            {
+                bool exists = File.Exists(it.From);
+                if (!exists) { it.Action = "missing"; continue; }
+                bool doomed = it.Name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)
+                              || it.Name == "install.json"
+                              || (it.Name == "chunithm_streamkit.ini" && removeIni);
+                it.Action = doomed ? "delete" : "keep";
+                try { it.Bytes = new FileInfo(it.From).Length; } catch { }
+            }
+            if (!removeIni)
+                notes.Add("ini 保留（传 remove_ini 才删）：" + ini);
+            if (!removeData && Directory.Exists(data))
+                notes.Add("数据目录保留（传 remove_data 才删）：" + data);
+
+            var del = items.Where(i => i.Action == "delete").ToList();
+            if (!dryRun && errors.Count == 0)
+            {
+                foreach (var it in del)
+                {
+                    try { File.Delete(it.To); }
+                    catch (Exception e) { errors.Add(it.Name + " 删不掉：" + e.Message); }
+                }
+                if (removeIni && errors.Count == 0)
+                {
+                    try { if (Directory.Exists(cfgDir) && !Directory.EnumerateFileSystemEntries(cfgDir).Any()) Directory.Delete(cfgDir); }
+                    catch { }
+                }
+                if (removeData)
+                {
+                    try { if (Directory.Exists(data)) Directory.Delete(data, true); }
+                    catch (Exception e) { errors.Add("数据目录删不掉：" + e.Message); }
+                }
+            }
+
+            var files = new JsonArray();
+            foreach (var it in items)
+                files.Add(new JsonObject
+                {
+                    ["name"] = it.Name,
+                    ["path"] = it.To,
+                    ["action"] = it.Action,
+                    ["bytes"] = it.Bytes
+                });
+            var noteArr = new JsonArray();
+            foreach (var n in notes) noteArr.Add(n);
+            var errArr = new JsonArray();
+            foreach (var e in errors) errArr.Add(e);
+            return new JsonObject
+            {
+                ["ok"] = errors.Count == 0,
+                ["dry_run"] = dryRun,
+                ["game_bin"] = bin,
+                ["data_dir"] = data,
+                ["files"] = files,
+                ["deleted"] = del.Count,
+                ["notes"] = noteArr,
+                ["errors"] = errArr,
+                ["restart"] = "重开游戏生效"
+            };
+        }
+
         /// <summary>算一遍计划：dry_run 时只读不写。</summary>
         public static JsonObject Run(string gameBin, bool dryRun, bool overwrite, bool force)
         {
@@ -192,6 +343,7 @@ namespace StreamKit.Launcher
                         ["general.data_dir"] = data
                     }, out _);
                     if (applied == null) errors.Add("写 ini 失败：" + ini);
+                    else WriteLedger(write.Count);
                 }
                 catch (Exception e)
                 {

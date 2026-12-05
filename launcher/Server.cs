@@ -1224,6 +1224,7 @@ namespace StreamKit.Launcher
                 case "plugin/health": PluginHealth(ctx); return;
                 case "plugin/doctor": PluginDoctor(ctx); return;
                 case "plugin/install": PluginInstallEndpoint(ctx, method); return;
+                case "plugin/uninstall": PluginUninstallEndpoint(ctx, method); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1404,7 +1405,35 @@ namespace StreamKit.Launcher
             obj["package_dir"] = PluginInstall.PackageDir;
             obj["package_ok"] = Directory.Exists(PluginInstall.PackageDir);
             obj["launcher_data"] = PluginInstall.LauncherDataDir;
+            // 安装台账：装的是哪一份 asi、什么时候装的；对不上发布包就是有新版本
+            obj["installed"] = PluginInstall.ReadLedger();
+            obj["update_available"] = PluginInstall.UpdateAvailable();
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 卸载插件。GET = 只出计划，POST 才删。默认只删 bin\ 根和 cfg 子目录里的 asi，
+        /// ini 与 data\（登录凭据 / 曲库 / 点歌队列）保留，要一起删得显式传参。
+        /// body: { dry_run?, game_bin?, remove_ini?, remove_data? }
+        /// </summary>
+        private void PluginUninstallEndpoint(HttpListenerContext ctx, string method)
+        {
+            if (method == "GET")
+            {
+                TryJson(ctx, 200, PluginInstall.RunUninstall(null, true, false, false));
+                return;
+            }
+            ReadBody(ctx, body =>
+            {
+                bool dryRun = false, removeIni = false, removeData = false;
+                try { if (body["dry_run"] != null) dryRun = body["dry_run"].GetValue<bool>(); } catch { }
+                try { if (body["remove_ini"] != null) removeIni = body["remove_ini"].GetValue<bool>(); } catch { }
+                try { if (body["remove_data"] != null) removeData = body["remove_data"].GetValue<bool>(); } catch { }
+                var res = PluginInstall.RunUninstall(body["game_bin"]?.ToString(), dryRun, removeIni, removeData);
+                bool okRun = res["ok"] != null && res["ok"].GetValue<bool>();
+                Log.Write("uninstall: dry_run=" + dryRun + " ok=" + okRun + " deleted=" + res["deleted"]?.ToString());
+                TryJson(ctx, okRun || dryRun ? 200 : 400, res);
+            });
         }
 
         /// <summary>

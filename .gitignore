@@ -24,6 +24,8 @@ logs/
 
 # ---- packaged artifacts ----
 release/
+pack/
+/dist/
 archive/HANDOFF*.md
 archive/release-1.0.3/*.zip
 

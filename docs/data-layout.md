@@ -138,4 +138,35 @@ files[{name,from,to,action,bytes}] / missing[] / errors[] / warnings[] / counts{
 开发态没有 `plugin\` 会自动回退到仓库里的 `build_zig\` / `config\` / `web\`，所以 debug 也能装。
 
 **自检**：`check-launcher.py` 里 8 条安装器断言（计划可出、asi 目标在 bin 根、数据目录在启动器侧、
-两处 dry run 都不动磁盘、doctor 带 `package_ok`），全程不写游戏目录。
+两处 dry run 都不动磁盘、doctor 带 `package_ok`），全程不写游戏目录；
+`check-install.py` 用假游戏目录真装真卸一遍（29 项：装 → 台账 → 幂等 → 卸载 → 重装）。
+
+---
+
+## 7. 卸载 / 台账 / 发布包（2026-12-05）
+
+| 动作 | 接口 | 行为 |
+|---|---|---|
+| 卸载计划 | `GET /api/plugin/uninstall` | 列出要删的文件，不落盘 |
+| 卸载 | `POST /api/plugin/uninstall` | `{dry_run?, game_bin?, remove_ini?, remove_data?}` |
+
+默认只删两处 asi：`bin\chunithm_streamkit.asi`，以及历史上误放进 `bin\chunithm_streamkit\` 的那份。
+**ini 与 `data\` 默认保留**（配置、登录凭据、曲库、点歌队列），要一起删得显式传 `remove_ini` / `remove_data`。
+台账 `install.json` 跟卸载一起删。
+
+**安装台账** `<启动器>\data\install.json`：装完写一次 `{asi_sha256, asi_size, launcher_version, installed_at, files, data_dir}`。
+`doctor` 回传 `installed` 与 `update_available`（拿台账里的哈希和当前发布包的 asi 比），
+界面据此显示「已装 v1.2.0」或「发布包有更新」，不用等插件跑起来问 `/health`。
+
+**发布包**：`pack.cmd` → `dist\ChunithmStreamkit-<版本>.zip`（约 3.9 MB）。
+
+```
+ChunithmStreamkit-<版本>\
+  ChunithmStreamkit.Launcher.exe  *.dll  ui\  ui-shell\  web\
+  plugin\                       ← asi + ini 模板 + 别名表（安装按钮就取这里）
+  README.md  说明书.md
+```
+
+解压即用：启动器的「安装 · 更新插件」从 `plugin\` 取文件；`web\` 是预览用的叠层页面，
+真实叠层仍由插件从 `data\web`（或游戏目录）提供。**不提供独立 Setup.exe**，理由见
+`docs/handoff-branch-and-todos.md` §3-⑤。

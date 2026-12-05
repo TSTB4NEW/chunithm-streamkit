@@ -2279,13 +2279,22 @@
     if (!d || !d.ok) return;
     var host = document.getElementById('stChips');
     if (host) {
-      host.innerHTML = [
+      var inst = d.installed || null;
+      var chips = [
         chipHtml(!!d.asi, d.asi ? 'asi 已装' : 'asi 未装'),
         chipHtml(!!d.loader, d.loader ? 'loader 就绪' : 'loader 未见'),
         chipHtml(!!d.plugin_up, d.plugin_up ? '插件在线' : '插件未加载'),
         chipHtml(!!d.package_ok, d.package_ok ? '发布包就绪' : '缺发布包'),
         chipHtml(!d.data_in_game_dir, d.data_in_game_dir ? '数据在游戏目录' : '数据在启动器')
-      ].join('');
+      ];
+      // 安装台账：装的是哪一份、发布包有没有更新（台账是安装时记下的 asi 哈希）
+      if (inst) {
+        chips.push(chipHtml(d.update_available !== true,
+          d.update_available === true ? '发布包有更新' : ('已装 v' + (inst.launcher_version || '?'))));
+      } else if (d.asi) {
+        chips.push(chipHtml(false, '没有安装台账'));
+      }
+      host.innerHTML = chips.join('');
       host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
     }
     // 首页轮播第一张换成现状摘要（其余几张是固定提示，不动）
@@ -2335,11 +2344,37 @@
     }).catch(function () { toastMessage('取安装计划失败'); });
   }
 
+  function uninstallPlugin() {
+    getJson('/api/plugin/uninstall').then(function (plan) {
+      if (!plan || !plan.ok) {
+        toastMessage('拿不到卸载计划：' + (((plan && plan.errors) || []).join('；') || '未知'));
+        return;
+      }
+      var del = (plan.files || []).filter(function (f) { return f.action === 'delete'; });
+      if (!del.length) { toastMessage('没装插件：游戏目录里没有 asi'); return; }
+      var msg = '要从游戏目录删掉这些吗？\n\n' + del.map(function (f) { return '  ' + f.path; }).join('\n') +
+                '\n\nini、登录凭据、曲库、点歌队列都会保留（要一起删得走命令行传参）。';
+      if (!window.confirm(msg)) return;
+      postJson('/api/plugin/uninstall', { dry_run: false }).then(function (d) {
+        if (!d) { toastMessage('卸载失败：没有响应'); return; }
+        if (!d.ok) { toastMessage('卸载失败：' + ((d.errors || []).join('；') || '未知错误')); return; }
+        toastMessage('已卸载 · 删了 ' + (d.deleted | 0) + ' 个文件（配置与数据保留）· ' + (d.restart || '重开游戏生效'));
+        refreshDoctor();
+        refreshGuide();
+      });
+    }).catch(function () { toastMessage('取卸载计划失败'); });
+  }
+
   function initPluginInstall() {
     var btn = document.getElementById('stInstall');
     if (btn && !btn.dataset.csk) {
       btn.dataset.csk = '1';
       btn.addEventListener('click', installPlugin);
+    }
+    var un = document.getElementById('stUninstall');
+    if (un && !un.dataset.csk) {
+      un.dataset.csk = '1';
+      un.addEventListener('click', uninstallPlugin);
     }
     paintGuide();   // 先按「正在读取」画出来，别等接口回来才出现
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧

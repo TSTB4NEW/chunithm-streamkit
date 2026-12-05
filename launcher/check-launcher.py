@@ -201,6 +201,13 @@ def main():
         ok("/api/plugin/doctor 有 verdict", doc.get("verdict") in
            ("not_installed", "not_loaded", "hooks_missing", "ok"), str(doc.get("verdict")))
         ok("doctor 带上发布包信息", "package_ok" in doc and "launcher_data" in doc)
+        ok("doctor 带安装台账字段", "installed" in doc and "update_available" in doc)
+
+        # 卸载：只测计划，不删东西
+        up = get(port, "/api/plugin/uninstall")
+        ok("/api/plugin/uninstall 出得了计划", up.get("dry_run") is True and up.get("ok") is True,
+           json.dumps(up.get("errors"), ensure_ascii=False)[:120])
+        ok("卸载计划带 files / notes", isinstance(up.get("files"), list) and isinstance(up.get("notes"), list))
 
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)

@@ -31,7 +31,8 @@
     <Content Include="ui-shell\**\*" Link="ui-shell\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <!-- 预览用的真页面：只带 html/json/webp/js，不带 demo 音频和 frames 素材（省 ~60MB） -->
     <Content Include="..\web\*.html" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <Content Include="..\web\*.json" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <!-- web\_*.json 是本地草稿（_tmp_gif.json 之类），不进发布包 -->
+    <Content Include="..\web\*.json" Exclude="..\web\_*.json" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="..\web\*.webp" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="..\web\*.js" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <!-- 发布包 plugin\：安装 · 更新插件 从这里取文件（web\ 用上面已经拷好的那份）。
