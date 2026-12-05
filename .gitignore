@@ -24,16 +24,17 @@ logs/
 
 # ---- packaged artifacts ----
 release/
+archive/HANDOFF*.md
 archive/release-1.0.3/*.zip
 
 # ---- old extracted releases ----
 archive/release-1.0.3/
 
 # ---- internal notes ----
-HANDOFF.md
+/HANDOFF.md
 
-# ---- internal handoff ----
-HANDOFF*.md
+# ---- internal handoff（只忽略仓库根目录的临时笔记；docs/ 下的交接文档要入库）----
+/HANDOFF*.md
 
 # ---- tooling / editor temp ----
 __pycache__/

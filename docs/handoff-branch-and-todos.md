@@ -1,0 +1,130 @@
+# 交接：分支状态与待决事项（2026-12-05）
+
+给主任务线程接手用。**这一份只讲「现在在哪、还差什么」**，实现细节看另外三份：
+
+- `docs/song-match.md` —— 点歌匹配层现状（归一化 / 打分 / 难度 / 入队规则）
+- `docs/song-match-changes-2026-12-05.md` —— 三轮改动清单（按函数列）+ 被推翻的判断
+- `docs/data-layout.md` —— 数据目录与安装约定
+
+---
+
+## 1. 分支
+
+```
+* chunithm-streamkit-launcher   ← 当前
+  main                          ← 插件本体的历史线（HEAD 停在 5717387，11-05）
+```
+
+11-05 之后的全部开发（多平台弹幕、启动器、皮肤、点歌匹配层）已经在
+2026-12-05 拆成两个 commit 落到本分支上，**不再只存在于磁盘**：
+
+| commit | 内容 | 文件数 |
+|---|---|---|
+| `2a2c5d7` feat(plugin) | 插件线：匹配层 / 多平台弹幕 / 数据目录外置 / 测试夹具 / 文档工具 | 115 |
+| `7e1a3ea` feat(launcher) | 启动器线：`launcher/` + `design/` + `build-launcher.cmd` + 启动器文档截图 | 63 |
+
+工作树现在是干净的，唯一还挂在 `?? archive/re-tooling/`（194 个逆向脚本，见 §4-②）。
+
+`HANDOFF.md` 仍被 `.gitignore` 忽略（`HANDOFF*.md`），改动不进版本库。
+
+---
+
+## 2. 编译与验收结果（2026-12-05 实测）
+
+**zig 不在 PATH 上**，用工作区里现成的那份（0.13.0，正好是脚本要求的最低版本）：
+
+```powershell
+$env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\ziglang\zig.exe"
+```
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| 插件编译 | `cmd /c build_zig.cmd` | ✅ asi 1.10 MB + test_host.exe，只剩宏重定义/libunwind 的告警 |
+| 插件测试 | `tests\run_tests.cmd` | ✅ 137 项全绿（parse / songdb / queue / bili_auth） |
+| 曲库匹配 | `python tools/verify_songdb.py --db <游戏>\bin\chunithm_streamkit\music_db.tsv` | ✅ 2292 首，[A]361 [B]331 [C]748 全部 100% |
+| 启动器编译 | `build-launcher.cmd debug` | ✅ 0 error（2 个 WebView2/DPI 旧告警） |
+| 启动器接口 | `python launcher/check-launcher.py` | ✅ 30 / 30 |
+| 界面审计 | `python launcher/check-ui.py` | ✅ 20 / 20，三个场景连跑三次稳定 |
+
+> 仓库里没有 `bin\chunithm_streamkit\music_db.tsv`（`bin/` 不入库），
+> 验曲库要用游戏目录那份：`X:\Game\Chunithm\SDHD - MATE\bin\chunithm_streamkit\music_db.tsv`。
+
+### 这一轮编译暴露并修掉的真问题
+
+| 问题 | 现象 | 修法 |
+|---|---|---|
+| `queue_test` 调 `AddDanmaku(user,text)` | 编译直接失败（签名早就是 `plat,user,text`） | 两处调用补 `"bili"`，并加一条「chat 带 plat」断言 |
+| `run_tests.cmd` 链接缺库 | `undefined symbol: _GetAdaptersAddresses@20`（app.cpp 取网卡 MAC 用了 iphlpapi） | 加 `LIBS=-lws2_32 -lpsapi -liphlpapi -ladvapi32`，和 build_zig.cmd 对齐 |
+| `queue_test` 冷却/配额状态串场 | 「难度不存在」「random by genre/version」等 8 条断言假失败（uid 301/205 在前面的冷却段被打上时间戳） | 冷却段测完立刻 `ConfigureRequests(true,12,0,0)` 复位 |
+| 「难度不存在」断言过期 | 文档 §4 已改成**降级到最高难度**，测试还在断言 `diff_missing` | 断言改成 added + 落到的难度；另外补一条真·残缺条目用例 |
+| 「MATE selects MATE song」会随机红 | 夹具里 1003 / 1009 的版本都是 MATE | 断言改成「命中 1003 或 1009」，不再钉死某一首 |
+| `#rowSong` 没跟 `feature.songrequest` 联动 | 总闸关了这行还能点，进去以为点了就生效 | `applyLocks` 按 `feature.songrequest AND songrequest.enabled` 上锁 |
+| 首页「点歌」卡用「任一为 1」画状态 | `feature.songrequest=0` + `songrequest.enabled=1` 时显示开启 | 这张卡改成 and 语义（`FEATURE_MAP.and`），审计表同步 |
+| 总闸点了会闪回 | 启动早期的 `repaintFromIni` 拿旧 ini 盖掉刚点的开关 | 点开关先把意图写进本地 `PLUGIN_CFG.values`（`mergeLocalCfg`），随后以服务端真值覆盖 |
+| `/api/status` 的 `queue_enabled` 直接拨 DOM | 会绕过 and 语义把首页卡点亮 | 先写本地模型再 `repaintFromIni()` 统一重画 |
+| `tests/songdb_test.tsv` 在 .gitignore 里 | 干净检出跑不了测试（夹具没入库） | 从忽略表移出并入库；新增的 `tests/queue_test_extra.tsv` 一并入库 |
+
+```
+另：songdb.h 的 LoadTsv 里有一行重复的 we_tag 赋值，已删。
+```
+
+---
+
+## 3. 待决（用户说「先不急」，但必须有人拍板）
+
+### ① 拆 commit —— ✅ 已完成
+见 §1 的两个 commit。要继续分线就 `git checkout -b plugin-line 2a2c5d7` 之类自行切。
+
+### ② `launcher/` 与 `design/` 入库 —— ✅ 已完成
+已随 `7e1a3ea` 入库。`.gitignore` 只忽略 `launcher/bin|obj|dist`、`design/.cdp-profile/`（60 MB Chrome 调试档案）、
+`.design-audit/`、`.tmp/`、以及由 `tools/*.py` 从游戏资源重新生成的 `web/demo`、`web/frames`、`web/mascot`。
+
+仍然未跟踪、留给用户决定：
+
+```
+?? archive/re-tooling/       194 个逆向脚本 + music_db 备份，1.9 MB，不属于插件也不属于启动器
+```
+
+### ③ 命名统一（分支名已改，产品名没改）
+
+| 位置 | 现值 | 备注 |
+|---|---|---|
+| git 分支 | `chunithm-streamkit-launcher` | ✅ 已改 |
+| 目录 | `launcher/` | 未改 |
+| csproj | `ChunithmLauncher.csproj` | 未改 |
+| AssemblyName | `ChunithmBililiveKit.Launcher` | 未改 |
+| 输出 exe | `ChunithmBililiveKit.Launcher.exe` | 未改 |
+| Product / 标题 | `Chunithm BililiveKit` | 未改 |
+| 状态目录 | `%LOCALAPPDATA%\ChunithmBililiveKit` | **别直接改** |
+
+状态目录里存着 `game_bin` / `chusan_path` / `auth.txt`，改名会让老用户丢配置。
+要改必须同时写迁移：启动时若旧目录存在、新目录不存在，整目录搬过去（`Paths.EnsureStateDir` 里加一次 copy-on-first-run）。
+
+### ④ 启动器的安装功能还没有
+`POST /api/plugin/install` 未实现。当前只有体检 `GET /api/plugin/doctor`。
+发布结构（`plugin\` + `data\`）已在 `docs/data-layout.md` 定好，代码没写。
+
+---
+
+## 4. 已删除 / 已废弃（避免重复讨论）
+
+| 东西 | 处理 | 原因 |
+|---|---|---|
+| `POST /dm` 端点 | 删掉 87 行 | 死代码，全仓无调用方，只打日志回 ok |
+| `[danmaku] allow_inject` | 一并删掉 | 端点没了就没意义 |
+| `release/1.0.7/Chunithm BililiveKit.exe` | 删除 | 旧设置工具（35 KB），不是启动器 |
+| `_ref/ChuniPicker-Live/` | 删除 | 外部参考项目，不该留在工作区 |
+| 「项目在用油猴转发弹幕」 | 更正 | 代码注释是历史遗留，实际没有调用方 |
+| 「队列没有去重」 | 更正 | `QueueCandidateLocked` 一直按「同曲同难度」去重 |
+
+---
+
+## 5. 建议的接手顺序
+
+1. ~~`cmd /c build_zig.cmd` + `tests\run_tests.cmd`~~ —— ✅ 已过
+2. ~~`python tools/verify_songdb.py`~~ —— ✅ 三组 100%
+3. ~~`build-launcher.cmd debug` + 两个 check 脚本~~ —— ✅ 30/30 + 20/20
+4. ~~拆两个 commit（插件线 / 启动器线）~~ —— ✅ `2a2c5d7` / `7e1a3ea`
+5. ~~`git add launcher design build-launcher.cmd`~~ —— ✅
+6. **下一步二选一**：命名统一（含状态目录迁移） 或 `POST /api/plugin/install` + 首页体检卡。
+   安装器风险更低、收益更直接；命名统一要动 exe 名字和 `%LOCALAPPDATA%` 目录，得先确认用户愿不愿意搬配置。
