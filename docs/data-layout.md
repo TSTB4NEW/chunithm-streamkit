@@ -8,6 +8,9 @@
 
 ### 游戏目录（只读区，安装时写一次）
 
+> `deploy.cmd` 只做第一件事（拷 asi）。`chunithm_streamkit.ini` 由启动器首次启动时从
+> `plugin\chunithm_streamkit.ini.example` 生成；`web\*` 铺到 `<启动器>\data\web`。
+
 ```
 <游戏>\bin\
   chunithm_streamkit.asi                 ← 只能在这，loader 只扫 bin\*.asi

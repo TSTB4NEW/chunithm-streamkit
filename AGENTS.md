@@ -13,7 +13,8 @@ bin\
 - **ASI 必须复制到 `bin\chunithm_streamkit.asi`**，不是 `bin\chunithm_streamkit\` 里。
   加载器和 `27inchChuni.asi` / `music_level.asi` 一样，只扫 `bin\*.asi`。
 - 数据目录里的同名 ASI 是历史误放的副本，从未被加载，不要再往里放。
-- 部署统一走 `deploy.cmd`（`deploy.cmd` 或 `deploy.cmd web`），不要手写 cp 路径。
+- 部署统一走 `deploy.cmd`：默认**只铺 `chunithm_streamkit.asi`**；ini 由启动器首次启动从
+  `plugin\*.ini.example` 生成（用户改过的不覆盖）。不要手写 cp 路径。
 - ASI 被占用时报 `Device or resource busy`，说明游戏还开着 —— 等进程退出后再部署。
 
 ## 新增游戏数据：优先 inline hook
@@ -69,6 +70,6 @@ bin\
 
 ## 其它
 
-- 前端资源在 `web\`，改完复制到 `bin\chunithm_streamkit\web\`（`deploy.cmd web`）。
+- 前端资源在 `web\`，改完用 `deploy.cmd web` 铺到 `<启动器>\data\web`（**不是游戏目录**）。
 - 游戏没开时 `http://127.0.0.1:8770/` 不可用，可用
   `python -m http.server 8799 --directory web` 预览静态效果（拿不到封面和实时状态）。
