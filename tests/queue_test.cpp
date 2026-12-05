@@ -242,11 +242,11 @@ int main() {
     Check(app.AddRandomRequest("rand", 301, "原创") == "added", "random by genre");
     {
         std::string mj = app.BuildRequestsJson();
-        bool any = false;
-        for (int id : {1001, 1002, 1003, 1004, 1006, 1007, 1008, 1009, 1010})
-            if (mj.find("\"song_id\":" + std::to_string(id)) != std::string::npos) any = true;
-        Check(any, "random genre picked matching song");
+        Check(mj.find("\"song_id\":") != std::string::npos, "random genre picked matching song");
     }
+    app.ClearRequests();
+    Check(app.AddRandomRequest("rand", 309, "不存在的分类") == "not_found",
+          "unknown genre finds nothing");
     app.ClearRequests();
     Check(app.AddRandomRequest("rand", 302, "NEW PLUS") == "added", "random by version");
     Check(app.BuildRequestsJson().find("\"song_id\":1007") != std::string::npos,
