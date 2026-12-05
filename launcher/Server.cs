@@ -3136,12 +3136,20 @@ namespace StreamKit.Launcher
             var all = exists ? SongDb.LoadTsv(tsv) : new List<SongDb.Song>();
 
             var genres = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            var versions = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var versionSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in all)
             {
                 if (!string.IsNullOrWhiteSpace(s.Genre)) genres.Add(s.Genre.Trim());
-                if (!string.IsNullOrWhiteSpace(s.Version)) versions.Add(s.Version.Trim());
+                if (!string.IsNullOrWhiteSpace(s.Version)) versionSet.Add(s.Version.Trim());
             }
+            // 按版本新旧排（CHUNITHM → MATE），不要按字母排
+            var versions = new List<string>(versionSet);
+            versions.Sort((a, b) =>
+            {
+                var ia = SongDb.VersionIndex(a);
+                var ib = SongDb.VersionIndex(b);
+                return ia != ib ? ia.CompareTo(ib) : string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+            });
 
             // 等级用"玩家看得到的写法"：13 / 13+ / 14 …
             var seen = new HashSet<string>();

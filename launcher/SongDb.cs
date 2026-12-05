@@ -24,7 +24,8 @@ namespace StreamKit.Launcher
             public string Title = "";
             public string Artist = "";
             public string Genre = "";
-            public string Version = "";
+            public string Version = "";      // 版本名（CHUNITHM / AIR / … / MATE）
+            public int VersionId = -1;       // 内部 releaseTag id，用来排序
             public string WeTag = "";
             public double Bpm;
             public readonly double[] Diff = new double[6];
@@ -39,6 +40,33 @@ namespace StreamKit.Launcher
             if (v <= 0) return "";
             int i = (int)Math.Floor(v);
             return (v - i >= 0.6 - 1e-9 ? i + "+" : i.ToString());
+        }
+
+        /// <summary>
+        /// releaseTagName.id → 玩家认得的版本名。
+        /// 这张表不是猜的：拿 archive\re-tooling\music_db.local.tsv 里已有的版本名，
+        /// 按歌曲 id 跟新版 Music.xml 里的 id 对了一遍，0~21 每个 id 都只对应一个名字，没有歧义。
+        /// </summary>
+        private static readonly string[] VersionNames =
+        {
+            "CHUNITHM", "PLUS", "AIR", "AIR PLUS", "STAR", "STAR PLUS",
+            "AMAZON", "AMAZON PLUS", "CRYSTAL", "CRYSTAL PLUS",
+            "PARADISE", "PARADISE LOST", "NEW", "NEW PLUS",
+            "SUN", "SUN PLUS", "LUMINOUS", "LUMINOUS PLUS",
+            "VERSE", "X-VERSE", "X-VERSE-X", "MATE"
+        };
+
+        internal static string VersionName(int id)
+        {
+            return (id >= 0 && id < VersionNames.Length) ? VersionNames[id] : "";
+        }
+
+        internal static int VersionIndex(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return 999;
+            for (int i = 0; i < VersionNames.Length; i++)
+                if (string.Equals(VersionNames[i], name, StringComparison.OrdinalIgnoreCase)) return i;
+            return 999;
         }
 
         internal static readonly string[] DiffOrder =
@@ -132,7 +160,18 @@ namespace StreamKit.Launcher
                     if (st != null) song.Genre = st.Value.Trim();
                 }
                 var ver = root.Element("releaseTagName");
-                if (ver != null) { var st = ver.Element("str"); if (st != null) song.Version = st.Value.Trim(); }
+                if (ver != null)
+                {
+                    var vid = ver.Element("id");
+                    if (vid != null && int.TryParse(vid.Value.Trim(), out var vId))
+                    {
+                        song.VersionId = vId;
+                        song.Version = VersionName(vId);
+                    }
+                    // 映射不到的 id（例如 WORLD'S END 用的 99）不硬塞字符串进去：
+                    // 那些 str 在不同版本里是乱码，写进曲库只会变成「？？？」这种筛选项。
+                    if (song.Version == null) song.Version = "";
+                }
                 var we = root.Element("worldsEndTagName");
                 if (we != null)
                 {
@@ -241,7 +280,7 @@ namespace StreamKit.Launcher
                             double.TryParse(c[4 + i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out s.Diff[i]);
                     if (c.Length > 10) s.WeTag = c[10];
                     if (c.Length > 11) s.Genre = c[11];
-                    if (c.Length > 12) s.Version = c[12];
+                    if (c.Length > 12) { s.Version = c[12]; s.VersionId = VersionIndex(c[12]); }
                     list.Add(s);
                 }
             }
