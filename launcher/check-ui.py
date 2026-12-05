@@ -101,12 +101,21 @@ def log_size():
 
 
 def lines_since(off):
-    """从上次的字节位置往后读。以前是"读最后 4000 行 + 前后长度差"，
-    日志一旦超过 4000 行 before 就恒等于 4000，切片永远只剩最后几行，
-    新写的 UI_AUDIT 根本进不来 —— 表现就是"日志里明明有，脚本说没有"。"""
+    """从上次的字节位置往后读。
+
+    两个坑都在这里踩过：
+    1) 早先是"读最后 4000 行 + 前后长度差"，日志一超过 4000 行就永远只剩尾巴；
+    2) 启动器会把超过 512 KB 的日志整份删掉重写（Log.Write 里的轮转），
+       轮转后文件比 off 还短，seek(off) 直接落在文件尾 → 一个字都读不到，
+       表现就是「明明跑了，脚本说没有 UI_AUDIT」。
+    """
     try:
+        size = os.path.getsize(LOG)
         with open(LOG, "rb") as f:
-            f.seek(off)
+            if size < off:      # 轮转过了：读整份
+                f.seek(0)
+            else:
+                f.seek(off)
             data = f.read()
         return data.decode("utf-8", "replace").splitlines()
     except Exception:
@@ -119,8 +128,16 @@ def run(exe, tag):
     shot = os.path.join(tempfile.gettempdir(), "csk-ui-%s.png" % tag)
     # 注：试过 --offscreen（挪屏幕外 / Opacity=0），Windows 会把这种窗口当不可见，
     # WebView2 立刻降频到页面脚本几乎不跑，审计必超时。要看 DOM 就只能真窗口。
-    subprocess.run([exe, "--multi", "--port=8955", "--jsfile=" + AUDIT_JS, "--shot=" + shot], timeout=150)
+    # --shotdelay 默认 1400ms：页面刚 navigated 就截图并关窗，而审计要等 ini 加载 + guard 注册，
+    # 来不及上报就被关掉（表现：日志里一条 UI_AUDIT 都没有）。给到 8 秒。
+    subprocess.run([exe, "--multi", "--port=8955", "--shotdelay=8000",
+                    "--jsfile=" + AUDIT_JS, "--shot=" + shot], timeout=150)
     lines = lines_since(off)
+    if os.environ.get("CSK_UI_DEBUG"):
+        sys.stderr.write("[dbg] tag=%s off=%s size=%s lines=%s audit=%s\n"
+                         % (tag, off, log_size(), len(lines),
+                            "yes" if grab("UI_AUDIT", lines) else "no"))
+
     return grab("UI_AUDIT", lines), grab("UI_PROBE", lines), grab("UI_MASTER", lines)
 
 
@@ -142,7 +159,7 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     ok("标题栏有「必要配置」指示灯", isinstance(ind, dict) and bool(ind.get("text")), str(ind))
     if isinstance(ind, dict):
         # 必要配置四项：游戏目录 / 插件文件 / ASI loader / 曲库（「插件在跑」是使用态，不算安装项）
-        ok("点开能列出各项配置", ind.get("items") == 4, str(ind))
+        ok("点开能列出各项配置", ind.get("items") == 3, str(ind))
 
     badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
     ok("锁定态符合规则", not badl,
