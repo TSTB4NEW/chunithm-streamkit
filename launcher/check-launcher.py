@@ -264,6 +264,11 @@ def main():
             all(isinstance(r.get("exists"), bool) and isinstance(r.get("bytes"), int)
                 and isinstance(r.get("mtime"), int) and bool(r.get("path")) for r in rows),
             "rows=%d" % len(rows))
+        counted = [r for r in rows if r.get("exists") and
+                   (r.get("name", "").endswith(".tsv") or r.get("name", "").endswith(".json"))]
+        okd("settings.files 的 tsv/json 带条数 entries",
+            len(counted) > 0 and all(isinstance(r.get("entries"), int) for r in counted),
+            str([(r.get("name"), r.get("entries")) for r in counted])[:160])
         boot = (st.get("display") or {}).get("boot") or {}
         okd("settings.display.boot 用真实支持的刷新率",
             boot.get("ok") is True and isinstance(boot.get("modes"), list) and len(boot.get("modes") or []) > 0

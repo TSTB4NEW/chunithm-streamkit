@@ -2797,6 +2797,147 @@
     };
   }
 
+  /* ---------------- 插件数据：三组 ----------------
+     数据全来自 /api/settings 的 files[]/dirs[]，不再单独请求。
+     这一版只读：告诉用户"这些文件是什么、多大、什么时候动过"。
+     清空/重新导入这类按钮，下一步逐个加（每个都要确认卡）。 */
+  function fmtBytes(n) {
+    n = n | 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function fmtTime(ms) {
+    if (!ms) return '';
+    try { return new Date(ms).toLocaleString(); } catch (e) { return ''; }
+  }
+
+  function ensureDataCards() {
+    var sec = document.getElementById('pg-plugin');
+    if (!sec) return null;
+    var box = document.getElementById('dataCards');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'dataCards';
+    box.innerHTML =
+      '<div class="card"><div class="card-h">歌曲信息</div><div id="dcSong"></div>' +
+        '<div class="hint" id="dcWhere"></div></div>' +
+      '<div class="card"><div class="card-h">个人成绩</div><div id="dcScore"></div></div>' +
+      '<div class="card"><div class="card-h">直播与点歌</div><div id="dcLive"></div>' +
+        '<div class="hint">凭据只显示"有没有"，不显示内容；清空类操作要确认。</div></div>';
+    var anchor = document.getElementById('profCard');
+    if (anchor && anchor.parentNode === sec) sec.insertBefore(box, anchor.nextSibling);
+    else sec.insertBefore(box, sec.firstChild);
+    return box;
+  }
+
+  function paintDataCards() {
+    var S = READY_ST.settings;
+    if (!S || !S.ok) return;
+    if (!ensureDataCards()) return;
+    var byName = {}, byDir = {};
+    (S.files || []).forEach(function (f) { byName[f.name] = f; });
+    (S.dirs || []).forEach(function (d) { byDir[d.name] = d; });
+
+    // 一行 = 名称 / 现在的状态 / 它是从哪来的。
+    // 不摆文件名和字节数：那些用户看不懂，也没法据此做决定。
+    function drow(name, state, ok, desc) {
+      var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
+      return '<div class="drow"><span class="dn">' + esc(name) + '</span>' +
+             '<span class="ds' + cls + '">' + esc(state) + '</span>' +
+             '<span class="dd">' + esc(desc || '') + '</span></div>';
+    }
+
+    function entries(f) {
+      return (f && typeof f.entries === 'number' && f.entries >= 0) ? f.entries : null;
+    }
+
+    var song = document.getElementById('dcSong');
+    if (song) {
+      var dbF = byName['music_db.tsv'] || {};
+      var alF = byName['music_alias.tsv'] || {};
+      var acF = byName['music_alias_cache.tsv'] || {};
+      var cache = byDir.cache || {};
+      var dbN = entries(dbF), alN = entries(alF), acN = entries(acF);
+      song.innerHTML =
+        drow('曲库',
+          dbF.exists ? (dbN != null ? ('已载入 ' + dbN + ' 首') : '已载入') : '未载入',
+          dbF.exists === true,
+          dbF.exists
+            ? ('来源：游戏目录里的 music.xml 解析出来的 · ' + fmtTime(dbF.mtime))
+            : '来源：游戏目录的 music.xml（tools/build_music_db.py 生成），或游戏跑一次自己写出来') +
+        drow('别名表',
+          alF.exists ? (alN != null ? (alN + ' 条') : '已载入') : '未载入',
+          alF.exists === true,
+          '来源：落雪 lxns 的别名列表（maimai.lxns.net），随发布包铺一份本地副本') +
+        drow('在线别名缓存',
+          acF.exists ? (acN != null ? (acN + ' 条') : '有缓存') : '还没有缓存',
+          acF.exists === true,
+          acF.exists
+            ? ('游戏运行时自动同步，每 6 小时一次 · 上次 ' + fmtTime(acF.mtime))
+            : '游戏跑起来后会从落雪拉一次，结果落在这里') +
+        drow('封面缓存',
+          cache.exists ? ((cache.count | 0) + ' 个文件') : '没有缓存',
+          cache.exists === true,
+          '看过的封面存本地；删掉只会重新下载，不影响别的东西');
+    }
+    var where = document.getElementById('dcWhere');
+    if (where) where.textContent = (S.paths || {}).data ? ('以上都在 ' + S.paths.data) : '';
+
+    var score = document.getElementById('dcScore');
+    if (score) {
+      var bestF = byName['best.json'] || {};
+      var playsF = byName['plays.json'] || {};
+      var bestN = entries(bestF), playsN = entries(playsF);
+      score.innerHTML =
+        drow('导入的成绩',
+          bestF.exists ? ((bestN != null ? bestN : '—') + ' 首') : '还没导入',
+          bestF.exists === true,
+          bestF.exists
+            ? ('来源：私服导出的 best.json · 导入于 ' + fmtTime(bestF.mtime))
+            : '用 tools/export_to_best.py 从私服导出，放进数据目录') +
+        drow('本机记录',
+          playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
+          playsF.exists === true,
+          playsF.exists
+            ? ('每局结束自动记一次 · 最近 ' + fmtTime(playsF.mtime))
+            : '打一局就会自动生成');
+    }
+
+    var live = document.getElementById('dcLive');
+    if (live) {
+      var authF = byName['auth.txt'] || {};
+      var qF = byName['songrequest.tsv'] || {};
+      var layF = byName['layout.json'] || {};
+      var flagF = byName['ui-flags.json'] || {};
+      var qN = entries(qF);
+      live.innerHTML =
+        drow('登录凭据',
+          authF.exists ? '已授权' : '未登录',
+          authF.exists === true,
+          authF.exists
+            ? 'B 站 / Twitch 的令牌存本地，界面不显示内容；退出登录要确认'
+            : '扫码登录后生成，界面不会显示里面的令牌') +
+        drow('点歌队列',
+          qF.exists ? ((qN != null ? qN : '—') + ' 首在排队') : '队列为空',
+          qF.exists === true,
+          '观众点歌累积在这里；清空要确认一次') +
+        drow('叠层布局',
+          layF.exists ? '已自定义' : '默认布局',
+          layF.exists === true,
+          layF.exists
+            ? ('叠层里拖过位置就会存 · ' + fmtTime(layF.mtime))
+            : '在叠层里拖动过位置后自动保存') +
+        drow('显示开关',
+          flagF.exists ? '已自定义' : '默认开关',
+          flagF.exists === true,
+          flagF.exists
+            ? ('「显示 xx」那些开关的值 · ' + fmtTime(flagF.mtime))
+            : '改过「显示 xx」之后自动保存');
+    }
+  }
+
   function paintSettings() {
     var S = READY_ST.settings;
     if (!S || !S.ok) return;
@@ -2890,6 +3031,7 @@
       paintReadyPanel();
       try {
         paintSettings();
+        paintDataCards();
         paintOptionalTag();
       } catch (err) {
         Log2('refreshReady paint failed: ' + (err && err.message));

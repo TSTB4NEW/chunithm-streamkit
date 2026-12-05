@@ -1483,6 +1483,15 @@ namespace StreamKit.Launcher
                 AddFileRow(files, "songrequest.tsv", dataDir, "songrequest.tsv", "live");
                 AddFileRow(files, "layout.json", dataDir, "layout.json", "live");
                 AddFileRow(files, "ui-flags.json", dataDir, System.IO.Path.Combine("web", "ui-flags.json"), "live");
+                // 光有"文件多大"没用："曲库有几首""成绩有几条"才是用户要的状态。只数条数，不解析内容。
+                foreach (var row in files)
+                {
+                    var p = row["path"]?.ToString();
+                    var nm = row["name"]?.ToString() ?? "";
+                    if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
+                    if (nm.EndsWith(".tsv", StringComparison.OrdinalIgnoreCase)) row["entries"] = CountLines(p);
+                    else if (nm.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) row["entries"] = CountJsonEntries(p);
+                }
                 AddDirRow(dirs, "cache", System.IO.Path.Combine(dataDir, "cache"));
                 AddDirRow(dirs, "web", webDir);
                 AddDirRow(dirs, "logs", System.IO.Path.Combine(dataDir, "logs"));
@@ -1592,6 +1601,32 @@ namespace StreamKit.Launcher
                 ["bytes"] = bytes,
                 ["mtime"] = mtime
             });
+        }
+
+        /// <summary>数非空行（tsv 一行的就是一首歌 / 一条别名）。读不动就回 -1，别报 0 冒充"空的"。</summary>
+        private static int CountLines(string path)
+        {
+            try
+            {
+                int n = 0;
+                foreach (var line in File.ReadLines(path))
+                    if (!string.IsNullOrWhiteSpace(line)) n++;
+                return n;
+            }
+            catch { return -1; }
+        }
+
+        /// <summary>数 JSON 顶层条目：对象数成员、数组数长度。best.json / plays.json 都是 "曲id_难度" 为键的对象。</summary>
+        private static int CountJsonEntries(string path)
+        {
+            try
+            {
+                var node = JsonNode.Parse(File.ReadAllText(path));
+                if (node is JsonObject jo) return jo.Count;
+                if (node is JsonArray ja) return ja.Count;
+                return -1;
+            }
+            catch { return -1; }
         }
 
         /// <summary>目录：占用大小 + 文件数。扫到 4000 个就停（封面缓存可能上万），停下时 capped=true，别把数字当准数。</summary>
