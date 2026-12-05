@@ -136,6 +136,12 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     ok("开关状态 == ini 真值", not bad,
        "; ".join("%s DOM=%s ini=%s" % (m["sel"], m["dom"], m["want"]) for m in bad))
 
+    guide = audit.get("guide")
+    ok("有首次引导卡", isinstance(guide, dict) and guide.get("total") == 4, str(guide))
+    if isinstance(guide, dict):
+        ok("引导卡按步骤显示当前进度", 0 <= guide.get("done", -1) <= 4 and bool(guide.get("cur") or guide.get("done") == 4),
+           str(guide))
+
     badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
     ok("锁定态符合规则", not badl,
        "; ".join("%s 期望=%s 实际=%s" % (l["sel"], l["expect"], l["actual"]) for l in badl))

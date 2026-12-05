@@ -2185,6 +2185,15 @@
       return el ? el.classList.contains('locked') : null;
     }
 
+    // 首次引导：自检只关心「在不在、几步、有没有全做完」，文案不测
+    var guideEl = document.getElementById('cskGuide');
+    out.guide = guideEl ? {
+      visible: !guideEl.hidden,
+      total: guideEl.querySelectorAll('.cg-step').length,
+      done: guideEl.querySelectorAll('.cg-step.done').length,
+      cur: (guideEl.querySelector('.cg-step.cur .cg-tx b') || {}).textContent || ''
+    } : null;
+
     var TABS = [
       ['#masterSw', ['general.enabled']],
       ['#f-board .sw', ['feature.scoreboard']],
@@ -2318,6 +2327,7 @@
                      ((k.same | 0) + (k.keep | 0)) + ' · ' + (d.restart || '重开游戏生效'));
         loadPluginConfig();
         refreshDoctor();
+        refreshGuide();
       });
     }).catch(function () { toastMessage('取安装计划失败'); });
   }
@@ -2328,9 +2338,123 @@
       btn.dataset.csk = '1';
       btn.addEventListener('click', installPlugin);
     }
+    paintGuide();   // 先按「正在读取」画出来，别等接口回来才出现
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
     setInterval(refreshDoctor, 15000);
+    setTimeout(refreshGuide, 1800);
+    setInterval(refreshGuide, 15000);
+  }
+
+  /* ---------------- 首次引导：选目录 → 安装 → 扫码 → 起游戏 ----------------
+     四步状态全部来自后端（doctor / dm.status / status），不靠 localStorage 猜进度；
+     任何一步没完成就浮一张小卡，全做完自动消失，× 之后不再提示。 */
+  var GUIDE_KEY = 'csk-guide-dismissed';
+  var GUIDE_ST = { doctor: null, dm: null, status: null };
+
+  function guideDismissed() {
+    try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function guideSteps() {
+    var d = GUIDE_ST.doctor || {}, dm = GUIDE_ST.dm || {}, st = GUIDE_ST.status || {};
+    var hints = d.loader_hints || [];
+    var hasGame = hints.indexOf('chusanApp.exe') >= 0;
+    var bili = dm.bili || {};
+    // 数据还没回来（首帧）时一律显示「正在读取」，别先喊一句「没有 chusanApp.exe」吓人
+    if (!GUIDE_ST.doctor) {
+      return [
+        { n: 1, title: '选对游戏目录', done: false, desc: '正在读取当前状态…', btn: '打开游戏设置',
+          act: function () { if (typeof window.gotoPage === 'function') window.gotoPage(1); } },
+        { n: 2, title: '安装插件', done: false, desc: '正在读取当前状态…', btn: '一键安装',
+          act: function () { installPlugin(); } },
+        { n: 3, title: '扫码登录 B 站（可选）', done: false, optional: true, desc: '正在读取当前状态…',
+          btn: '去扫码', act: function () {} },
+        { n: 4, title: '启动游戏', done: false, desc: '正在读取当前状态…', btn: '启动',
+          act: function () { if (launchState.btn) launchState.btn.click(); } }
+      ];
+    }
+    return [
+      {
+        n: 1, title: '选对游戏目录', done: hasGame,
+        desc: hasGame ? (d.game_bin || '') : '现在指向的目录里没有 chusanApp.exe',
+        btn: '打开游戏设置',
+        act: function () { if (typeof window.gotoPage === 'function') window.gotoPage(1); }
+      },
+      {
+        n: 2, title: '安装插件', done: !!d.asi,
+        desc: d.asi ? ('asi 已就位 · ' + (d.data_dir || '')) : '把 asi / 曲库 / web 放到该在的位置',
+        btn: '一键安装', act: function () { installPlugin(); }
+      },
+      {
+        n: 3, title: '扫码登录 B 站（可选）', done: !!bili.logged_in, optional: true,
+        desc: bili.logged_in ? ('已登录 · uid ' + (bili.uid || '')) : '不登录也能收弹幕，只是发不出去',
+        btn: '去扫码',
+        act: function () {
+          if (typeof window.gotoPage === 'function') window.gotoPage(4);
+          setTimeout(function () {
+            var b = document.getElementById('biliQrBtn');
+            if (b) b.click();
+          }, 250);
+        }
+      },
+      {
+        n: 4, title: '启动游戏', done: !!st.game_running,
+        desc: st.game_running ? '游戏在跑，插件会自己挂上去' : '起来后看首页「插件」卡是不是绿的',
+        btn: '启动', act: function () { if (launchState.btn) launchState.btn.click(); }
+      }
+    ];
+  }
+
+  function paintGuide() {
+    var host = document.getElementById('cskGuide');
+    var steps = guideSteps();
+    var doneN = steps.filter(function (s) { return s.done; }).length;
+    // 第 3 步是可选的：不登 B 站也能收弹幕，别让这张卡永远挂在那儿
+    var allDone = steps.every(function (s) { return s.done || s.optional; });
+    if (allDone || guideDismissed()) {
+      if (host) host.hidden = true;
+      return;
+    }
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'csk-guide';
+      host.id = 'cskGuide';
+      document.body.appendChild(host);
+      host.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.cg-x')) {
+          try { localStorage.setItem(GUIDE_KEY, '1'); } catch (err) {}
+          host.hidden = true;
+        }
+      });
+    }
+    var cur = steps.filter(function (s) { return !s.done; })[0] || null;
+    var html = '<div class="cg-h"><b>开始使用</b><span class="cg-p">' + doneN + '/' + steps.length +
+               '</span><span class="cg-x" title="不再提示">×</span></div>';
+    steps.forEach(function (s) {
+      var cls = s.done ? 'done' : (s === cur ? 'cur' : '');
+      html += '<div class="cg-step ' + cls + '"><span class="cg-n">' + (s.done ? '✓' : s.n) +
+              '</span><div class="cg-tx"><b>' + esc(s.title) + '</b><i>' + esc(s.desc) + '</i></div>' +
+              (s === cur ? '<button class="pri sm" type="button">' + esc(s.btn) + '</button>' : '') +
+              '</div>';
+    });
+    host.innerHTML = html;
+    host.hidden = false;
+    var btn = host.querySelector('.cg-step.cur button');
+    if (btn) btn.addEventListener('click', cur.act);
+  }
+
+  function refreshGuide() {
+    return Promise.all([
+      getJson('/api/plugin/doctor').catch(function () { return null; }),
+      getJson('/api/dm/status').catch(function () { return null; }),
+      getJson('/api/status').catch(function () { return null; })
+    ]).then(function (r) {
+      GUIDE_ST.doctor = r[0];
+      GUIDE_ST.dm = r[1];
+      GUIDE_ST.status = r[2];
+      paintGuide();
+    }).catch(function () {});
   }
 
   /* ---------------- 启动 ---------------- */
