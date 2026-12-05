@@ -2287,10 +2287,6 @@
     ok: ['插件就绪', '三项核心 hook 都装上了，叠层与点歌可用。']
   };
 
-  function chipHtml(ok, text) {
-    return '<span class="chip' + (ok ? ' ok' : '') + '">' + esc(text) + '</span>';
-  }
-
   function paintDoctor(d) {
     if (!d || !d.ok) return;
     // 设置页四张卡的详细状态由 paintSettings() 统一填；这里只管首页轮播第一张的现状摘要
@@ -2599,11 +2595,13 @@
 
   /* ---------------- 游戏设置页：按配置顺序填四张卡 ----------------
      ① 游戏目录 ② 插件文件 ③ 数据目录 ④ 曲库与别名（⑤⑥⑦ 是 Segatools / 显示 / 补丁） */
-  function chk(ok, label, value) {
-    var mark = ok === null ? '·' : (ok ? '\u2713' : '!');
-    var color = ok === null ? 'var(--ink3)' : (ok ? 'var(--ok)' : 'var(--warn)');
-    return '<div class="chk"><span style="color:' + color + '">' + mark + '</span><span>' + esc(label) +
-           '</span><span class="v">' + esc(value == null ? '' : value) + '</span></div>';
+  /// 设置页统一的一行清单：标签 / 值 / 对错标记（ok 传 null = 未知，不画标记）
+  function kv(ok, label, value) {
+    var mark = ok === null ? '' : (ok ? '\u2713' : '!');
+    var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
+    return '<div class="kv' + cls + '"><span class="k">' + esc(label) + '</span>' +
+           '<span class="v">' + esc(value == null ? '' : value) + '</span>' +
+           '<span class="mark">' + mark + '</span></div>';
   }
 
   function paintSettings() {
@@ -2623,31 +2621,20 @@
       ? '检测到 chusanApp.exe；改目录后点右边「使用这个目录」立即生效。'
       : '这个目录里没有 chusanApp.exe，选到游戏的 bin 目录。';
 
-    // ② 插件文件
-    var host = document.getElementById('stChips');
-    if (host) {
-      var chips = [
-        chipHtml(!!d.asi, d.asi ? 'asi 已装' : 'asi 未装'),
-        chipHtml(!!d.loader, d.loader ? 'loader 就绪' : 'loader 未见'),
-        chipHtml(!!d.package_ok, d.package_ok ? '发布包就绪' : '缺发布包')
-      ];
-      if (d.update_available === true) chips.push(chipHtml(false, '发布包有更新'));
-      else if (inst) chips.push(chipHtml(true, '已装 v' + (inst.launcher_version || '?')));
-      else if (d.asi) chips.push(chipHtml(d.update_available === false,
-        d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
-      host.innerHTML = chips.join('');
-      host.title = '游戏目录 ' + (d.game_bin || '');
-    }
+    // ② 插件文件：一张卡只留一份清单（以前 chips + 明细网格两套指示器，重复得很）
     var files = document.getElementById('stFiles');
     if (files) {
-      var rows = [];
-      rows.push(chk(!!d.asi, 'chunithm_streamkit.asi', d.asi ? '在 bin 根目录' : '缺失'));
-      rows.push(chk(!d.asi_stray, 'chunithm_streamkit\ 里的同名副本', d.asi_stray ? '有（历史误放，不影响加载）' : '没有'));
       var web = (plan.files || []).filter(function (x) { return (x.name || '').indexOf('web/') === 0; }).length;
-      rows.push(chk(web > 0, 'web\（叠层页面）', web ? (web + ' 个文件') : '未检测'));
-      rows.push(chk(!!inst, '安装台账', inst ? ('v' + (inst.launcher_version || '?') + ' · ' + inst.files + ' 个文件')
-        : (d.asi ? '没有（用 deploy.cmd 铺的）' : '—')));
-      files.innerHTML = rows.join('');
+      var ver = d.update_available === true ? '发布包有更新'
+        : (inst ? ('已装 v' + (inst.launcher_version || '?'))
+                : (d.asi ? '已装 · 判不出（没台账）' : '未安装'));
+      files.innerHTML =
+        kv(!!d.asi, 'chunithm_streamkit.asi', d.asi ? '在 bin 根目录' : '缺失') +
+        kv(!!d.loader, 'ASI loader', d.loader ? 'chusanhook / segatools 就绪' : '没找到 loader') +
+        kv(web > 0, 'web\\ 叠层页面', web ? (web + ' 个文件') : '未检测') +
+        kv(d.update_available === true ? false : true, '版本', ver) +
+        kv(!!inst, '安装台账', inst ? (inst.files + ' 个文件 · ' +
+            new Date(inst.installed_at || 0).toLocaleString()) : (d.asi ? '没有（用 deploy.cmd 铺的）' : '—'));
     }
 
     // ③ 数据目录
