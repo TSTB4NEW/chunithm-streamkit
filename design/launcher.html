@@ -1517,7 +1517,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     if(!n){ m.textContent='先填个预设名'; return; }
     if(presets[n] && !confirm('预设「'+n+'」已存在，覆盖？')) return;
     // 先把当前编辑的值写进 ini，再把这套快照存成预设
-    if(Object.keys(dirty).length && !sgConfirmChanges()) return;
+    (Object.keys(dirty).length ? sgConfirmChanges() : Promise.resolve(true)).then(function(go){
+    if(!go) return;
     post('/api/segatools',{changes:dirty,confirm:true}).then(function(){
       return post('/api/segatools/presets',{action:'save',name:n});
     }).then(function(d){
@@ -1526,37 +1527,61 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         setMode(n); loadPresets(); load();
       } else m.textContent='保存失败';
     });
+    });
   };
 
+  // 有启动器外壳时用统一确认卡；纯浏览器预览（serve.py）退回原生 confirm
+  function askCard(opts, fallbackText){
+    if(window.cskConfirm) return window.cskConfirm(opts);
+    return Promise.resolve(confirm(fallbackText || opts.title));
+  }
   function sgConfirmChanges(){
-    var lines=Object.keys(dirty).map(function(k){ return '  '+k+' = '+dirty[k]; }).join('\n');
-    return confirm('要改写游戏目录里的 segatools.ini：\n\n' + lines +
-                   '\n\n备份：segatools.ini.bak（没有才创建）\n' +
-                   '影响：改的是加载器配置（注入、窗口、按键等），下次启动游戏生效；点「还原」可用备份覆盖回去。继续？');
+    var keys=Object.keys(dirty);
+    var lines=keys.map(function(k){ return '<code>'+k+' = '+dirty[k]+'</code>'; }).join('<br>');
+    return askCard({
+      title:'改 segatools.ini（加载器配置）',
+      okLabel:'写入 segatools.ini',
+      sections:[
+        { t:'改哪些项（共 '+keys.length+' 项）', html: lines || '（没有改动）' },
+        { t:'它是什么', html:'segatools.ini 是加载器配置：注入哪个 DLL、窗口模式、按键映射、D3D 选项等。'+
+            '改完<b>下次启动游戏生效</b>，不动存档。' },
+        { t:'备份与还原', html:'首次修改会留 <code>segatools.ini.bak</code>，出问题点「还原」用备份覆盖回去。' }
+      ]
+    }, '要改写游戏目录里的 segatools.ini：\n' + keys.map(function(k){return k+' = '+dirty[k];}).join('\n'));
   }
   document.getElementById('mdApply').onclick=function(){
     var m=document.getElementById('mdMsg');
     if(!Object.keys(dirty).length){ m.textContent='没有改动'; return; }
-    if(!sgConfirmChanges()) return;
+    sgConfirmChanges().then(function(go){
+    if(!go) return;
     post('/api/segatools',{changes:dirty,confirm:true}).then(function(d){
       if(d.ok){ m.textContent='已写入 ini（'+d.applied.length+' 项）'; dirty={}; load(); }
       else m.textContent='应用失败：'+(d.error||'');
+    });
     });
   };
 
   document.getElementById('stSave').onclick=function(){
     if(!Object.keys(dirty).length){ setMsg('没有改动'); return; }
-    if(!sgConfirmChanges()) return;
+    sgConfirmChanges().then(function(go){
+    if(!go) return;
     post('/api/segatools',{changes:dirty,confirm:true}).then(function(d){
       if(d.ok){ setMsg('已保存 '+d.applied.length+' 项'); dirty={}; load(); }
       else setMsg('保存失败：'+(d.error||''));
     });
+    });
   };
   document.getElementById('stRestore').onclick=function(){
-    if(!confirm('用 segatools.ini.bak 覆盖回 segatools.ini？\n\n当前改动会全部丢失，加载器配置回到备份时的状态。')) return;
-    post('/api/segatools',{restore:true,confirm:true}).then(function(d){
-      if(d.ok){ setMsg('已还原备份'); load(); }
-      else setMsg('还原失败：'+(d.error||''));
+    askCard({title:'还原 segatools.ini', okLabel:'用备份覆盖', cancelLabel:'不还原',
+      sections:[
+        { t:'会做什么', html:'用 <code>segatools.ini.bak</code> 覆盖 <code>segatools.ini</code>。' },
+        { t:'影响', html:'当前所有改动<b>全部丢失</b>，加载器配置回到备份时的状态。' }
+      ]}, '用 segatools.ini.bak 覆盖回 segatools.ini？').then(function(go){
+      if(!go) return;
+      post('/api/segatools',{restore:true,confirm:true}).then(function(d){
+        if(d.ok){ setMsg('已还原备份'); load(); }
+        else setMsg('还原失败：'+(d.error||''));
+      });
     });
   };
 
@@ -1786,22 +1811,49 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
       var n=document.querySelector('#ptItems .ptnum');
       s.tracks_value=n?+n.value:6;
     }
-    var keys=Object.keys(s).map(function(k){ return k + (k==='tracks' ? '=' + (s.tracks_value||6) : ''); }).join('、');
-    if(!confirm('要改写游戏本体：\n\n文件  ' + (lastPatch && lastPatch.exe ? lastPatch.exe : 'chusanApp.exe') + '\n' +
-                '补丁  ' + keys + '\n' +
-                '备份  ' + ((lastPatch && lastPatch.exe ? lastPatch.exe : 'chusanApp.exe') + '.bak_chunipatch') + '\n\n' +
-                '影响：直接改 chusanApp.exe 的字节（上限/曲数等），游戏更新后要重打；' +
-                '出问题可点「还原备份」覆盖回去。\n请先确认游戏已关闭。继续？')) return;
+    var exe = (lastPatch && lastPatch.exe) ? lastPatch.exe : 'chusanApp.exe';
+    var keys=Object.keys(s).map(function(k){ return '<code>' + k + (k==='tracks' ? ' = ' + (s.tracks_value||6) : '') + '</code>'; }).join('、');
+    var states = (lastPatch && lastPatch.items ? lastPatch.items : []).map(function(it){
+      var want = s[it.key] ? true : (it.key==='tracks' && s.tracks_value ? true : false);
+      return (s[it.key] || (it.key==='tracks' && s.tracks_value)) ? it.name : null;
+    }).filter(Boolean).join('、');
+    askCard({
+      title:'打补丁：会改写 chusanApp.exe 本体',
+      okLabel:'我已了解，写入游戏本体',
+      sections:[
+        { t:'改哪个文件', html:'<code>' + exe + '</code><br>备份：<code>' + exe + '.bak_chunipatch</code>（首次打补丁时自动创建）' },
+        { t:'这次要打上的补丁', html: keys + (states ? '<br>（' + states + '）' : '') +
+            '<br>其余未勾选的补丁保持关闭。' },
+        { t:'它改的是什么', html:'直接改写 PE 文件里的<b>字节</b>（例如曲数上限、判定表等常量），' +
+            '不改存档、不加文件。游戏本体一旦被更新或校验覆盖，补丁就没了，需要重打。' },
+        { t:'风险与还原', html:'<b>请先确认游戏已关闭</b>，否则写入会失败或留下半个文件。' +
+            '异常时点「还原备份」会用 .bak_chunipatch 覆盖回原版。' }
+      ]
+    }, '要改写游戏本体：\n' + exe + '\n补丁 ' + Object.keys(s).join('、')).then(function(go){
+    if(!go) return;
     postPatch({action:'apply',sel:s,confirm:true}).then(function(d){
       if(d.ok){ ptMsg.textContent='已应用 '+(d.changed||0)+' 处'; loadPatch(); }
       else alert('失败：'+(d.error||''));
     });
+    });
   };
   document.getElementById('ptRevert').onclick=function(){
-    if(!confirm('用 chusanApp.exe.bak_chunipatch 覆盖回 chusanApp.exe？\n\n当前的补丁会全部失效，游戏回到打补丁前的本体。')) return;
-    postPatch({action:'revert',confirm:true}).then(function(d){
-      if(d.ok){ ptMsg.textContent='已还原备份'; loadPatch(); }
-      else alert('失败：'+(d.error||''));
+    var exe2 = (lastPatch && lastPatch.exe) ? lastPatch.exe : 'chusanApp.exe';
+    askCard({
+      title:'还原游戏本体备份',
+      okLabel:'用备份覆盖回去',
+      cancelLabel:'不还原',
+      sections:[
+        { t:'会做什么', html:'用 <code>' + exe2 + '.bak_chunipatch</code> 覆盖 <code>' + exe2 + '</code>。' },
+        { t:'影响', html:'当前所有补丁<b>全部失效</b>，游戏回到打补丁前的原版字节。' +
+            '确认游戏已关闭再操作。' }
+      ]
+    }, '用 chusanApp.exe.bak_chunipatch 覆盖回 chusanApp.exe？').then(function(go){
+      if(!go) return;
+      postPatch({action:'revert',confirm:true}).then(function(d){
+        if(d.ok){ ptMsg.textContent='已还原备份'; loadPatch(); }
+        else alert('失败：'+(d.error||''));
+      });
     });
   };
 
