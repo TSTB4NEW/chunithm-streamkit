@@ -2822,9 +2822,7 @@
     box.id = 'dataCards';
     box.innerHTML =
       '<div class="card"><div class="card-h">歌曲信息</div><div id="dcSong"></div>' +
-        '<div class="hint" id="dcWhere"></div>' +
-        '<div id="dcSearch" hidden><input id="dcSearchIn" placeholder="搜歌名 / 曲师 / 歌曲 ID">' +
-        '<div id="dcSearchOut"></div></div></div>' +
+        '<div class="hint" id="dcWhere"></div></div>' +
       '<div class="card"><div class="card-h">个人成绩</div><div id="dcScore"></div></div>' +
       '<div class="card"><div class="card-h">直播与点歌</div><div id="dcLive"></div>' +
         '<div class="hint">凭据只显示"有没有"，不显示内容；清空类操作要确认。</div></div>';
@@ -2858,13 +2856,7 @@
         return;
       }
       if (act.search) {
-        var box = document.getElementById('dcSearch');
-        if (!box) return;
-        box.hidden = !box.hidden;
-        if (!box.hidden) {
-          var inp = document.getElementById('dcSearchIn');
-          if (inp) inp.focus();
-        }
+        openSongBrowser();
         return;
       }
       if (act.sync) {
@@ -2896,46 +2888,134 @@
     });
   }
 
-  var _songTimer = 0;
-  var DIFF_NAME = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', 'WE'];
+  var SONG_DIFF = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', 'WE'];
+  var _sbTimer = 0;
 
-  function wireSongSearch() {
-    var i = document.getElementById('dcSearchIn');
-    if (!i || i.getAttribute('data-wired')) return;
-    i.setAttribute('data-wired', '1');
-    i.addEventListener('input', function () {
-      clearTimeout(_songTimer);
-      var v = i.value.trim();
-      var out = document.getElementById('dcSearchOut');
-      if (!v) { if (out) out.innerHTML = ''; return; }
-      if (out) out.innerHTML = '<div class="dd">查询中…</div>';
-      _songTimer = setTimeout(function () {
-        getJson('/api/songdb/search?q=' + encodeURIComponent(v) + '&limit=20').then(function (d) {
-          var box = document.getElementById('dcSearchOut');
-          if (!box) return;
-          if (!d || !d.ok) { box.innerHTML = '<div class="dd">查询失败</div>'; return; }
-          if (!d.exists) { box.innerHTML = '<div class="dd">还没有曲库，先点「同步」</div>'; return; }
-          if (!d.items || !d.items.length) {
-            box.innerHTML = '<div class="dd">没有匹配（曲库共 ' + d.total + ' 首）</div>';
-            return;
-          }
-          box.innerHTML = d.items.map(function (s) {
-            var diffs = (s.diffs || []).map(function (v, k) {
-              return v > 0 ? (DIFF_NAME[k] + ' ' + v) : '';
-            }).filter(Boolean).join(' · ');
-            return '<div class="ditem"><div class="dtop">' +
-              '<span class="dn">' + esc(s.title) + '</span>' +
-              '<span class="ds">' + esc(s.artist) + '</span>' +
-              '<span class="dact"><span class="ds">#' + s.id + '</span></span>' +
-              '</div><div class="dd">' + esc(diffs) + '</div></div>';
-          }).join('');
-        }).catch(function () {
-          var box2 = document.getElementById('dcSearchOut');
-          if (box2) box2.innerHTML = '<div class="dd">查询失败</div>';
-        });
-      }, 250);
+  /* 歌曲库弹窗：搜索 + 版本/分类/难度/等级筛选 + 排序。
+     功能性操作一律走弹窗（卡片里只留一行状态），别在卡片内部塞控件。 */
+  function openSongBrowser() {
+    var old = document.getElementById('cskSongs');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var wrap = document.createElement('div');
+    wrap.id = 'cskSongs';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card cc-wide" role="dialog" aria-modal="true">' +
+        '<div class="cc-h">歌曲库</div>' +
+        '<div class="cc-body sb-body">' +
+          '<div class="sb-grid">' +
+            '<input id="sbQ" placeholder="搜歌名 / 曲师 / ID">' +
+            '<select id="sbVer"><option value="">全部版本</option></select>' +
+            '<select id="sbGenre"><option value="">全部分类</option></select>' +
+            '<select id="sbDiff"><option value="-1">全部难度</option></select>' +
+            '<input id="sbMin" placeholder="等级 ≥" inputmode="decimal">' +
+            '<input id="sbMax" placeholder="等级 ≤" inputmode="decimal">' +
+            '<select id="sbSort"><option value="id">按 ID</option>' +
+              '<option value="title">按曲名</option><option value="level">按难度</option></select>' +
+          '</div>' +
+          '<div id="sbOut"></div>' +
+        '</div>' +
+        '<div class="cc-foot"><span class="sb-info" id="sbInfo"></span>' +
+          '<button class="sm ghost" data-sb="close">关闭</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    function close() {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      document.removeEventListener('keydown', onKey);
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { close(); return; }
+      var b = e.target.closest ? e.target.closest('[data-sb]') : null;
+      if (b && b.getAttribute('data-sb') === 'close') close();
     });
+
+    var dsel = document.getElementById('sbDiff');
+    SONG_DIFF.forEach(function (name, i) {
+      var o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = name;
+      dsel.appendChild(o);
+    });
+
+    function query() {
+      var p = [];
+      var q = document.getElementById('sbQ').value.trim();
+      if (q) p.push('q=' + encodeURIComponent(q));
+      var ver = document.getElementById('sbVer').value;
+      if (ver) p.push('version=' + encodeURIComponent(ver));
+      var gen = document.getElementById('sbGenre').value;
+      if (gen) p.push('genre=' + encodeURIComponent(gen));
+      var diff = document.getElementById('sbDiff').value;
+      if (diff !== '-1') p.push('diff=' + diff);
+      var mn = document.getElementById('sbMin').value.trim();
+      if (mn) p.push('min=' + encodeURIComponent(mn));
+      var mx = document.getElementById('sbMax').value.trim();
+      if (mx) p.push('max=' + encodeURIComponent(mx));
+      p.push('sort=' + document.getElementById('sbSort').value);
+      p.push('limit=200');
+      return '/api/songdb/search?' + p.join('&');
+    }
+
+    function render(d) {
+      var out = document.getElementById('sbOut');
+      if (!out) return;
+      if (!d || !d.ok) { out.innerHTML = '<div class="dd">查询失败</div>'; return; }
+      if (!d.exists) { out.innerHTML = '<div class="dd">还没有曲库，先回卡片点「同步」</div>'; return; }
+      var head = '<div class="dd">命中 ' + d.total + ' 首' +
+        (d.total > d.items.length ? ('，只显示前 ' + d.items.length + ' 首') : '') + '</div>';
+      if (!d.items.length) { out.innerHTML = head + '<div class="dd">没有符合条件的歌</div>'; return; }
+      out.innerHTML = head + d.items.map(function (s) {
+        var diffs = (s.diffs || []).map(function (v, k) {
+          return v > 0 ? (SONG_DIFF[k] + ' ' + v) : '';
+        }).filter(Boolean).join(' · ');
+        return '<div class="ditem"><div class="dtop">' +
+          '<span class="dn">' + esc(s.title) + '</span>' +
+          '<span class="ds">' + esc(s.artist) + '</span>' +
+          '<span class="dact"><span class="ds">#' + s.id + '</span></span>' +
+          '</div><div class="dd">' + esc(diffs) + '</div></div>';
+      }).join('');
+    }
+
+    function run() {
+      getJson(query()).then(render).catch(function () {
+        var out = document.getElementById('sbOut');
+        if (out) out.innerHTML = '<div class="dd">查询失败</div>';
+      });
+    }
+    function debounced() { clearTimeout(_sbTimer); _sbTimer = setTimeout(run, 250); }
+
+    ['sbQ', 'sbMin', 'sbMax'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', debounced);
+    });
+    ['sbVer', 'sbGenre', 'sbDiff', 'sbSort'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', run);
+    });
+
+    getJson('/api/songdb/meta').then(function (m) {
+      if (!m || !m.ok) return;
+      var ver = document.getElementById('sbVer'), gen = document.getElementById('sbGenre');
+      (m.versions || []).forEach(function (v) {
+        var o = document.createElement('option'); o.value = v; o.textContent = v; ver.appendChild(o);
+      });
+      (m.genres || []).forEach(function (v) {
+        var o = document.createElement('option'); o.value = v; o.textContent = v; gen.appendChild(o);
+      });
+      var info = document.getElementById('sbInfo');
+      if (info) info.textContent = m.exists ? ('曲库 ' + m.count + ' 首') : '还没有曲库，先点「同步」';
+    }).catch(function () {});
+
+    run();
+    var q = document.getElementById('sbQ');
+    if (q) q.focus();
   }
+
+
 
   function paintDataCards() {
     var S = READY_ST.settings;
@@ -3066,7 +3146,6 @@
             '来源：改过就自动存。' + when(flagF));
     }
     wireDataActions();
-    wireSongSearch();
   }
 
   function paintSettings() {

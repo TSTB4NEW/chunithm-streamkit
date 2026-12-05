@@ -283,6 +283,13 @@ def main():
         sdb = get(port, "/api/songdb/search?q=test&limit=3")
         ok("/api/songdb/search 回得来", sdb.get("ok") is True and isinstance(sdb.get("items"), list))
         okd("search 带 exists/total", isinstance(sdb.get("exists"), bool) and isinstance(sdb.get("total"), int))
+        meta = get(port, "/api/songdb/meta")
+        ok("/api/songdb/meta 回得来",
+           meta.get("ok") is True and isinstance(meta.get("genres"), list) and isinstance(meta.get("versions"), list))
+        flt = get(port, "/api/songdb/search?diff=3&min=14&sort=level&limit=5")
+        okd("曲库筛选 + 排序能用",
+            flt.get("ok") is True and isinstance(flt.get("total"), int) and isinstance(flt.get("items"), list),
+            "total=%s" % flt.get("total"))
         code, splan = post(port, "/api/songdb/sync", {})
         okd("同步不带 confirm 会被挡住",
             (code == 409 and splan.get("needs_confirm") is True) or code == 404,

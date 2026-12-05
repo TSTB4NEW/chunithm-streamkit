@@ -1229,6 +1229,7 @@ namespace StreamKit.Launcher
                 case "settings": Settings(ctx); return;
                 case "songdb/sync": SongdbSync(ctx, method); return;
                 case "songdb/search": SongdbSearch(ctx); return;
+                case "songdb/meta": SongdbMeta(ctx); return;
                 case "launch": Launch(ctx, method); return;
                 case "session": Session(ctx); return;
                 case "open": Open(ctx, method); return;
@@ -3006,57 +3007,126 @@ namespace StreamKit.Launcher
                 }
             });
         }
-
-        /// <summary>曲库查询：按 id / 曲名 / 曲师 / 分类做包含匹配，忽略大小写。</summary>
+        /// <summary>
+        /// 曲库查询：关键词（id / 曲名 / 曲师）+ 版本、分类、难度、等级区间筛选 + 排序。
+        /// 只读本地 music_db.tsv，不碰游戏目录。
+        /// </summary>
         private void SongdbSearch(HttpListenerContext ctx)
         {
-            var q = (ctx.Request.QueryString["q"] ?? "").Trim();
-            int limit = 30;
-            try
-            {
-                var ls = ctx.Request.QueryString["limit"];
-                if (!string.IsNullOrEmpty(ls)) int.TryParse(ls, out limit);
-            }
-            catch { }
-            if (limit < 1) limit = 30;
-            if (limit > 200) limit = 200;
+            var qs = ctx.Request.QueryString;
+            string Param(string k) => (qs[k] ?? "").Trim();
+
+            var q = Param("q");
+            var genre = Param("genre");
+            var version = Param("version");
+            var sort = Param("sort");
+            int diff = -1, limit = 50, offset = 0;
+            double min = 0, max = 0;
+            int.TryParse(Param("diff"), out diff);
+            int.TryParse(Param("limit"), out limit);
+            int.TryParse(Param("offset"), out offset);
+            double.TryParse(Param("min"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out min);
+            double.TryParse(Param("max"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out max);
+            if (limit < 1) limit = 50;
+            if (limit > 300) limit = 300;
+            if (offset < 0) offset = 0;
+            if (diff < -1 || diff > 5) diff = -1;
 
             var tsv = System.IO.Path.Combine(Paths.PluginDataDir, "music_db.tsv");
             bool exists = File.Exists(tsv);
-            var list = exists ? SongDb.LoadTsv(tsv) : new List<SongDb.Song>();
-            var hits = new JsonArray();
+            var all = exists ? SongDb.LoadTsv(tsv) : new List<SongDb.Song>();
 
-            if (q.Length > 0)
+            var matched = new List<SongDb.Song>();
+            foreach (var s in all)
             {
-                foreach (var s in list)
+                if (genre.Length > 0 && !string.Equals(s.Genre ?? "", genre, StringComparison.OrdinalIgnoreCase)) continue;
+                if (version.Length > 0 && !string.Equals(s.Version ?? "", version, StringComparison.OrdinalIgnoreCase)) continue;
+                if (diff >= 0)
                 {
-                    if (hits.Count >= limit) break;
+                    var lv = s.Diff[diff];
+                    if (lv <= 0) continue;
+                    if (min > 0 && lv < min) continue;
+                    if (max > 0 && lv > max) continue;
+                }
+                if (q.Length > 0)
+                {
                     bool hit = s.Id.ToString().Contains(q)
                         || (s.Title ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                        || (s.Artist ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                        || (s.Genre ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                        || (s.Artist ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
                     if (!hit) continue;
-                    var diffs = new JsonArray();
-                    foreach (var d in s.Diff) diffs.Add(d);
-                    hits.Add(new JsonObject
-                    {
-                        ["id"] = s.Id,
-                        ["title"] = s.Title ?? "",
-                        ["artist"] = s.Artist ?? "",
-                        ["genre"] = s.Genre ?? "",
-                        ["version"] = s.Version ?? "",
-                        ["diffs"] = diffs
-                    });
                 }
+                matched.Add(s);
+            }
+
+            if (sort == "title")
+                matched.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase));
+            else if (sort == "level")
+            {
+                int d = diff >= 0 ? diff : 3;
+                matched.Sort((a, b) => b.Diff[d] != a.Diff[d] ? b.Diff[d].CompareTo(a.Diff[d]) : a.Id.CompareTo(b.Id));
+            }
+            else
+                matched.Sort((a, b) => a.Id.CompareTo(b.Id));
+
+            var items = new JsonArray();
+            for (int i = offset; i < matched.Count && items.Count < limit; i++)
+            {
+                var s = matched[i];
+                var diffs = new JsonArray();
+                foreach (var d in s.Diff) diffs.Add(d);
+                items.Add(new JsonObject
+                {
+                    ["id"] = s.Id,
+                    ["title"] = s.Title ?? "",
+                    ["artist"] = s.Artist ?? "",
+                    ["genre"] = s.Genre ?? "",
+                    ["version"] = s.Version ?? "",
+                    ["diffs"] = diffs
+                });
             }
 
             TryJson(ctx, 200, new JsonObject
             {
                 ["ok"] = true,
                 ["exists"] = exists,
-                ["total"] = list.Count,
+                ["total"] = matched.Count,      // 命中多少（用于翻页/提示）
+                ["all"] = all.Count,            // 曲库总共多少
+                ["offset"] = offset,
+                ["limit"] = limit,
                 ["q"] = q,
-                ["items"] = hits
+                ["items"] = items
+            });
+        }
+
+        /// <summary>曲库筛选用的可选项：有哪些版本、哪些分类。空库也回空数组，不报错。</summary>
+        private void SongdbMeta(HttpListenerContext ctx)
+        {
+            var tsv = System.IO.Path.Combine(Paths.PluginDataDir, "music_db.tsv");
+            bool exists = File.Exists(tsv);
+            var all = exists ? SongDb.LoadTsv(tsv) : new List<SongDb.Song>();
+
+            var genres = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var versions = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in all)
+            {
+                if (!string.IsNullOrWhiteSpace(s.Genre)) genres.Add(s.Genre.Trim());
+                if (!string.IsNullOrWhiteSpace(s.Version)) versions.Add(s.Version.Trim());
+            }
+
+            var gArr = new JsonArray();
+            foreach (var x in genres) gArr.Add(x);
+            var vArr = new JsonArray();
+            foreach (var x in versions) vArr.Add(x);
+
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["exists"] = exists,
+                ["count"] = all.Count,
+                ["genres"] = gArr,
+                ["versions"] = vArr
             });
         }
 
