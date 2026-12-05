@@ -77,6 +77,8 @@ namespace StreamKit.Launcher
         private async void OnLoadAsync(object sender, EventArgs e)
         {
             Log.T("form Load");
+            // --offscreen：挪到屏幕外再显示。WebView2 需要有窗口才能渲染（审计要真 DOM），
+            // 但没必要真让人看见 —— 自检时窗口一个接一个弹出来很烦。
             ApplyRoundCorners();
             try
             {

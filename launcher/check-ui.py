@@ -117,6 +117,8 @@ def run(exe, tag):
     """跑一次启动器，返回 (audit, probe, master)。"""
     off = log_size()
     shot = os.path.join(tempfile.gettempdir(), "csk-ui-%s.png" % tag)
+    # 注：试过 --offscreen（挪屏幕外 / Opacity=0），Windows 会把这种窗口当不可见，
+    # WebView2 立刻降频到页面脚本几乎不跑，审计必超时。要看 DOM 就只能真窗口。
     subprocess.run([exe, "--multi", "--port=8955", "--jsfile=" + AUDIT_JS, "--shot=" + shot], timeout=150)
     lines = lines_since(off)
     return grab("UI_AUDIT", lines), grab("UI_PROBE", lines), grab("UI_MASTER", lines)
@@ -136,11 +138,11 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     ok("开关状态 == ini 真值", not bad,
        "; ".join("%s DOM=%s ini=%s" % (m["sel"], m["dom"], m["want"]) for m in bad))
 
-    guide = audit.get("guide")
-    ok("有首次引导卡", isinstance(guide, dict) and guide.get("total") == 4, str(guide))
-    if isinstance(guide, dict):
-        ok("引导卡按步骤显示当前进度", 0 <= guide.get("done", -1) <= 4 and bool(guide.get("cur") or guide.get("done") == 4),
-           str(guide))
+    ind = audit.get("indicator")
+    ok("有「必要配置」指示器", isinstance(ind, dict) and ind.get("total") == 5, str(ind))
+    if isinstance(ind, dict):
+        ok("指示器能说清几项没就绪", isinstance(ind.get("bad"), int) and 0 <= ind.get("bad") <= 5
+           and bool(ind.get("summary")), str(ind))
 
     badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
     ok("锁定态符合规则", not badl,

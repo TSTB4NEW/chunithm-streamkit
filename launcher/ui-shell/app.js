@@ -2194,13 +2194,14 @@
       return el ? el.classList.contains('locked') : null;
     }
 
-    // 首次引导：自检只关心「在不在、几步、有没有全做完」，文案不测
-    var guideEl = document.getElementById('cskGuide');
-    out.guide = guideEl ? {
-      visible: !guideEl.hidden,
-      total: guideEl.querySelectorAll('.cg-step').length,
-      done: guideEl.querySelectorAll('.cg-step.done').length,
-      cur: (guideEl.querySelector('.cg-step.cur .cg-tx b') || {}).textContent || ''
+    // 必要配置指示器：自检只关心「在不在、几项、几项没就绪」，文案不测
+    // 注意别叫 out.ready —— 那个名字已经被「ini 加载完了没」占用了，会把它覆盖掉
+    var readyEl = document.getElementById('cskReady');
+    out.indicator = readyEl ? {
+      present: true,
+      total: readyEl.querySelectorAll('.csk-rd').length,
+      bad: readyEl.querySelectorAll('.csk-rd:not(.ok)').length,
+      summary: ((readyEl.querySelector('.csk-rd-sum') || {}).textContent || '').trim()
     } : null;
 
     var TABS = [
@@ -2302,14 +2303,10 @@
         // 没有台账（比如用 deploy.cmd 铺的）：doctor 已经现场比过哈希，直接给结论
         chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
       }
-      // 引导已经看完 / 被 × 掉时，给一条回去的路
       // 旧品牌配置目录还在：问一次要不要搬（不自动搬用户数据）
       if (d.legacy_state) {
         chips.push('<span class="chip" id="cgMigrate" style="cursor:pointer" title="' + esc(d.legacy_state) +
                    '">发现旧配置 · 点此迁移</span>');
-      }
-      if (guideDismissed() || lsGet(GUIDE_DONE_KEY)) {
-        chips.push('<span class="chip" id="cgReopen" style="cursor:pointer" title="重新显示右下角的四步引导">重看引导</span>');
       }
       host.innerHTML = chips.join('');
       var mig = document.getElementById('cgMigrate');
@@ -2320,12 +2317,6 @@
           toastMessage(r && r.ok ? '已迁移旧配置' : ('没搬：' + ((r && r.error) || '未知')));
           refreshDoctor();
         });
-      });
-      var reopen = document.getElementById('cgReopen');
-      if (reopen) reopen.addEventListener('click', function () {
-        lsSet(GUIDE_KEY, false);
-        lsSet(GUIDE_DONE_KEY, false);   // 「重看引导」要能把「已看完」也清掉
-        refreshGuide();
       });
       host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
     }
@@ -2371,7 +2362,7 @@
                      ((k.same | 0) + (k.keep | 0)) + ' · ' + (d.restart || '重开游戏生效'));
         loadPluginConfig();
         refreshDoctor();
-        refreshGuide();
+        refreshReady();
       });
     }).catch(function () { toastMessage('取安装计划失败'); });
   }
@@ -2397,7 +2388,7 @@
         toastMessage('已卸载 · 删了 ' + (d.deleted | 0) + ' 个文件' +
                      (withData ? '，数据目录已清空' : '（ini 与数据保留）') + ' · ' + (d.restart || '重开游戏生效'));
         refreshDoctor();
-        refreshGuide();
+        refreshReady();
       });
     }).catch(function () { toastMessage('取卸载计划失败'); });
   }
@@ -2413,147 +2404,98 @@
       un.dataset.csk = '1';
       un.addEventListener('click', uninstallPlugin);
     }
-    paintGuide();   // 先按「正在读取」画出来，别等接口回来才出现
+    paintReady();   // 先按「全部就绪」画一版骨架，接口回来再校正（不闪红）
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
     setInterval(refreshDoctor, 15000);
-    setTimeout(refreshGuide, 1800);
-    setInterval(refreshGuide, 15000);
+    setTimeout(refreshReady, 1600);
+    setInterval(refreshReady, 15000);
   }
 
-  /* ---------------- 首次引导：选目录 → 安装 → 扫码 → 起游戏 ----------------
-     四步状态全部来自后端（doctor / dm.status / status），不靠 localStorage 猜进度；
-     任何一步没完成就浮一张小卡，全做完自动消失，× 之后不再提示。 */
-  var GUIDE_KEY = 'csk-guide-dismissed';
-  var GUIDE_DONE_KEY = 'csk-guide-done';         // 四步都过一遍之后不再自动弹
-  var GUIDE_LAUNCHED_KEY = 'csk-guide-launched'; // 「启动过游戏」是持久事实，不是当前是否在跑
-  var GUIDE_ST = { doctor: null, dm: null, status: null };
+  /* ---------------- 必要配置指示器 ----------------
+     只回答「现在能不能正常跑」：游戏目录 / 插件文件 / ASI loader / 插件在跑 / 曲库。
+     没就绪的那一项本身就是入口 —— 点一下跳到能修它的页面，不再单独弹卡片。
+     额外功能（计分板 / 弹幕 / 点歌 / 小人）留在右下那张卡里，两边不混。 */
+  var READY_ST = { doctor: null, status: null, plan: null };
 
-  function guideDismissed() {
-    try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) { return false; }
-  }
-
-  function lsGet(key) {
-    try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
-  }
-  function lsSet(key, on) {
-    try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch (e) {}
-  }
-
-  /// 启动过游戏没有：看 status.run.start（后端连上次运行都记着），本地也记一份。
-  /// 这一条以前看的是「此刻是否在跑」——所以每次开启动器都必然显示第 4 步没完成，引导卡就永远在。
-  function launchedOnce() {
-    var st = GUIDE_ST.status || {};
-    var run = st.run || {};
-    var ran = (run.start | 0) > 0 || run.running === true || st.game_running === true;
-    if (ran) lsSet(GUIDE_LAUNCHED_KEY, true);
-    return ran || lsGet(GUIDE_LAUNCHED_KEY);
-  }
-
-  function guideSteps() {
-    var d = GUIDE_ST.doctor || {}, dm = GUIDE_ST.dm || {}, st = GUIDE_ST.status || {};
+  function readyItems() {
+    var d = READY_ST.doctor || {};
     var hints = d.loader_hints || [];
-    var hasGame = hints.indexOf('chusanApp.exe') >= 0;
-    var bili = dm.bili || {};
-    // 数据还没回来（首帧）时一律显示「正在读取」，别先喊一句「没有 chusanApp.exe」吓人
-    if (!GUIDE_ST.doctor) {
-      return [
-        { n: 1, title: '选对游戏目录', done: false, desc: '正在读取当前状态…', btn: '打开游戏设置',
-          act: function () { if (typeof window.gotoPage === 'function') window.gotoPage(1); } },
-        { n: 2, title: '安装插件', done: false, desc: '正在读取当前状态…', btn: '一键安装',
-          act: function () { installPlugin(); } },
-        { n: 3, title: '扫码登录 B 站（可选）', done: false, optional: true, desc: '正在读取当前状态…',
-          btn: '去扫码', act: function () {} },
-        { n: 4, title: '启动游戏', done: false, desc: '正在读取当前状态…', btn: '启动',
-          act: function () { if (launchState.btn) launchState.btn.click(); } }
-      ];
-    }
+    var unknown = !READY_ST.doctor;      // 首帧还没拿到 doctor：先都算就绪，别闪一片红
+    var plan = READY_ST.plan || {};
+    var files = plan.files || [];
+    var db = null;
+    for (var i = 0; i < files.length; ++i) if (files[i].name === 'music_db.tsv') db = files[i];
+    // 曲库：安装计划里 music_db.tsv 有来源且能落地才算就绪；计划都拿不到就不下判断
+    var dbOk = db ? (db.action !== 'missing') : null;
+
+    function go(page) { if (typeof window.gotoPage === 'function') window.gotoPage(page); }
     return [
-      {
-        n: 1, title: '选对游戏目录', done: hasGame,
-        desc: hasGame ? (d.game_bin || '') : '现在指向的目录里没有 chusanApp.exe',
-        btn: '打开游戏设置',
-        act: function () { if (typeof window.gotoPage === 'function') window.gotoPage(1); }
-      },
-      {
-        n: 2, title: '安装插件', done: !!d.asi,
-        desc: d.asi ? ('asi 已就位 · ' + (d.data_dir || '')) : '把 asi / 曲库 / web 放到该在的位置',
-        btn: '一键安装', act: function () { installPlugin(); }
-      },
-      {
-        n: 3, title: '扫码登录 B 站（可选）', done: !!bili.logged_in, optional: true,
-        desc: bili.logged_in ? ('已登录 · uid ' + (bili.uid || '')) : '不登录也能收弹幕，只是发不出去',
-        btn: '去扫码',
-        act: function () {
-          if (typeof window.gotoPage === 'function') window.gotoPage(4);
-          setTimeout(function () {
-            var b = document.getElementById('biliQrBtn');
-            if (b) b.click();
-          }, 250);
-        }
-      },
-      {
-        n: 4, title: '启动游戏', done: launchedOnce(),
-        desc: launchedOnce() ? '已经启动过了，插件会自己挂上去' : '起来后看首页「插件」卡是不是绿的',
-        btn: '启动', act: function () { if (launchState.btn) launchState.btn.click(); }
-      }
+      { id: 'game', label: '游戏目录', ok: unknown || hints.indexOf('chusanApp.exe') >= 0,
+        fix: '在「游戏设置」里选到 chusanApp.exe 所在目录', page: 1 },
+      { id: 'asi', label: '插件文件', ok: unknown || !!d.asi,
+        fix: '在「游戏设置」点「安装 · 更新插件」', page: 1 },
+      { id: 'loader', label: 'ASI loader', ok: unknown || !!d.loader,
+        fix: '游戏目录里缺 chusanhook.dll / segatools.ini，装一个 loader', page: 1 },
+      { id: 'live', label: '插件在跑', ok: unknown || !!d.plugin_up,
+        fix: '点仪表盘右侧那颗 ▶ 启动游戏，起来后这项会变绿', page: 0 },
+      { id: 'db', label: '曲库', ok: dbOk !== false,
+        fix: '在「游戏设置」点「安装 · 更新插件」重拉一次曲库', page: 1 }
     ];
   }
 
-  function paintGuide() {
-    var host = document.getElementById('cskGuide');
-    var steps = guideSteps();
-    var doneN = steps.filter(function (s) { return s.done; }).length;
-    // 第 3 步是可选的：不登 B 站也能收弹幕，别让这张卡永远挂在那儿
-    var allDone = steps.every(function (s) { return s.done || s.optional; });
-    // 已经在「游戏设置」页就别挡着：第 1、2 步的按钮本来就在那一页上
-    var onSettings = (function () {
-      var s = document.getElementById('pg-settings');
-      return !!(s && s.classList.contains('on'));
-    })();
-    if (allDone) lsSet(GUIDE_DONE_KEY, true);   // 走完一遍就记下来，之后不再自动弹
-    if (allDone || lsGet(GUIDE_DONE_KEY) || guideDismissed() || onSettings) {
-      if (host) host.hidden = true;
-      return;
-    }
+  function paintReady() {
+    var host = document.getElementById('cskReady');
     if (!host) {
+      var home = document.getElementById('pg-home');
+      if (!home) return;
       host = document.createElement('div');
-      host.className = 'csk-guide';
-      host.id = 'cskGuide';
-      document.body.appendChild(host);
-      host.addEventListener('click', function (e) {
-        if (e.target && e.target.closest && e.target.closest('.cg-x')) {
-          try { localStorage.setItem(GUIDE_KEY, '1'); } catch (err) {}
-          host.hidden = true;
-        }
-      });
+      host.className = 'csk-ready';
+      host.id = 'cskReady';
+      home.insertBefore(host, home.querySelector('.hgrid'));
     }
-    var cur = steps.filter(function (s) { return !s.done; })[0] || null;
-    var html = '<div class="cg-h"><b>开始使用</b><span class="cg-p">' + doneN + '/' + steps.length +
-               '</span><span class="cg-x" title="不再提示">×</span></div>';
-    steps.forEach(function (s) {
-      var cls = s.done ? 'done' : (s === cur ? 'cur' : '');
-      html += '<div class="cg-step ' + cls + '"><span class="cg-n">' + (s.done ? '✓' : s.n) +
-              '</span><div class="cg-tx"><b>' + esc(s.title) + '</b><i>' + esc(s.desc) + '</i></div>' +
-              (s === cur ? '<button class="pri sm" type="button">' + esc(s.btn) + '</button>' : '') +
-              '</div>';
+    var items = readyItems();
+    var bad = items.filter(function (it) { return !it.ok; });
+    var html = '<span class="csk-rd-lab">必要配置</span>';
+    items.forEach(function (it) {
+      html += '<span class="csk-rd' + (it.ok ? ' ok' : '') + '" data-id="' + it.id + '" title="' +
+              esc(it.ok ? it.label + '：就绪' : it.fix) + '">' + (it.ok ? '\u2713 ' : '! ') + esc(it.label) + '</span>';
     });
+    html += '<span class="csk-rd-sum' + (bad.length ? '' : ' ok') + '">' +
+            (bad.length ? (bad.length + ' 项待处理 · 点它去处理') : '全部就绪') + '</span>';
     host.innerHTML = html;
-    host.hidden = false;
-    var btn = host.querySelector('.cg-step.cur button');
-    if (btn) btn.addEventListener('click', cur.act);
+    [].slice.call(host.querySelectorAll('.csk-rd')).forEach(function (el) {
+      var id = el.getAttribute('data-id');
+      var it = items.filter(function (x) { return x.id === id; })[0];
+      if (!it || it.ok) return;
+      el.addEventListener('click', function () {
+        if (typeof window.gotoPage === 'function') window.gotoPage(it.page);
+        toastMessage(it.fix);
+      });
+    });
   }
 
-  function refreshGuide() {
+  /// 右下那张卡放的是「额外功能」，标题挂个标签，跟上面的必要配置分开
+  function paintOptionalTag() {
+    var cap = document.querySelector('#featCard .fmaster .cap');
+    if (!cap || cap.querySelector('.csk-opt')) return;
+    var tag = document.createElement('em');
+    tag.className = 'csk-opt';
+    tag.textContent = '额外功能 · 可选';
+    cap.appendChild(tag);
+  }
+
+  function refreshReady() {
     return Promise.all([
       getJson('/api/plugin/doctor').catch(function () { return null; }),
-      getJson('/api/dm/status').catch(function () { return null; }),
-      getJson('/api/status').catch(function () { return null; })
+      getJson('/api/status').catch(function () { return null; }),
+      getJson('/api/plugin/install').catch(function () { return null; })
     ]).then(function (r) {
-      GUIDE_ST.doctor = r[0];
-      GUIDE_ST.dm = r[1];
-      GUIDE_ST.status = r[2];
-      paintGuide();
+      READY_ST.doctor = r[0];
+      READY_ST.status = r[1];
+      READY_ST.plan = r[2];
+      paintReady();
+      paintOptionalTag();
     }).catch(function () {});
   }
 
