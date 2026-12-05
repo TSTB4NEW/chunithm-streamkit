@@ -49,7 +49,7 @@ namespace StreamKit.Launcher
         /// </summary>
         private static readonly string[] VersionNames =
         {
-            "CHUNITHM", "PLUS", "AIR", "AIR PLUS", "STAR", "STAR PLUS",
+            "CHUNITHM", "CHUNITHM PLUS", "AIR", "AIR PLUS", "STAR", "STAR PLUS",
             "AMAZON", "AMAZON PLUS", "CRYSTAL", "CRYSTAL PLUS",
             "PARADISE", "PARADISE LOST", "NEW", "NEW PLUS",
             "SUN", "SUN PLUS", "LUMINOUS", "LUMINOUS PLUS",

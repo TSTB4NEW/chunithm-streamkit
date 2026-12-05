@@ -191,6 +191,14 @@ public:
         return n;
     }
 
+    // VersionName 翻不出来时回 "V" + 内部码（例如 V25000）。用来区分"真名字"和"兜底码"。
+    static bool IsUnknownVersionName(const std::string& s) {
+        if (s.size() < 2 || s[0] != 'V') return false;
+        for (size_t i = 1; i < s.size(); ++i)
+            if (s[i] < '0' || s[i] > '9') return false;
+        return true;
+    }
+
     static std::string VersionName(uint32_t code) {
         switch (code) {
         case 10000: return "CHUNITHM";
@@ -291,7 +299,13 @@ public:
                 if (!genre.empty()) it->second.genre = genre;
                 if (ver > 0) {
                     it->second.version_code = ver;
-                    it->second.version = VersionName(ver);
+                    // 版本名的优先级：
+                    //  1) 在线回来的码能翻成名（AIR / SUN …）→ 用在线那个；
+                    //  2) 翻不出来（新版本，会得到 V25000 这种）→ 保留曲库文件里已有的名字；
+                    //  3) 文件里也没有 → 退到内部码。
+                    std::string mapped = VersionName(ver);
+                    bool known = !mapped.empty() && !IsUnknownVersionName(mapped);
+                    if (known || it->second.version.empty()) it->second.version = mapped;
                 }
                 ++n;
             }

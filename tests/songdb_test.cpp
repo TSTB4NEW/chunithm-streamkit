@@ -82,6 +82,14 @@ int main() {
     Check(meta == 1, "song meta merged count");
     Check(metaOk, "song meta genre/version");
 
+    // 在线回来的是新版本的码（翻不出名字）时，不能把曲库文件里的名字覆盖成 V25000
+    db.MergeSongMetaJson(
+        "{\"songs\":[{\"id\":1001,\"genre\":\"东方Project\",\"version\":25000}]}");
+    bool kept = false;
+    for (const auto& si : db.SnapshotSongs())
+        if (si.id == 1001 && si.version == "AIR") kept = true;
+    Check(kept, "unknown version code keeps existing name");
+
     printf("%s\n", fails ? "SOME FAIL" : "ALL PASS");
     return fails ? 1 : 0;
 }
