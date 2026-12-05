@@ -136,11 +136,16 @@ namespace StreamKit.Launcher
             try
             {
                 if (_web?.CoreWebView2 == null) return;
+                // 页面（.win）已经随窗口自适应，正常情况下不需要缩放：
+                // 只有真的溢出（scrollWidth > clientWidth）才按比例缩，宁可小一点也不要横向滚动条。
                 string raw = await _web.CoreWebView2.ExecuteScriptAsync(
-                    "(function(){var d=document.documentElement;return d?d.clientWidth:0;})()");
-                double cssW;
-                if (!double.TryParse(raw, out cssW) || cssW <= 0) return;
-                double zoom = Math.Max(0.6, Math.Min(1.0, cssW / DesignW));
+                    "(function(){var d=document.documentElement;return d?{w:d.clientWidth,s:d.scrollWidth}:null;})()");
+                if (string.IsNullOrEmpty(raw) || raw == "null") return;
+                var node = System.Text.Json.Nodes.JsonNode.Parse(raw);   // 返回对象时这里已经是 JSON
+                double cssW = double.Parse(node["w"].ToString());
+                double scrollW = double.Parse(node["s"].ToString());
+                if (cssW <= 0) return;
+                double zoom = scrollW > cssW + 2 ? Math.Max(0.8, Math.Min(1.0, cssW / DesignW)) : 1.0;
                 if (Math.Abs(zoom - _web.ZoomFactor) > 0.005)
                 {
                     _web.ZoomFactor = zoom;

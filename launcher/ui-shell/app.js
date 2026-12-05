@@ -697,15 +697,7 @@
     if (saveBtn) saveBtn.onclick = savePlugin;
     var restBtn = document.getElementById('pgRestore');
     if (restBtn) restBtn.onclick = function () {
-      cskConfirm({
-      title: '用备份还原 ini',
-      okLabel: '覆盖当前配置',
-      sections: [
-        { t: '会做什么', html: '用 <code>chunithm_streamkit.ini.bak</code> 覆盖当前的 ini。' },
-        { t: '影响', html: '当前所有配置改动会丢失，回到上次「备份 ini」时的状态。' }
-      ]
-    }).then(function (go) {
-    if (!go) return;
+      if (!window.confirm('用 ini.bak 覆盖当前配置？')) return;
       postJson('/api/plugin/config', { restore: true }).then(function (d) {
         toastMessage(d && d.ok ? '已从备份还原，重开游戏生效' : ((d && d.error) || '还原失败'));
         loadPluginConfig();
@@ -1862,11 +1854,8 @@
     var p = (res.value || '').split('x');
     var body = { w: +p[0], h: +p[1], hz: +hz.value };
     if (enabled === false) body.enabled = false;
-    // start.bat 在游戏目录里：改它才是改「启动时的分辨率」，属于改游戏文件，先说清楚再写
     var from = BOOT ? (BOOT.w + '×' + BOOT.h + ' @' + (BOOT.hz || '?') + 'Hz') : '未知';
-    var to = body.enabled === false
-      ? ('跟随当前显示模式 ' + (function () { try { return screen.width + '×' + screen.height; } catch (e) { return ''; } })())
-      : (body.w + '×' + body.h + ' @' + body.hz + 'Hz');
+    var to = body.enabled === false ? '跟随当前显示模式' : (body.w + '×' + body.h + ' @' + body.hz + 'Hz');
     cskConfirm({
       title: '改启动分辨率（写 start.bat）',
       okLabel: '写入 start.bat',
@@ -2390,29 +2379,52 @@
 
   /// 装之前必须让用户看清楚：这东西是什么、会动游戏什么、有什么风险。
   /// 不弹这层就直接往游戏目录写 DLL，属于替用户做主。
-  function showInstallConsent(plan) {
+  function showInstallConsent(plan, onOk) {
+    var old = document.getElementById('cskConsent');
+    if (old) old.parentNode.removeChild(old);
+
     var c = plan.counts || {};
-    return cskConfirm({
-      title: '安装插件：先看清楚它做什么',
-      okLabel: '我已了解这些影响和风险，安装',
-      sections: [
-        { t: '它是什么',
-          html: 'CHUNITHM Streamkit 的 <b>ASI 插件</b>（<code>chunithm_streamkit.asi</code>）。' +
-                '它作为 DLL 被游戏的 ASI loader 加载进 <code>chusanApp.exe</code> 进程，<b>只读游戏内存</b>，' +
-                '把判定 / 进度 / 成绩 / 点歌队列 / 小人律动推给本机网页叠层和 OBS。' +
-                '不修改游戏文件、不写你的存档。' },
-        { t: '会写进游戏目录的东西',
-          html: '<code>' + esc(plan.game_bin || '') + '</code> 下只放两样：' +
-                'asi 本体（bin 根目录）和一份 ini（<b>缺失时才生成</b>，不覆盖你改过的）。' +
-                '曲库、别名、web 叠层页面都放在启动器的 data 目录：<br>' +
-                '<code>' + esc(plan.data_dir || '') + '</code>' },
-        { t: '风险', html: '以注入方式运行在游戏进程里：<b>游戏更新后可能失效或崩溃</b>；' +
-                '反作弊 / 线上环境可能把内存读取视为违规，后果自负；崩溃时游戏会跟着退出。' +
-                '卸载 = 删掉那个 asi 文件，游戏回到原样。' },
-        { box: true, t: '这次会写',
-          html: '新增 ' + (c.create | 0) + ' 个 · 更新 ' + (c.replace | 0) + ' 个 · 跳过 ' +
-                ((c.same | 0) + (c.keep | 0)) + ' 个' }
-      ]
+    var wrap = document.createElement('div');
+    wrap.id = 'cskConsent';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h">装插件之前，请先看清楚</div>' +
+        '<div class="cc-body">' +
+          '<div class="cc-sec"><div class="cc-t">它是什么</div>' +
+            '<div class="cc-d">CHUNITHM Streamkit 的 <b>ASI 插件</b>（<code>chunithm_streamkit.asi</code>）。' +
+            '它作为 DLL 被游戏的 ASI loader 加载进 <code>chusanApp.exe</code> 进程，' +
+            '<b>只读游戏内存</b>，把判定 / 进度 / 成绩 / 点歌队列 / 小人律动推给本机网页叠层和 OBS。' +
+            '它不会修改游戏文件、不写你的存档。</div></div>' +
+          '<div class="cc-sec"><div class="cc-t">会动游戏里什么</div>' +
+            '<div class="cc-d">往 <code>' + esc(plan.game_bin || '') + '</code> 写入：' +
+            'asi 本体（bin 根目录）、一份 ini（缺失时才生成）、曲库/别名与 web 叠层页面（数据目录）。' +
+            'ini、登录凭据、点歌队列这些用户数据<b>不会被覆盖</b>。</div></div>' +
+          '<div class="cc-sec"><div class="cc-t">风险</div>' +
+            '<div class="cc-d">以注入方式运行在游戏进程里：<b>游戏更新后可能失效或崩溃</b>；' +
+            '反作弊 / 线上环境可能把内存读取视为违规，后果自负；' +
+            '崩溃时游戏会跟着退出。卸载 = 删掉那个 asi 文件，游戏回到原样。</div></div>' +
+          '<div class="cc-sec cc-sum"><div class="cc-t">这次会写</div>' +
+            '<div class="cc-d">新增 ' + (c.create | 0) + ' 个 · 更新 ' + (c.replace | 0) + ' 个 · 跳过 ' +
+            ((c.same | 0) + (c.keep | 0)) + ' 个<br>数据目录 ' + esc(plan.data_dir || '') + '</div></div>' +
+        '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-cc="cancel">取消</button>' +
+          '<button class="sm pri" data-cc="ok">我已了解这些影响和风险，安装</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    function close() { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); document.removeEventListener('keydown', esc2); }
+    function esc2(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc2);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { close(); return; }
+      var b = e.target.closest ? e.target.closest('[data-cc]') : null;
+      if (!b) return;
+      if (b.getAttribute('data-cc') === 'cancel') { close(); return; }
+      close();
+      onOk();
     });
   }
 
@@ -2422,8 +2434,7 @@
         toastMessage('装不了：' + (((plan && plan.errors) || []).join('；') || '没有拿到安装计划'));
         return;
       }
-      showInstallConsent(plan).then(function (go) {
-      if (!go) return;
+      showInstallConsent(plan, function () {
       toastMessage('正在安装…');
       postJson('/api/plugin/install', { dry_run: false }).then(function (d) {
         if (!d) { toastMessage('安装失败：没有响应'); return; }
@@ -2447,21 +2458,14 @@
       }
       var del = (plan.files || []).filter(function (f) { return f.action === 'delete'; });
       if (!del.length) { toastMessage('没装插件：游戏目录里没有 asi'); return; }
-      cskConfirm({
-        title: '卸载插件',
-        okLabel: '只删插件文件（保留数据）',
-        cancelLabel: '不卸载',
-        sections: [
-          { t: '会从游戏目录删掉',
-            html: del.map(function (f) { return '<code>' + esc(f.path) + '</code>'; }).join('<br>') },
-          { t: '不会被删的',
-            html: 'ini（配置留在原处）、数据目录 <code>' + esc(plan.data_dir || '') + '</code>：' +
-                  'B 站登录凭据、点歌队列、曲库 music_db.tsv、日志缓存都保留。' },
-          { t: '之后', html: '游戏回到没装插件的状态；想再装点「安装 · 更新插件」即可。' }
-        ]
-      }).then(function (go) {
-      if (!go) return;
-      postJson('/api/plugin/uninstall', { dry_run: false, remove_data: false }).then(function (d) {
+      var msg = '要从游戏目录删掉这些吗？\n\n' + del.map(function (f) { return '  ' + f.path; }).join('\n') +
+                '\n\nini 会保留（先「备份 ini」更稳）。';
+      if (!window.confirm(msg)) return;
+      // 第二问：数据目录要不要连根删。默认保留 —— 里面有登录凭据、点歌队列、曲库
+      var withData = window.confirm('数据目录也一起删吗？\n\n' + (plan.data_dir || '') +
+        '\n\n里面有 B 站登录凭据、点歌队列、曲库（music_db.tsv）。\n' +
+        '删除后要重新扫码、重新拉曲库。\n\n确定 = 一起删；取消 = 保留（推荐）');
+      postJson('/api/plugin/uninstall', { dry_run: false, remove_data: withData }).then(function (d) {
         if (!d) { toastMessage('卸载失败：没有响应'); return; }
         if (!d.ok) { toastMessage('卸载失败：' + ((d.errors || []).join('；') || '未知错误')); return; }
         toastMessage('已卸载 · 删了 ' + (d.deleted | 0) + ' 个文件' +
@@ -2547,19 +2551,8 @@
       mv.dataset.csk = '1';
       mv.addEventListener('click', function () {
         var d = READY_ST.doctor || {};
-        cskConfirm({
-          title: '把插件数据搬到启动器',
-          okLabel: '搬过去',
-          sections: [
-            { t: '从哪里搬到哪', html: '<code>' + esc(d.data_dir || '') + '</code><br>→ <code>' +
-                esc('（启动器）data\\') + '</code>' },
-            { t: '会改游戏目录里的什么',
-              html: '只往 ini 里写一行 <code>data_dir=</code>。若 ini 不存在，会从模板生成一份。' },
-            { t: '搬哪些东西', html: '日志、封面缓存、登录凭据、点歌队列、曲库、叠层页面。<b>只复制不删原件</b>，' +
-                '确认没问题后旧文件可以自己删。' }
-          ]
-        }).then(function (go) {
-        if (!go) return;
+        if (!window.confirm('把插件数据从游戏目录搬到启动器？\n\n' + (d.data_dir || '') + '\n→ ' + '（启动器 data 目录）' +
+                            '\n\n会往游戏目录的 ini 里写一行 data_dir；日志、缓存、凭据、点歌队列随之搬走，只复制不删原件。')) return;
         postJson('/api/data/migrate', {}).then(function (r) {
           toastMessage(r && r.ok ? ('已搬：' + (r.result || '')) : ('没搬：' + ((r && r.error) || '未知')));
           refreshDoctor();

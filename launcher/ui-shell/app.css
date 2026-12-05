@@ -360,3 +360,7 @@ html.app #pg-settings .kv .v{white-space:normal;word-break:break-all;overflow:vi
 html.app #pg-settings .row{flex-wrap:wrap}
 html.app #pg-settings pre,html.app #pg-settings code{white-space:pre-wrap;word-break:break-all}
 html.app .content{overflow-x:hidden}
+/* 让设计稿的固定 1280×720 画框随窗口自适应：否则窗口小于 1280 就只能靠缩放/横向滚动 */
+html.app body{overflow:hidden}
+html.app .win{width:100% !important;height:100% !important;border-radius:0 !important;
+  box-shadow:none !important;max-width:none !important}
