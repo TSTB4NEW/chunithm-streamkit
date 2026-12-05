@@ -2310,19 +2310,64 @@
     }).catch(function () { return null; });
   }
 
+  /// 装之前必须让用户看清楚：这东西是什么、会动游戏什么、有什么风险。
+  /// 不弹这层就直接往游戏目录写 DLL，属于替用户做主。
+  function showInstallConsent(plan, onOk) {
+    var old = document.getElementById('cskConsent');
+    if (old) old.parentNode.removeChild(old);
+
+    var c = plan.counts || {};
+    var wrap = document.createElement('div');
+    wrap.id = 'cskConsent';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h">装插件之前，请先看清楚</div>' +
+        '<div class="cc-body">' +
+          '<div class="cc-sec"><div class="cc-t">它是什么</div>' +
+            '<div class="cc-d">CHUNITHM Streamkit 的 <b>ASI 插件</b>（<code>chunithm_streamkit.asi</code>）。' +
+            '它作为 DLL 被游戏的 ASI loader 加载进 <code>chusanApp.exe</code> 进程，' +
+            '<b>只读游戏内存</b>，把判定 / 进度 / 成绩 / 点歌队列 / 小人律动推给本机网页叠层和 OBS。' +
+            '它不会修改游戏文件、不写你的存档。</div></div>' +
+          '<div class="cc-sec"><div class="cc-t">会动游戏里什么</div>' +
+            '<div class="cc-d">往 <code>' + esc(plan.game_bin || '') + '</code> 写入：' +
+            'asi 本体（bin 根目录）、一份 ini（缺失时才生成）、曲库/别名与 web 叠层页面（数据目录）。' +
+            'ini、登录凭据、点歌队列这些用户数据<b>不会被覆盖</b>。</div></div>' +
+          '<div class="cc-sec"><div class="cc-t">风险</div>' +
+            '<div class="cc-d">以注入方式运行在游戏进程里：<b>游戏更新后可能失效或崩溃</b>；' +
+            '反作弊 / 线上环境可能把内存读取视为违规，后果自负；' +
+            '崩溃时游戏会跟着退出。卸载 = 删掉那个 asi 文件，游戏回到原样。</div></div>' +
+          '<div class="cc-sec cc-sum"><div class="cc-t">这次会写</div>' +
+            '<div class="cc-d">新增 ' + (c.create | 0) + ' 个 · 更新 ' + (c.replace | 0) + ' 个 · 跳过 ' +
+            ((c.same | 0) + (c.keep | 0)) + ' 个<br>数据目录 ' + esc(plan.data_dir || '') + '</div></div>' +
+        '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-cc="cancel">取消</button>' +
+          '<button class="sm pri" data-cc="ok">我已了解这些影响和风险，安装</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    function close() { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); document.removeEventListener('keydown', esc2); }
+    function esc2(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc2);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { close(); return; }
+      var b = e.target.closest ? e.target.closest('[data-cc]') : null;
+      if (!b) return;
+      if (b.getAttribute('data-cc') === 'cancel') { close(); return; }
+      close();
+      onOk();
+    });
+  }
+
   function installPlugin() {
     getJson('/api/plugin/install').then(function (plan) {
       if (!plan || !plan.ok) {
         toastMessage('装不了：' + (((plan && plan.errors) || []).join('；') || '没有拿到安装计划'));
         return;
       }
-      var c = plan.counts || {};
-      var msg = '把插件装到：\n' + plan.game_bin + '\n\n' +
-                '新增 ' + (c.create | 0) + ' 个文件，更新 ' + (c.replace | 0) + ' 个，跳过 ' +
-                ((c.same | 0) + (c.keep | 0)) + ' 个。\n' +
-                '数据目录指到：\n' + plan.data_dir + '\n\n' +
-                'ini、登录凭据、点歌队列不会被覆盖。继续？';
-      if (!window.confirm(msg)) return;
+      showInstallConsent(plan, function () {
       toastMessage('正在安装…');
       postJson('/api/plugin/install', { dry_run: false }).then(function (d) {
         if (!d) { toastMessage('安装失败：没有响应'); return; }
@@ -2333,6 +2378,7 @@
         loadPluginConfig();
         refreshDoctor();
         refreshReady();
+      });
       });
     }).catch(function () { toastMessage('取安装计划失败'); });
   }
@@ -2631,8 +2677,11 @@
         kv(!!d.loader, 'ASI loader', d.loader ? 'chusanhook / segatools 就绪' : '没找到 loader') +
         kv(web > 0, 'web\\ 叠层页面', web ? (web + ' 个文件') : '未检测') +
         kv(d.update_available === true ? false : true, '版本', ver) +
+        // 台账 = 启动器自己记的"我装的哪一份"：装了哪个 asi（sha256）、几个文件、什么时候。
+        // 用来判断"发布包有没有更新"；用 deploy.cmd 手铺的没有台账，就只认现场哈希。
         kv(!!inst, '安装台账', inst ? (inst.files + ' 个文件 · ' +
-            new Date(inst.installed_at || 0).toLocaleString()) : (d.asi ? '没有（用 deploy.cmd 铺的）' : '—'));
+            new Date(inst.installed_at || 0).toLocaleString() + ' · ' + (inst.asi_sha256 || '').slice(0, 8))
+          : (d.asi ? '没有（deploy.cmd 铺的，启动器不知道版本）' : '—'));
     }
 
     // ③ 数据与曲库

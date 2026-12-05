@@ -332,3 +332,22 @@ html.app #pg-settings .kv .mark{flex:0 0 14px;text-align:center;font-weight:800;
 html.app #pg-settings .kv.ok .mark{color:#0d7a55}
 html.app #pg-settings .kv.bad .mark{color:#b23b3b}
 html.app #pg-settings .kv.bad .v{color:#b23b3b}
+/* 安装前的知情确认：功能 / 影响 / 风险三段，遮住整窗，必须点按钮才走 */
+html.app .csk-consent{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
+  background:rgba(20,20,30,.45);backdrop-filter:blur(2px);animation:ccIn .1s ease-out}
+@keyframes ccIn{from{opacity:0}to{opacity:1}}
+html.app .csk-consent .cc-card{width:520px;max-width:calc(100vw - 48px);max-height:calc(100vh - 64px);
+  display:flex;flex-direction:column;background:#fff;border-radius:18px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(20,20,30,.28)}
+html.app .csk-consent .cc-h{padding:18px 22px 14px;font-size:15px;font-weight:800;color:#2f2f38;
+  border-bottom:1px solid #f2f3f7}
+html.app .csk-consent .cc-body{padding:14px 22px;overflow:auto}
+html.app .csk-consent .cc-sec + .cc-sec{margin-top:12px}
+html.app .csk-consent .cc-t{font-size:12px;font-weight:800;color:#8b8b95;letter-spacing:.4px;margin-bottom:4px}
+html.app .csk-consent .cc-d{font-size:12.5px;line-height:1.75;color:#3a3a42}
+html.app .csk-consent .cc-d b{color:#b23b3b;font-weight:800}
+html.app .csk-consent .cc-d code{background:#f4f5f8;border-radius:4px;padding:0 4px;font-size:11.5px}
+html.app .csk-consent .cc-sum{background:#f7f8fb;border-radius:12px;padding:10px 12px}
+html.app .csk-consent .cc-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 22px 18px;
+  border-top:1px solid #f2f3f7}
+html.app .csk-consent .cc-foot button{height:36px;border-radius:12px;padding:0 16px;font-weight:800;font-size:12.5px}
