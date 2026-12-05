@@ -321,3 +321,14 @@ html.app .csk-rp .rc-btn{display:block;width:100%;height:38px;border:0;border-ra
 html.app .csk-rp .rc-btn:hover{background:#e9ebf1}
 html.app .csk-opt{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.3px;
   color:#a0a2ad;background:#f4f5f8;border-radius:999px;padding:1px 7px;margin-left:8px}
+/* 设置页里「标签 / 值 / 动作」的单行清单：比双列 chk2 干净，也不会把长路径挤成两行 */
+html.app #pg-settings .kv{display:flex;align-items:center;gap:10px;min-height:34px;
+  padding:0 2px;border-bottom:1px solid #f2f3f7}
+html.app #pg-settings .kv:last-child{border-bottom:0}
+html.app #pg-settings .kv .k{flex:0 0 auto;min-width:64px;font-size:12px;font-weight:700;color:#8b8b95}
+html.app #pg-settings .kv .v{flex:1 1 auto;min-width:0;font-size:12.5px;color:#3a3a42;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #pg-settings .kv .mark{flex:0 0 14px;text-align:center;font-weight:800;font-size:12px}
+html.app #pg-settings .kv.ok .mark{color:#0d7a55}
+html.app #pg-settings .kv.bad .mark{color:#b23b3b}
+html.app #pg-settings .kv.bad .v{color:#b23b3b}

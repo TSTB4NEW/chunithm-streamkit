@@ -226,7 +226,8 @@
           <div class="card-h">游戏目录</div>
           <div class="row">
             <input type="text" id="stGamePath" placeholder="…\Chunithm\SDHD - MATE\bin" style="flex:1 1 auto">
-            <button class="sm" id="stPickDir" title="填好路径后点这里应用">使用这个目录</button>
+            <button class="sm" id="stBrowse" title="弹系统文件夹选择框">浏览…</button>
+            <button class="sm ghost" id="stPickDir" title="把输入框里的路径设为游戏目录">使用这个目录</button>
             <button class="sm ghost" id="stOpenDir">打开目录</button>
           </div>
           <div class="csnote" id="stGameNote">检测中…</div>
@@ -245,29 +246,23 @@
           <div class="chk2" id="stFiles" style="margin-top:10px"></div>
         </div>
 
-        <!-- ③ 数据目录 -->
+        <!-- ③ 数据目录：一行路径 + 一行动作，别再堆说明 -->
         <div class="card">
           <div class="card-h">数据目录</div>
-          <div class="row">
-            <label class="k">位置</label>
-            <span class="fname" id="stDataPath">读取中…</span>
-            <span class="grow"></span>
-            <button class="sm ghost" id="stDataOpen">打开数据目录</button>
-          </div>
-          <div class="csnote" id="stDataNote">日志、封面缓存、登录凭据、点歌队列都在这里；卸载插件不会删。</div>
-          <div class="row" id="stMigrateRow" style="margin-top:10px" hidden>
-            <button class="sm" id="stMigrate">迁移旧配置</button>
-            <span class="hint" id="stMigratePath"></span>
-          </div>
+          <div class="kv"><span class="k">位置</span><span class="v" id="stDataPath">—</span>
+            <button class="sm ghost" id="stDataOpen">打开</button></div>
+          <div class="kv"><span class="k">内容</span><span class="v" id="stDataNote">日志 / 封面缓存 / 登录凭据 / 点歌队列</span></div>
+          <div class="kv" id="stMigrateRow" hidden><span class="k">旧配置</span>
+            <span class="v" id="stMigratePath"></span>
+            <button class="sm" id="stMigrate">迁移过来</button></div>
         </div>
 
-        <!-- ④ 曲库与别名 -->
+        <!-- ④ 曲库与别名：三行清单 + 一个动作 -->
         <div class="card">
           <div class="card-h">曲库与别名</div>
-          <div class="chk2" id="stDbInfo"></div>
-          <div class="row" style="margin-top:10px">
+          <div id="stDbInfo"></div>
+          <div class="row" style="margin-top:12px">
             <button class="sm" id="stDbRebuild">重拉曲库</button>
-            <span class="hint">从游戏目录重读 music_db.tsv 与别名表，不用重启游戏</span>
           </div>
         </div>
 

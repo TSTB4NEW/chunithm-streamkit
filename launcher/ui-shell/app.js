@@ -2380,6 +2380,23 @@
     }
 
     // ① 游戏目录：填路径 → 应用
+    // ① 游戏目录：浏览… 弹系统对话框，选完直接应用
+    var browse = document.getElementById('stBrowse');
+    if (browse && !browse.dataset.csk) {
+      browse.dataset.csk = '1';
+      browse.addEventListener('click', function () {
+        postJson('/api/pick-folder', {}).then(function (d) {
+          if (!d || !d.ok) { if (!(d && d.canceled)) toastMessage('没选到目录'); return; }
+          var inp = document.getElementById('stGamePath');
+          if (inp) inp.value = d.path;
+          postJson('/api/gamebin', { path: d.path }).then(function (r) {
+            toastMessage(r && r.ok ? ('游戏目录已设为 ' + r.game_bin) : ('没设成功：' + ((r && r.error) || '未知')));
+            if (r && r.ok) { loadPluginConfig(); refreshDoctor(); refreshReady(); }
+          });
+        });
+      });
+    }
+
     var pick = document.getElementById('stPickDir');
     if (pick && !pick.dataset.csk) {
       pick.dataset.csk = '1';
@@ -2529,8 +2546,10 @@
       { icon: '\u2699', label: '插件文件', ids: ['asi', 'loader'], anchor: 'stInstall' },
       { icon: '\u266B', label: '曲库', ids: ['db'], anchor: 'stDbInfo' }
     ];
+    var hasDir = !!(READY_ST.doctor && READY_ST.doctor.game_bin);
     steps.forEach(function (s2) {
       s2.ok = s2.ids.every(function (id) { return !byId[id] || byId[id].ok; });
+      if (!hasDir) s2.ok = false;   // 曲库/插件文件都依赖游戏目录
     });
     var html = '<div class="rc-diag">';
     steps.forEach(function (s2, i) {
@@ -2633,7 +2652,7 @@
 
     // ③ 数据目录
     var dp = document.getElementById('stDataPath');
-    if (dp) dp.textContent = d.data_dir || '—';
+    if (dp) dp.textContent = (!d.game_bin || !d.data_dir) ? '—（先选游戏目录）' : d.data_dir;
     var dn = document.getElementById('stDataNote');
     if (dn) dn.textContent = d.data_in_game_dir
       ? '日志、缓存、凭据都写在游戏目录里；点「② 插件文件 → 安装 · 更新插件」可以搬到启动器目录。'
@@ -2651,12 +2670,24 @@
       var aliasRow = null;
       (plan.files || []).forEach(function (x) { if (x.name === 'music_alias.tsv') aliasRow = x; });
       var dbOk = dbRow ? dbRow.action !== 'missing' : null;
+      var noDir = !d.game_bin;
+      function kvLine(okState, label, value) {
+        var mark = okState === null ? '' : (okState ? '\u2713' : '!');
+        var cls = okState === null ? '' : (okState ? ' ok' : ' bad');
+        return '<div class="kv' + cls + '"><span class="k">' + esc(label) + '</span>' +
+               '<span class="v">' + esc(value) + '</span>' +
+               '<span class="mark">' + mark + '</span></div>';
+      }
       var rows2 = [];
-      rows2.push(chk(dbOk, 'music_db.tsv', dbRow ? (dbRow.action === 'missing' ? '找不到' : (dbRow.from || '已就位')) : '未检测'));
-      rows2.push(chk(aliasRow ? aliasRow.action !== 'missing' : null, 'music_alias.tsv',
-        aliasRow ? (aliasRow.from || '已就位') : '未检测'));
-      rows2.push(chk(st.best_mtime ? true : null, '成绩缓存 best.json',
-        st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
+      if (noDir) {
+        rows2.push('<div class="kv"><span class="k">曲库</span><span class="v">先在上面选好游戏目录</span></div>');
+      } else {
+        rows2.push(kvLine(dbOk, 'music_db.tsv', dbRow ? (dbRow.action === 'missing' ? '没找到' : (dbRow.from || '已就位')) : '未检测'));
+        rows2.push(kvLine(aliasRow ? aliasRow.action !== 'missing' : null, 'music_alias.tsv',
+          aliasRow ? (aliasRow.from || '已就位') : '未检测'));
+        rows2.push(kvLine(st.best_mtime ? true : null, '成绩缓存 best.json',
+          st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
+      }
       dbi.innerHTML = rows2.join('');
     }
   }

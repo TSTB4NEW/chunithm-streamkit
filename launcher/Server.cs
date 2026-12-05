@@ -1237,6 +1237,7 @@ namespace StreamKit.Launcher
                 case "plugin/uninstall": PluginUninstallEndpoint(ctx, method); return;
                 case "state/migrate": StateMigrateEndpoint(ctx); return;
                 case "gamebin": GameBinEndpoint(ctx); return;
+                case "pick-folder": PickFolderEndpoint(ctx); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1384,8 +1385,9 @@ namespace StreamKit.Launcher
                 ["ok"] = true,
                 ["game_bin"] = Paths.GameBinExists ? bin : "",
                 ["config_dir"] = cfgDir,
-                ["data_dir"] = dataDir,
-                ["data_in_game_dir"] = dataDir.StartsWith(bin, StringComparison.OrdinalIgnoreCase),
+                // 没有游戏目录时别回一条拼出来的假路径（测试模式会显示成 (未选择游戏目录)chunithm_streamkit）
+                ["data_dir"] = Paths.GameBinExists ? dataDir : "",
+                ["data_in_game_dir"] = Paths.GameBinExists && dataDir.StartsWith(bin, StringComparison.OrdinalIgnoreCase),
             };
 
             // 1) 插件本体：必须在 bin\ 根，loader 只扫 bin\*.asi
@@ -1429,6 +1431,49 @@ namespace StreamKit.Launcher
             obj["update_available"] = PluginInstall.UpdateAvailable();
             obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 弹系统「选择文件夹」对话框，回 { ok, path }。粘贴路径太麻烦，① 卡上的「浏览…」用它。
+        /// 对话框必须在 UI 线程开，所以借主窗口的 Invoke 回到 WinForms 线程。
+        /// </summary>
+        private void PickFolderEndpoint(HttpListenerContext ctx)
+        {
+            string picked = null;
+            try
+            {
+                var form = System.Windows.Forms.Application.OpenForms.Count > 0
+                    ? System.Windows.Forms.Application.OpenForms[0] : null;
+                if (form == null)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "窗口还没建好，稍后再试" });
+                    return;
+                }
+                form.Invoke((Action)(() =>
+                {
+                    using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
+                    {
+                        dlg.Description = "选 CHUNITHM 的 bin 目录（里面有 chusanApp.exe）";
+                        dlg.UseDescriptionForTitle = true;
+                        dlg.ShowNewFolderButton = false;
+                        var start = Paths.GameBinExists ? Paths.GameBin : null;
+                        if (!string.IsNullOrEmpty(start) && Directory.Exists(start)) dlg.SelectedPath = start;
+                        if (dlg.ShowDialog(form) == System.Windows.Forms.DialogResult.OK)
+                            picked = dlg.SelectedPath;
+                    }
+                }));
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                return;
+            }
+            if (string.IsNullOrEmpty(picked))
+            {
+                TryJson(ctx, 200, new JsonObject { ["ok"] = false, ["canceled"] = true });
+                return;
+            }
+            TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = picked });
         }
 
         /// <summary>
