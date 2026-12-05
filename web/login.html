@@ -51,19 +51,20 @@
 
   function poll() {
     if (!key) return;
-    fetch('/bili/qr/poll?key=' + encodeURIComponent(key), { cache: 'no-store' })
+    fetch('/api/dm/login/poll?key=' + encodeURIComponent(key), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        var c = d && d.data ? d.data.code : -1;
+        var c = d ? d.code : -1;
         if (c === 0) {
           stop();
           say('登录成功，正在保存 Cookie…', 'ok');
           setTimeout(function () {
-            fetch('/bili/auth', { cache: 'no-store' })
+            fetch('/api/dm/status', { cache: 'no-store' })
               .then(function (r) { return r.json(); })
               .then(function (a) {
-                if (a && a.logged_in)
-                  say('登录成功，Cookie 已保存' + (a.uid > 0 ? '（uid ' + a.uid + '）' : '') +
+                var bi = a && a.bili ? a.bili : null;
+                if (bi && bi.logged_in)
+                  say('登录成功，Cookie 已保存' + (bi.uid ? '（uid ' + bi.uid + '）' : '') +
                       '，弹幕连接会自动重连', 'ok');
                 else
                   say('登录成功，但 Cookie 未保存，请查看插件日志', 'err');
@@ -83,12 +84,12 @@
     stop();
     box.innerHTML = '';
     say('获取二维码…');
-    fetch('/bili/qr', { cache: 'no-store' })
+    fetch('/api/dm/login/generate', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        var url = d && d.data ? d.data.url : '';
-        key = d && d.data ? d.data.qrcode_key : '';
-        if (!url) { say('获取失败', 'err'); return; }
+        var url = d && d.ok ? d.url : '';
+        key = d && d.ok ? d.key : '';
+        if (!url) { say('获取失败' + (d && d.error ? '：' + d.error : ''), 'err'); return; }
         try {
           draw(url);
         } catch (e) {
@@ -102,13 +103,14 @@
   }
 
   function checkAuth() {
-    fetch('/bili/auth', { cache: 'no-store' })
+    fetch('/api/dm/status', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (d && d.logged_in && d.uid > 0) {
+        var bi = d && d.bili ? d.bili : null;
+        if (bi && bi.logged_in && bi.uid) {
           stop();
           box.innerHTML = '';
-          say('已登录（uid ' + d.uid + '）；点「刷新」可换号重新扫码', 'ok');
+          say('已登录（uid ' + bi.uid + '）；点「刷新」可换号重新扫码', 'ok');
           return;
         }
         start();

@@ -8,6 +8,10 @@
 #include <cmath>
 #include <random>
 #include <algorithm>
+#include <vector>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
 
 namespace csk {
 
@@ -59,12 +63,18 @@ static int DifficultyFromToken(const std::string& raw) {
         if (c < 0x80) t += (char)tolower(c);
         else t += (char)c;
     }
-    if (t == "basic" || t == "bsc" || t == "基础" || t == "绿") return 0;
-    if (t == "advanced" || t == "adv" || t == "高级" || t == "黄") return 1;
-    if (t == "expert" || t == "exp" || t == "专家" || t == "红") return 2;
-    if (t == "master" || t == "mst" || t == "大师" || t == "紫") return 3;
-    if (t == "ultima" || t == "ult" || t == "究极" || t == "黑") return 4;
-    if (t == "we" || t == "worldsend" || t == "世界末日") return 5;
+    if (t == "basic" || t == "bsc" || t == "基础" || t == "绿" || t == "绿谱" || t == "绿标")
+        return 0;
+    if (t == "advanced" || t == "adv" || t == "高级" || t == "黄" || t == "黄谱" || t == "黄标")
+        return 1;
+    if (t == "expert" || t == "exp" || t == "专家" || t == "红" || t == "红谱" || t == "红标")
+        return 2;
+    if (t == "master" || t == "mst" || t == "大师" || t == "紫" || t == "紫谱" || t == "紫标")
+        return 3;
+    if (t == "ultima" || t == "ult" || t == "究极" || t == "黑" || t == "黑谱" || t == "黑标")
+        return 4;
+    if (t == "we" || t == "worldsend" || t == "世界末日" || t == "彩" || t == "彩谱" || t == "彩标")
+        return 5;
     return -1;
 }
 
@@ -96,6 +106,20 @@ static int TakeDifficulty(std::string& query) {
             query = rest;
             return d;
         }
+    }
+
+    // 中文难度词紧贴曲名、没有空格：千本樱红谱 / 初音ミクの消失彩谱
+    static const char* kCnSuffix[] = {"绿谱", "黄谱", "红谱", "紫谱", "黑谱", "彩谱"};
+    for (const char* suf : kCnSuffix) {
+        const size_t n = strlen(suf);
+        if (q.size() <= n) continue;
+        if (q.compare(q.size() - n, n, suf) != 0) continue;
+        std::string rest = trim(q.substr(0, q.size() - n));
+        if (rest.empty()) continue;
+        int d2 = DifficultyFromToken(suf);
+        if (d2 < 0) continue;
+        query = rest;
+        return d2;
     }
     return -1;
 }
@@ -132,8 +156,8 @@ static int TakeLeadingDifficulty(std::string& query) {
 
     // 紧挨着写：中文单字颜色 + 曲名（中文/英文/数字都允许），
     // 若整段本身是歌名，会在 AddSongRequest 里优先按整段匹配。
-    static const char* kColors[] = {"绿", "黄", "红", "紫", "黑"};
-    for (int i = 0; i < 5; ++i) {
+    static const char* kColors[] = {"绿", "黄", "红", "紫", "黑", "彩"};
+    for (int i = 0; i < 6; ++i) {
         size_t n = strlen(kColors[i]);
         if (q.compare(0, n, kColors[i]) != 0 || q.size() <= n) continue;
         std::string rest = trim(q.substr(n));
@@ -154,10 +178,12 @@ static bool HasDifficulty(const SongInfo& si, int d) {
     return si.diff_const[d] > 0;
 }
 
-void App::ConfigureRequests(bool enabled, int maxQueue) {
+void App::ConfigureRequests(bool enabled, int maxQueue, int maxPerUser, int cooldownSecs) {
     std::lock_guard<std::mutex> g(mtx);
     request_enabled = enabled;
     request_max = maxQueue < 1 ? 1 : (maxQueue > 30 ? 30 : maxQueue);
+    request_max_per_user = maxPerUser < 0 ? 0 : maxPerUser;
+    request_cooldown_s = cooldownSecs < 0 ? 0 : cooldownSecs;
 }
 
 void App::SetRequestsEnabled(bool enabled) {
@@ -243,6 +269,37 @@ std::string App::QueueCandidateLocked(const RequestCandidate& c, const std::stri
             return "duplicate";
         }
     }
+    // 每人同时排队上限（0 = 不限）。uid==0 是手动 / 本地注入，不参与限流。
+    if (uid != 0 && request_max_per_user > 0) {
+        int mine = 0;
+        for (const auto& r : requests)
+            if (r.uid == uid) ++mine;
+        if (mine >= request_max_per_user) {
+            SetNoticeLocked("quota",
+                            "每人最多同时排队 " + std::to_string(request_max_per_user) + " 首");
+            request_last.title = c.title;
+            L().Info("request <%s> \"%s\" -> per-user quota (%d)", user.c_str(), query.c_str(),
+                     request_max_per_user);
+            return "quota";
+        }
+    }
+    // 点歌冷却（0 = 不限）
+    if (uid != 0 && request_cooldown_s > 0) {
+        auto it = last_req_ms.find(uid);
+        if (it != last_req_ms.end()) {
+            const uint32_t need = (uint32_t)request_cooldown_s * 1000u;
+            const uint32_t elapsed = now_ms() - it->second;
+            if (elapsed < need) {
+                const uint32_t remain = (need - elapsed + 999u) / 1000u;
+                SetNoticeLocked("cooldown",
+                                "点歌冷却中，请 " + std::to_string(remain) + " 秒后再试");
+                request_last.title = c.title;
+                L().Info("request <%s> \"%s\" -> cooldown (%us left)", user.c_str(),
+                         query.c_str(), (unsigned)remain);
+                return "cooldown";
+            }
+        }
+    }
     if ((int)requests.size() >= request_max) {
         SetNoticeLocked("full", "队列已满：" + c.title);
         request_last.title = c.title;
@@ -263,6 +320,18 @@ std::string App::QueueCandidateLocked(const RequestCandidate& c, const std::stri
     r.t_ms = t;
     requests.push_back(r);
     SaveQueueLocked();
+    if (uid != 0) {
+        if (last_req_ms.size() >= 512) {
+            // 长播防膨胀：清掉已经过冷却期的记录
+            const uint32_t ttl =
+                (uint32_t)(request_cooldown_s > 0 ? request_cooldown_s : 60) * 1000u;
+            for (auto it = last_req_ms.begin(); it != last_req_ms.end();) {
+                if (now_ms() - it->second > ttl) it = last_req_ms.erase(it);
+                else ++it;
+            }
+        }
+        last_req_ms[uid] = now_ms();
+    }
 
     SetNoticeLocked("added", "已加入：" + c.title);
     request_last.title = c.title;
@@ -326,6 +395,7 @@ std::string App::AddSongRequest(const std::string& user, unsigned uid,
             diff = -1;
         }
     }
+    std::string diffNote;   // 降级提示，入队成功后补到 notice / last.text
     if (diff >= 0) {
         std::vector<SongDb::SongMatch> filtered;
         for (const auto& m : matches) {
@@ -333,18 +403,36 @@ std::string App::AddSongRequest(const std::string& user, unsigned uid,
         }
         if (filtered.empty()) {
             if (!matches.empty()) {
-                request_last.status = "diff_missing";
-                request_last.text = "该曲没有 " + std::string(kDiffNames[diff]) + " 难度";
-                request_last.title = matches[0].song->title;
-                L().Info("request <%s> \"%s\" -> no %s difficulty", user.c_str(), q.c_str(),
-                         kDiffNames[diff]);
-                return "diff_missing";
+                // 该曲没有指定难度：降级到它可用的最高难度，并明确告知，而不是直接拒绝
+                const int want = diff;
+                int fallback = -1;
+                for (int d5 = 5; d5 >= 0; --d5) {
+                    if (HasDifficulty(*matches[0].song, d5)) {
+                        fallback = d5;
+                        break;
+                    }
+                }
+                if (fallback < 0) {   // 连一个定数都没有，说明是残缺条目
+                    request_last.status = "diff_missing";
+                    request_last.text = "该曲没有 " + std::string(kDiffNames[want]) + " 难度";
+                    request_last.title = matches[0].song->title;
+                    L().Info("request <%s> \"%s\" -> no %s difficulty", user.c_str(), q.c_str(),
+                             kDiffNames[want]);
+                    return "diff_missing";
+                }
+                diff = fallback;
+                diffNote = std::string("（没有 ") + kDiffNames[want] + "，已选 " +
+                           kDiffNames[fallback] + "）";
+                L().Info("request <%s> \"%s\" -> no %s, fallback %s", user.c_str(), q.c_str(),
+                         kDiffNames[want], kDiffNames[fallback]);
+            } else {
+                request_last.status = "not_found";
+                request_last.text = "未找到：" + q;
+                return "not_found";
             }
-            request_last.status = "not_found";
-            request_last.text = "未找到：" + q;
-            return "not_found";
+        } else {
+            matches.swap(filtered);
         }
-        matches.swap(filtered);
     }
     if (matches.empty()) {
         request_last.status = "not_found";
@@ -373,8 +461,15 @@ std::string App::AddSongRequest(const std::string& user, unsigned uid,
     bool ambiguous = matches.size() >= 2 &&
                      (matches[1].score >= matches[0].score - 200 ||
                       (matches[0].score < 1000 && matches[1].score >= 380));
-    if (!ambiguous) return QueueCandidateLocked(makeCandidate(*matches[0].song), user, uid, q,
-                                                diff, request_last.t_ms);
+    if (!ambiguous) {
+        std::string st = QueueCandidateLocked(makeCandidate(*matches[0].song), user, uid, q, diff,
+                                             request_last.t_ms);
+        if (!diffNote.empty() && st == "added") {
+            request_last.text = diffNote;
+            SetNoticeLocked("added", "已加入：" + matches[0].song->title + diffNote);
+        }
+        return st;
+    }
 
     pending.active = true;
     pending.uid = uid;
@@ -971,14 +1066,39 @@ std::string App::BuildPendingJsonLocked() {
     return s;
 }
 
-void App::AddDanmaku(const std::string& user, const std::string& text) {
+void App::AddDanmaku(const std::string& plat, const std::string& user,
+                     const std::string& text) {
     std::lock_guard<std::mutex> g(mtx);
     DanmakuMsg m;
+    m.plat = plat;
     m.user = user;
     m.text = text;
     m.t_ms = now_ms();
     chat.push_back(std::move(m));
     while (chat.size() > 5) chat.pop_front();
+}
+
+bool App::IsOwner(const std::string& plat, const std::string& uid,
+                  const std::string& user) const {
+    if (owner_uids.empty()) return false;
+    std::string byId = plat + ":" + uid;
+    std::string uname = user;
+    for (char& c : uname) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    std::string byName = plat + ":" + uname;
+    for (const auto& k : owner_uids) {
+        if (k == byId || k == byName) return true;
+    }
+    return false;
+}
+
+std::string App::OwnerText() const {
+    if (owner_uids.empty()) return "(none)";
+    std::string s;
+    for (size_t i = 0; i < owner_uids.size(); ++i) {
+        if (i) s += ",";
+        s += owner_uids[i];
+    }
+    return s;
 }
 
 std::string App::BuildChatJsonLocked() {
@@ -987,7 +1107,8 @@ std::string App::BuildChatJsonLocked() {
     for (const auto& m : chat) {
         if (!first) s += ",";
         first = false;
-        s += "{\"user\":\"" + json_escape(m.user) + "\"";
+        s += "{\"plat\":\"" + json_escape(m.plat) + "\"";
+        s += ",\"user\":\"" + json_escape(m.user) + "\"";
         s += ",\"text\":\"" + json_escape(m.text) + "\"";
         s += ",\"t\":" + std::to_string(m.t_ms) + "}";
     }
@@ -1004,6 +1125,10 @@ std::string App::BuildStateJson(bool withFeed) {
     std::lock_guard<std::mutex> g(mtx);
     std::string s = "{\"ok\":true,\"ts\":" + std::to_string(now_ms()) + ",";
     s += "\"demo\":" + std::string(snap.demo ? "true" : "false") + ",";
+    s += "\"features\":{\"scoreboard\":" + std::string(scoreboard.load() ? "true" : "false") +
+         ",\"danmaku\":" + std::string(feat_danmaku.load() ? "true" : "false") +
+         ",\"songrequest\":" + std::string(feat_songrequest.load() ? "true" : "false") +
+         ",\"mascot\":" + std::string(feat_mascot.load() ? "true" : "false") + "},";
     s += "\"plugin\":{\"version\":\"" + json_escape(version) + "\",";
     s += "\"profile\":\"" + json_escape(snap.profile_name) + "\",";
     s += "\"signatures\":" + std::string(snap.profile_ok ? "true" : "false") + ",";
@@ -1081,12 +1206,67 @@ std::string App::BuildStateJson(bool withFeed) {
     return s;
 }
 
+// 枚举本机 IPv4 网卡，挑出手机能连的那个（跳过 TUN / docker / 链路本地 / 测试网段）
+std::string App::BuildNetInfoJson() {
+    std::string out = "{\"ok\":true,\"lan\":[";
+    ULONG size = 15000;
+    std::vector<BYTE> buf(size);
+    auto* addrs = (IP_ADAPTER_ADDRESSES*)buf.data();
+    ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG rc = GetAdaptersAddresses(AF_INET, flags, nullptr, addrs, &size);
+    if (rc == ERROR_BUFFER_OVERFLOW) {
+        buf.resize(size);
+        addrs = (IP_ADAPTER_ADDRESSES*)buf.data();
+        rc = GetAdaptersAddresses(AF_INET, flags, nullptr, addrs, &size);
+    }
+    if (rc != NO_ERROR) return "{\"ok\":false,\"lan\":[]}";
+
+    bool first = true;
+    for (auto* a = addrs; a; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp) continue;
+        std::string desc;
+        if (a->Description) {
+            for (WCHAR* p = a->Description; *p; ++p) desc += (char)(*p < 128 ? *p : '?');
+        }
+        std::string low;
+        for (char c : desc) low += (char)tolower((unsigned char)c);
+        const char* kSkip[] = {"tap", "tun", "virtual", "vmware", "virtualbox", "hyper-v",
+                               "clash", "wireguard", "tailscale", "loopback", "vpn"};
+        bool skip = false;
+        for (const char* k : kSkip) if (low.find(k) != std::string::npos) { skip = true; break; }
+        if (skip) continue;
+
+        for (auto* ua = a->FirstUnicastAddress; ua; ua = ua->Next) {
+            if (ua->Address.lpSockaddr->sa_family != AF_INET) continue;
+            auto* sin = (sockaddr_in*)ua->Address.lpSockaddr;
+            BYTE* b = (BYTE*)&sin->sin_addr.S_un.S_addr;
+            char ip[32];
+            snprintf(ip, sizeof(ip), "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+            unsigned o1 = b[0], o2 = b[1];
+            bool ok = !(o1 == 127) && !(o1 == 169 && o2 == 254)
+                      && !(o1 == 198 && (o2 == 18 || o2 == 19))
+                      && !(o1 == 172 && o2 == 17) && !(o1 == 10 && o2 == 211);
+            if (!ok) continue;
+            int pref = (o1 == 192 && o2 == 168) ? 0 : (o1 == 10 ? 1 : 2);
+            if (!first) out += ",";
+            first = false;
+            out += "{\"ip\":\"" + std::string(ip) + "\",\"name\":\"" + desc
+                 + "\",\"pref\":" + std::to_string(pref) + "}";
+        }
+    }
+    out += "]}";
+    return out;
+}
+
 std::string App::BuildHealthJson() {
     std::lock_guard<std::mutex> g(mtx);
     std::string s = "{\"ok\":true,\"ts\":" + std::to_string(now_ms());
     s += ",\"version\":\"" + json_escape(version) + "\"";
     s += ",\"in_game\":" + std::string(snap.in_game ? "true" : "false");
     s += ",\"db_size\":" + std::to_string(snap.db_size);
+    s += ",\"hooks_ok\":" + std::string((hook_score && hook_song && hook_diff) ? "true" : "false");
+    s += ",\"data_dir\":\"" + json_escape(data_dir) + "\"";
+    s += ",\"hint\":\"" + json_escape(snap.hint) + "\"";
     s += "}";
     return s;
 }

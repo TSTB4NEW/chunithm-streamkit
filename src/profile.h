@@ -222,17 +222,6 @@ public:
 
     bool AnyOk() const { return resolved_ > 0; }
 
-    // 扫描当前难度（结构布局扫描，取地址最低的一份）
-    void RefreshDifficulty() {
-        uint32_t d = 0, mid = 0;
-        if (ScanCurrentDiff(d, mid)) {
-            scan_diff_ = d;
-            scan_diff_valid_ = true;
-        } else {
-            scan_diff_valid_ = false;
-        }
-    }
-
     // 重新扫描「当前选中歌曲」结构（换歌后地址会变）
     void RescanSong(bool inGame = false) {
         // 对局中曲目结构不会变；这时扫堆只会在游戏线程上抢 CPU，直接跳过
@@ -280,9 +269,8 @@ public:
 
         if (fields_[F_MUSIC_ID].use_hook && hook::SongInstalled()) musicId = hook::SongId();
         else ReadField(fields_[F_MUSIC_ID], musicId);
-        if (scan_diff_valid_) {
-            difficulty = (int)scan_diff_;
-        } else if (fields_[F_DIFFICULTY].use_hook && hook::DiffInstalled()) {
+
+        if (fields_[F_DIFFICULTY].use_hook && hook::DiffInstalled()) {
             int d = (int)hook::Diff();
             difficulty = (d <= 5) ? d : -1;
         } else if (fields_[F_DIFFICULTY].use_hook && hook::SongInstalled()) {
@@ -579,8 +567,6 @@ private:
     CounterSet last_;
     uint32_t combo_ = 0;       // 由判定差值推断的当前 combo
     uint32_t combo_max_ = 0;   // 推断出的最大 combo
-    uint32_t scan_diff_ = 0;   // 结构扫描得到的当前难度
-    bool scan_diff_valid_ = false;
     uint32_t best_music_id_ = 0;
     uint32_t best_sticky_ = 0;
     bool had_game_ = false;

@@ -10,9 +10,11 @@
 #include <vector>
 #include <unordered_map>
 #include <mutex>
+#include <utility>
 #include "state.h"
 #include "util.h"
 #include "log.h"
+#include "jpnorm.h"
 
 namespace csk {
 
@@ -48,7 +50,6 @@ public:
                 if (cols.size() > 4 + i) si.diff_const[i] = parse_f64(cols[4 + i]);
             }
             if (cols.size() > 10) si.we_tag = cols[10];
-            if (cols.size() > 10) si.we_tag = cols[10];
             if (cols.size() > 11) si.genre = cols[11];
             if (cols.size() > 12) si.version = cols[12];
             si.known = true;
@@ -57,6 +58,7 @@ public:
         }
         fclose(f);
         L().Info("music_db.tsv loaded: %zu songs", n);
+        if (n > 0) RebuildNorm();
         return n > 0;
     }
 
@@ -79,7 +81,7 @@ public:
             if (songs_.find(id) == songs_.end()) continue;
             auto& vec = aliases_[id];
             for (size_t i = 1; i < cols.size(); ++i) {
-                std::string a = NormText(trim(cols[i]));
+                std::string a = NormQuery(trim(cols[i]));
                 if (a.empty()) continue;
                 if (std::find(vec.begin(), vec.end(), a) != vec.end()) continue;
                 vec.push_back(a);
@@ -134,7 +136,7 @@ public:
                         }
                     }
                     s = (q2 < rb) ? q2 + 1 : rb;
-                    std::string norm = NormText(trim(val));
+                    std::string norm = NormQuery(trim(val));
                     if (!norm.empty() &&
                         std::find(vec.begin(), vec.end(), norm) == vec.end())
                         vec.push_back(norm);
@@ -155,6 +157,31 @@ public:
             }
         }
         return added;
+    }
+
+    // 把当前别名快照写成 TSV（在线别名的本地缓存，启动时会被覆盖写入）
+    bool SaveAliases(const std::string& path) const {
+        std::lock_guard<std::mutex> g(aliasMtx_);
+        FILE* f = fopen(path.c_str(), "wb");
+        if (!f) return false;
+        fputs("# 自动生成：在线别名快照，插件每次拉取成功后会覆盖写入，不要手改\n", f);
+        fputs("# 格式：song_id <TAB> 别名1 <TAB> 别名2 ...\n", f);
+        size_t n = 0;
+        for (const auto& kv : aliases_) {
+            if (kv.second.empty()) continue;
+            fprintf(f, "%u", kv.first);
+            for (const auto& a : kv.second) {
+                std::string clean;
+                clean.reserve(a.size());
+                for (char c : a) clean += (c == '\t' || c == '\r' || c == '\n') ? ' ' : c;
+                fprintf(f, "\t%s", clean.c_str());
+            }
+            fputs("\n", f);
+            ++n;
+        }
+        fclose(f);
+        L().Info("aliases cached: %zu songs -> %s", n, path.c_str());
+        return n > 0;
     }
 
     size_t AliasCount() const {
@@ -333,6 +360,7 @@ public:
         }
         if (n == 0) return false;
         L().Info("music.xml parsed %zu entries", n);
+        RebuildNorm();
         return true;
     }
 
@@ -428,11 +456,19 @@ public:
     std::vector<SongMatch> FindCandidates(const std::string& query, size_t maxN = 8) const {
         std::lock_guard<std::mutex> g(aliasMtx_);
         std::vector<SongMatch> out;
-        std::string q = NormText(query);
+        std::string q = NormQuery(query);
         if (q.empty()) return out;
         int qChars = (int)Utf8Codes(q).size();
         bool fuzzyQ = qChars >= 3;
         int fuzzyMax = qChars <= 6 ? 1 : 2;
+        const std::vector<uint32_t> qCodes = Utf8Codes(q);
+        bool asciiQ = true;
+        for (size_t i = 0; i < q.size(); ++i) {
+            if ((unsigned char)q[i] >= 0x80) {
+                asciiQ = false;
+                break;
+            }
+        }
 
         bool digits = true;
         for (char c : q) {
@@ -446,7 +482,8 @@ public:
 
         for (const auto& kv : songs_) {
             const SongInfo& si = kv.second;
-            std::string t = NormText(si.title);
+            auto nit = norm_.find(si.id);
+            std::string t = (nit != norm_.end()) ? nit->second.title : NormText(si.title);
             int sc = 0;
             if (t == q) {
                 sc = 1000;
@@ -488,6 +525,22 @@ public:
                     if (fs > sc) sc = fs;
                 }
             }
+            // 罗马音：纯 ASCII 查询对「标题以假名为主」的歌生效。
+            // 汉字标题没有假名可转，romaji 为空，这里自然跳过。
+            if (asciiQ && nit != norm_.end() && !nit->second.romaji.empty()) {
+                const std::string& r = nit->second.romaji;
+                int rs = 0;
+                if (r == q) {
+                    rs = 900;
+                } else if (r.size() >= q.size() && r.compare(0, q.size(), q) == 0) {
+                    rs = 720 - (int)std::min<size_t>(199, r.size() - q.size());
+                } else if (r.find(q) != std::string::npos) {
+                    rs = 520;
+                }
+                if (rs > sc) sc = rs;
+            }
+            // 子序列缩写（gbz → grievous lady）：最低一档，只在前面全部落空时给分
+            if (sc == 0 && qChars >= 3 && is_subseq(qCodes, Utf8Codes(t))) sc = 360;
             if (sc > 0) out.push_back({&si, sc, t.size()});
         }
         std::sort(out.begin(), out.end(), [](const SongMatch& a, const SongMatch& b) {
@@ -504,6 +557,89 @@ public:
     }
 
 private:
+    struct NormEntry {
+        std::string title;    // NormText + jp::ToHans
+        std::string romaji;   // 仅标题含 >=2 个假名时生成，其余为空
+    };
+
+    // 查询串归一化。三步：
+    //  1) NormText：小写 / 去空白标点
+    //  2) jp::ToHans：片假名→平假名 + 日文新字体→简体（千本桜 ⇄ 千本樱）
+    //  3) 剥离平假名：中文观众打不出「の/は/を」，于是「紅蓮の弓矢」与「红莲弓矢」
+    //     归一到同一串。整首都是假名的标题剥完为空，此时回退保留原串，
+    //     交给罗马音档去匹配。
+    static std::string NormQuery(const std::string& s) {
+        const std::string t = jp::ToHans(NormText(s));
+        std::string stripped;
+        stripped.reserve(t.size());
+        bool sawKana = false;
+        size_t total = 0;   // 码点数
+        for (size_t i = 0; i < t.size();) {
+            char32_t c = 0;
+            size_t n = 1;
+            if (!jp::DecodeOne(t, i, c, n)) {
+                stripped += t[i];
+                ++i;
+                continue;
+            }
+            const bool kana = (c >= 0x3041u && c <= 0x309Fu) ||   // 平假名（片假名已转换）
+                              c == 0x30FCu ||                       // ー 长音符
+                              (c >= 0x30FDu && c <= 0x30FEu) ||     // ヽヾ 叠假名
+                              (c >= 0x3099u && c <= 0x309Cu);       // 浊点/半浊点
+            if (kana) {
+                sawKana = true;
+                ++total;
+                i += n;
+                continue;
+            }
+            jp::AppendUtf8(stripped, c);
+            ++total;
+            i += n;
+        }
+        // 剥离后太短（只剩「・」「☆」或一两个字）就回退保留原串，
+        // 否则两首全假名标题会塌缩成同一个符号而互相误配。
+        const size_t kept = stripped.size() == 0 ? 0 : Utf8Codes(stripped).size();
+        if (sawKana && (kept < 2 || kept * 2 < total)) return t;
+        return stripped;
+    }
+
+    static bool is_subseq(const std::vector<uint32_t>& needle,
+                          const std::vector<uint32_t>& hay) {
+        size_t i = 0;
+        for (size_t h = 0; h < hay.size() && i < needle.size(); ++h)
+            if (hay[h] == needle[i]) ++i;
+        return i == needle.size();
+    }
+
+    // 建标题缓存：TSV / XML 加载后各调一次，之后只读。
+    // 热路径（每条弹幕的 FindCandidates）不再对 2000+ 首逐首做归一化。
+    void RebuildNorm() {
+        norm_.clear();
+        norm_.reserve(songs_.size());
+        for (const auto& kv : songs_) {
+            NormEntry e;
+            e.title = NormQuery(kv.second.title);
+            if (jp::HasKana(kv.second.title)) {
+                std::string r = jp::KanaToRomaji(kv.second.title);
+                for (size_t i = 0; i < r.size(); ++i) {
+                    const unsigned char c = (unsigned char)r[i];
+                    if (c >= 0x80) continue;                       // UTF-8 多字节原样保留
+                    if (c >= 'A' && c <= 'Z') r[i] = (char)(c - 'A' + 'a');
+                    else if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' '))
+                        r[i] = ' ';
+                }
+                std::string squeezed;   // 与查询同口径：罗马音串不留空格
+                for (char c : r) {
+                    if (c == ' ') continue;
+                    squeezed += c;
+                }
+                e.romaji = squeezed;
+            }
+            norm_[kv.first] = std::move(e);
+        }
+        L().Info("songdb: norm cache built (%zu titles)", norm_.size());
+    }
+
     // 归一化：小写、去空白/常见标点、全角空格；CJK 原样保留
     static std::string NormText(const std::string& s) {
         std::string out;
@@ -598,6 +734,7 @@ private:
     }
 
     std::unordered_map<uint32_t, SongInfo> songs_;
+    std::unordered_map<uint32_t, NormEntry> norm_;                     // 标题归一化缓存
     std::unordered_map<uint32_t, std::vector<std::string>> aliases_;   // 已归一化
     mutable std::mutex aliasMtx_;
 };

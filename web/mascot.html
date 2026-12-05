@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>mascot · 律动</title>
+<style>
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+  #stage{position:fixed;inset:0;display:grid;place-items:end center}
+  #reel{
+    width:calc(var(--fw, 236px) * var(--mscale,1));
+    height:calc(var(--fh, 298px) * var(--mscale,1));
+    background-repeat:no-repeat;
+    background-size:calc(var(--nf, 4) * var(--fw, 236px) * var(--mscale,1)) calc(var(--fh, 298px) * var(--mscale,1));
+    image-rendering:auto;
+    opacity:0;transition:opacity .25s ease;
+    will-change:background-position;
+  }
+  #reel.on{opacity:1}
+  #reel.play{
+    animation-name:mascot-cycle;
+    animation-timing-function:steps(4);
+    animation-iteration-count:infinite;
+    animation-duration:.5s;
+  }
+  @keyframes mascot-cycle{
+    from{background-position-x:0}
+    to{background-position-x:calc(-1 * var(--nf, 4) * var(--fw, 236px) * var(--mscale,1))}
+  }
+  body.debug{background:#101623}
+</style>
+</head>
+<body>
+  <div id="stage"><div id="reel"></div></div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.get('bg') === '1') document.body.classList.add('debug');
+  var skin = q.get('skin') || 'kirby';
+  var sheetName = q.get('sheet') || skin;
+  var scale = parseFloat(q.get('scale') || '1') || 1;
+  var loopBeatsParam = parseFloat(q.get('loopBeats') || '0') || 0;
+  var loopBeats = loopBeatsParam || 1;
+  var speed = parseFloat(q.get('speed') || '1') || 1;
+  var naturalScale = parseFloat(q.get('natural') || '1') || 1;
+  var offMs = parseFloat(q.get('offset') || '0') || 0;
+  var API = q.get('api') || '';
+  var FORCE = q.get('force') === '1';
+  var FORCE_FLOW = q.get('flow');   // 调试：强制场景索引
+  var FORCE_MODE = q.get('mode');   // 调试：natural / play 强制
+  var FORCE_KEY = q.get('key') || '';
+  var DEBUG = q.get('debug') === '1';
+
+  var reel = document.getElementById('reel');
+  document.documentElement.style.setProperty('--mscale', String(scale));
+
+  var META = null, MAP = null, segs = null, beatBase = [];
+  var mode = '';            // natural | play
+  var curBpm = 0, curDur = 0, lastBeat = -1, t0 = 0, raf = 0;
+  var released = false, idleTimer = 0;
+  var lastState = null, playKey = '';
+
+  var dbg = null;
+  if (DEBUG) {
+    dbg = document.createElement('div');
+    dbg.style.cssText = 'position:fixed;left:6px;top:6px;font:12px/1.4 monospace;color:#9fb4d8;background:#0009;padding:4px 6px;border-radius:4px';
+    document.body.appendChild(dbg);
+  }
+
+  /* ---------- 素材 ---------- */
+  function applySkin() {
+    fetch('mascot_' + sheetName + '.json', {cache: 'force-cache'})
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        META = m;
+        var r2 = document.documentElement.style;
+        r2.setProperty('--fw', m.w + 'px');
+        r2.setProperty('--fh', m.h + 'px');
+        r2.setProperty('--nf', String(m.frames));
+        reel.style.backgroundImage = 'url(' + m.sheet + ')';
+        reel.style.animationTimingFunction = 'steps(' + m.frames + ')';
+        if (!loopBeatsParam && m.loopBeats) loopBeats = m.loopBeats;
+        released = false;
+        curDur = 0;
+        applyTiming(true);
+      })
+      .catch(function () {});
+  }
+  applySkin();
+
+  fetch('tempo_map.json', {cache: 'no-store'})
+    .then(function (r) { return r.json(); })
+    .then(function (m) { MAP = m; playKey = ''; })   // 谱面表晚到就重新起拍
+    .catch(function () {});
+
+  function releaseSheet() {
+    if (mode === 'play' || released) return;
+    reel.style.backgroundImage = 'none';
+    released = true;
+  }
+  function ensureSheet() {
+    if (!released) return;
+    released = false;
+    applySkin();
+  }
+
+  /* ---------- BPM 段 ---------- */
+  function pickSegs(g, bpm) {
+    if (MAP && FORCE_KEY && MAP[FORCE_KEY]) return MAP[FORCE_KEY].seg;
+    if (MAP) {
+      var a = MAP[(g.music_id | 0) + '_' + (g.difficulty | 0)] || MAP[(g.music_id | 0) + '_0'];
+      if (a && a.seg && a.seg.length) return a.seg;
+    }
+    return bpm > 0 ? [[0, bpm]] : null;
+  }
+  function prepare(s) {
+    segs = s; beatBase = []; var b = 0;
+    for (var i = 0; i < s.length; i++) {
+      beatBase.push(b);
+      var t1 = (i + 1 < s.length) ? s[i + 1][0] : Infinity;
+      b += (t1 - s[i][0]) * s[i][1] / 60;
+    }
+  }
+  function beatsAt(t) {
+    var i = 0;
+    for (var k = 0; k < segs.length; k++) { if (t >= segs[k][0]) i = k; else break; }
+    return beatBase[i] + (t - segs[i][0]) * segs[i][1] / 60;
+  }
+  function bpmAt(t) {
+    var bpm = segs[0][1];
+    for (var k = 0; k < segs.length; k++) { if (t >= segs[k][0]) bpm = segs[k][1]; else break; }
+    return bpm;
+  }
+
+  /* ---------- 时长 ---------- */
+  function naturalDur() {
+    if (!META || !META.durations || !META.durations.length) return 2.0;
+    var ms = 0;
+    for (var i = 0; i < META.durations.length; i++) ms += (META.durations[i] || 100);
+    var mul = (META.naturalMul || 1) * naturalScale;
+    return ms / 1000 * mul;
+  }
+  function bpmDur(bpm) {
+    return loopBeats * speed * 60 / Math.max(1, bpm);
+  }
+
+  function applyTiming(force) {
+    if (!META) return;
+    var dur;
+    if (mode === 'natural') dur = naturalDur();
+    else dur = bpmDur(curBpm || 120);
+
+    if (force || Math.abs(dur - curDur) > 0.001) {
+      curDur = dur;
+      reel.style.animationDuration = dur.toFixed(4) + 's';
+    }
+    if (DEBUG && dbg) {
+      dbg.textContent = 'mode ' + (mode || '-') + ' · BPM ' + (curBpm ? curBpm.toFixed(0) : '-') +
+        ' · 循环 ' + dur.toFixed(3) + 's · ' + loopBeats + ' 拍';
+    }
+  }
+
+  function restartAnim() {
+    reel.classList.remove('play');
+    void reel.offsetWidth;
+    reel.classList.add('play');
+  }
+
+  /* ---------- 模式切换 ---------- */
+  function setMode(next, bpm) {
+    var changed = (next !== mode);
+    mode = next;
+    if (bpm) curBpm = bpm;
+    ensureSheet();
+    applyTiming(changed);
+    if (changed) { lastBeat = -1; restartAnim(); }
+    reel.classList.add('on');
+    clearTimeout(idleTimer);
+  }
+
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    if (mode !== 'play' || !segs) return;
+    var t = (performance.now() - t0) / 1000 + offMs / 1000;
+    if (t < 0) return;
+    var b = Math.floor(beatsAt(t));
+    if (b !== lastBeat) {
+      lastBeat = b;
+      var bpmNow = bpmAt(t);
+      curBpm = bpmNow;
+      var loops = Math.max(1, Math.round(loopBeats));
+      if (b % loops === 0) {                 // 只在循环边界重启，避免多组动作被压成一拍
+        applyTiming(true);
+        restartAnim();
+      } else {
+        var d = bpmDur(bpmNow);
+        if (Math.abs(d - curDur) > 0.001) { curDur = d; reel.style.animationDuration = d.toFixed(4) + 's'; }
+      }
+    }
+  }
+
+  /* ---------- 状态轮询 ---------- */
+  function poll() {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', API + '/state', true);
+    xhr.onload = function () {
+      var s = null;
+      try { s = JSON.parse(xhr.responseText); } catch (e) { return; }
+      lastState = s;
+      handle(s);
+    };
+    xhr.send();
+  }
+
+  function handle(s) {
+    var g = s.game || {}, song = s.song || {};
+    var flowOk = !!(s.flow && s.flow.ok);
+    var idx = flowOk ? (s.flow.index | 0) : -1;
+    if (FORCE) idx = 11;
+    if (FORCE_FLOW !== null) idx = parseInt(FORCE_FLOW, 10);
+    if (FORCE_MODE === 'natural') { cancelAnimationFrame(raf); raf = 0; playKey = ''; setMode('natural', 0); return; }
+
+    // 游玩：11；选曲/结算：6 / 12 / 13 / 14
+    // 不依赖 flow：插件已有的 status / in_game 就够判断
+    var isPlay = (g.status === 'playing') || (idx === 11) || (!flowOk && !!g.in_game);
+
+    if (isPlay) {
+      var sgs = pickSegs(g, song.bpm);
+      if (!sgs) { if (mode !== 'natural') setMode('natural', song.bpm); return; }
+      var key = (g.music_id | 0) + ':' + (g.difficulty | 0);
+      if (mode === 'play' && key === playKey) return;   // 已经在跑，别每 150ms 重来
+      playKey = key;
+      prepare(sgs);
+      t0 = performance.now();
+      setMode('play', bpmAt(0));
+      if (!raf) frame();
+      return;
+    }
+
+    // 其它场景：原速
+    cancelAnimationFrame(raf); raf = 0;
+    playKey = '';
+    setMode('natural', song.bpm);
+  }
+
+  setInterval(poll, 300);
+  poll();
+
+  // 拿不到 /state（比如静态预览）时也要显示：2.5s 后兜底进 natural 模式
+  setTimeout(function () {
+    if (!lastState) setMode('natural', 0);
+  }, 2500);
+  // 空闲 90s 仍不在游玩 → 释放位图
+  setInterval(function () {
+    if (mode !== 'play' && document.visibilityState === 'visible') {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(releaseSheet, 90000);
+    }
+  }, 30000);
+})();
+</script>
+</body>
+</html>

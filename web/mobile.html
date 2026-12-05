@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StreamKit · 手机</title>
+<style>
+  :root{
+    --bg:#0a0c18; --card:rgba(12,15,28,.96); --line:rgba(255,255,255,.10);
+    --ink:#eef2ff; --ink2:#c3c9da; --ink3:#8a91a8; --y:#ffd400; --ok:#4ade80;
+    --m:#b06cff; --e:#ff5252; --u:#e0bd3a; --soft:rgba(255,255,255,.06); --soft2:rgba(255,255,255,.10);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:#05060c;font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--ink);display:flex;justify-content:center}
+  .phone{width:100%;max-width:430px;min-height:100vh;background:var(--bg);
+    display:flex;flex-direction:column;position:relative}
+  .bar{flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 14px;
+    background:rgba(255,255,255,.03);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+  .bar .dot{width:7px;height:7px;border-radius:50%;background:#6b7280}
+  .bar .dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(74,222,128,.15)}
+  .bar #st{font-size:12.5px;font-weight:700}
+  .bar .src{margin-left:auto;display:flex;gap:4px}
+  .plat{display:inline-block;font-style:normal;font-size:9.5px;font-weight:800;line-height:1;
+    padding:3px 5px;border-radius:3px;letter-spacing:.4px}
+  .plat.bl{background:rgba(255,102,153,.16);color:#ff8ab3}
+  .plat.tw{background:rgba(169,112,255,.18);color:#b98cff}
+  main{flex:1 1 auto;padding:10px 12px 100px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;
+    box-shadow:0 4px 24px rgba(0,0,0,.35)}
+  .ch{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--ink3);
+    letter-spacing:.3px;margin-bottom:8px}
+  .ch::before{content:"";width:3px;height:11px;border-radius:2px;background:var(--y)}
+  .ch .cnt{margin-left:auto;font-size:11px;color:var(--ink3);font-weight:600}
+  .song{display:flex;gap:12px;align-items:center}
+  .jacket{width:64px;height:64px;border-radius:12px;flex:0 0 64px;
+    background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+    display:grid;place-items:center;color:var(--ink3);font-size:22px}
+  .song .t{min-width:0}
+  .song h1{margin:0;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .song .sub{margin-top:4px;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+  .diff{font-size:10px;font-weight:800;letter-spacing:.3px}
+  .diff.m{color:var(--m)} .diff.e{color:var(--e)} .diff.u{color:var(--u)}
+  .song .state{margin-top:6px;font-size:11.5px;font-weight:700;color:var(--ok)}
+  .big{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.05;font-variant-numeric:tabular-nums}
+  .big small{font-size:12px;font-weight:700;color:var(--ink3);letter-spacing:0;margin-left:4px}
+  .srow{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .tag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--soft);color:var(--ink2)}
+  .tag:empty{display:none}
+  .combo{margin-left:auto;font-size:12px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .bar{height:7px;border-radius:4px;background:var(--soft2);margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:4px;
+    background:linear-gradient(90deg,#ff9d00,var(--y));transition:width .3s}
+  .jg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .jcell{background:var(--soft);border-radius:11px;padding:8px 11px;display:flex;
+    align-items:baseline;justify-content:space-between}
+  .jcell .k{font-size:10.5px;color:var(--ink3)}
+  .jcell .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+  .jcell.jc .v{color:#ffc233} .jcell.ju .v{color:#ff5252}
+  .jcell.at .v{color:#5b9bff} .jcell.mi .v{color:var(--ink3)}
+  .q{display:flex;flex-direction:column}
+  .qrow{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--soft)}
+  .qrow:last-child{border-bottom:none}
+  .qrow .n{flex:0 0 17px;height:17px;border-radius:5px;background:var(--soft2);color:var(--ink3);
+    font-size:10px;font-weight:800;display:grid;place-items:center}
+  .qrow .t{flex:1 1 auto;min-width:0}
+  .qrow .tt{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qrow .uu{font-size:10.5px;color:var(--ink3);margin-top:1px}
+  .qrow .del{flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:none;
+    background:var(--soft);color:var(--ink3);font-size:14px}
+  .qnone{font-size:11.5px;color:var(--ink3);padding:8px 0}
+  .cl{display:flex;flex-direction:column;gap:7px}
+  .crow{display:flex;align-items:baseline;gap:7px;font-size:12.5px}
+  .crow .x{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
+  .send{position:fixed;left:0;right:0;bottom:0;max-width:430px;margin:0 auto;display:flex;gap:8px;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(10,12,24,.98);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+  .send input{flex:1 1 auto;min-width:0;height:40px;border-radius:11px;border:1px solid var(--line);
+    background:var(--soft);color:var(--ink);padding:0 12px;font-size:13px;outline:none}
+  .send input::placeholder{color:var(--ink3)}
+  .gobtn{flex:0 0 auto;height:40px;padding:0 18px;border:none;border-radius:11px;
+    background:var(--y);font-size:13px;font-weight:800;color:#1a1a1a}
+  .gobtn:active{transform:scale(.96)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="bar"><span class="dot" id="dot"></span><span id="st">连接中…</span>
+    <span class="src"><i class="plat bl">B</i><i class="plat tw">T</i></span></div>
+
+  <main>
+    <div class="card">
+      <div class="ch">当前曲目</div>
+      <div class="song">
+        <div class="jacket" id="jacket">♪</div>
+        <div class="t">
+          <h1 id="title">—</h1>
+          <div class="sub"><span class="diff" id="diff">—</span><span id="lv"></span></div>
+          <div class="state" id="pstate"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">SCORE</div>
+      <div class="big"><span id="score">0</span><small id="max"></small></div>
+      <div class="srow"><span class="tag" id="bestTag"></span><span class="combo" id="combo">COMBO 0</span></div>
+      <div class="bar"><i id="pbar"></i></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">JUDGE</div>
+      <div class="jg">
+        <div class="jcell jc"><span class="k">J-CRITICAL</span><span class="v" id="jc">0</span></div>
+        <div class="jcell ju"><span class="k">JUSTICE</span><span class="v" id="ju">0</span></div>
+        <div class="jcell at"><span class="k">ATTACK</span><span class="v" id="at">0</span></div>
+        <div class="jcell mi"><span class="k">MISS</span><span class="v" id="mi">0</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">点歌队列<span class="cnt" id="qcnt"></span></div>
+      <div class="q" id="qlist"><div class="qnone">加载中…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">弹幕</div>
+      <div class="cl" id="clist"><div class="qnone">加载中…</div></div>
+    </div>
+  </main>
+
+  <div class="send">
+    <input id="sendIn" placeholder="发弹幕…">
+    <button class="gobtn" id="sendGo">发送</button>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var API = (location.protocol === 'file:') ? 'http://127.0.0.1:8770' : '';
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  var DIFF=['BASIC','ADVANCED','EXPERT','MASTER','ULTIMA'];
+  var DCLS=['','','e','m','u'];
+  var lastQ=null, lastC=null;
+
+  function render(s){
+    if(!s || !s.ok){ $('dot').className='dot'; $('st').textContent='未连接'; return; }
+    $('dot').className='dot ok'; $('st').textContent='已连接';
+    var g=s.game||{}, so=s.song||{};
+    $('title').textContent = so.title || '—';
+    var d = (typeof g.difficulty==='number' && g.difficulty>=0) ? g.difficulty : -1;
+    var de=$('diff');
+    de.textContent = d>=0 ? (DIFF[d]||'—') : '—';
+    de.className = 'diff ' + (DCLS[d]||'');
+    var lv = (so.level!=null? so.level : (so['const']!=null? so['const'] : null));
+    $('lv').textContent = (lv!=null) ? ('定数 '+lv) : '';
+    $('pstate').textContent = g.in_game ? '正在游玩' : (so.known ? '选曲中' : '待机');
+    $('score').textContent = (g.score||0).toLocaleString();
+    $('max').textContent = g.max_score ? (' / '+g.max_score.toLocaleString()) : '';
+    $('combo').textContent = 'COMBO '+(g.combo||0);
+    $('bestTag').textContent = g.best_score ? ('BEST '+g.best_score.toLocaleString()) : '';
+    $('jc').textContent = g.justice_crit||0;
+    $('ju').textContent = g.justice||0;
+    $('at').textContent = g.attack||0;
+    $('mi').textContent = g.miss||0;
+    var pct = g.max_score ? Math.min(100, (g.score||0)/g.max_score*100) : 0;
+    $('pbar').style.width = pct.toFixed(1)+'%';
+
+    var rq=s.request||{}, items=rq.items||[];
+    $('qcnt').textContent = items.length + ' / ' + (rq.max || rq.capacity || 12);
+    var sig = items.map(function(i){ return i.id+':'+i.title; }).join('|');
+    if(sig!==lastQ){
+      lastQ=sig;
+      $('qlist').innerHTML = items.length ? items.map(function(it, ix){
+        return '<div class="qrow"><span class="n">'+(ix+1)+'</span>'+
+          '<div class="t"><div class="tt">'+esc(it.title)+'</div>'+
+          '<div class="uu">'+esc(it.user||'')+'</div></div>'+
+          '<button class="del" data-id="'+it.id+'">✕</button></div>';
+      }).join('') : '<div class="qnone">暂无点歌</div>';
+    }
+
+    var ch=(s.chat && s.chat.items) || [];
+    var csig = ch.map(function(m){ return m.t+':'+m.text; }).join('|');
+    if(csig!==lastC){
+      lastC=csig;
+      $('clist').innerHTML = ch.length ? ch.slice(-6).map(function(m){
+        var tw = m.plat==='twitch';
+        return '<div class="crow"><i class="plat '+(tw?'tw':'bl')+'">'+(tw?'T':'B')+'</i>'+
+          '<span class="x">'+esc(m.text)+'</span></div>';
+      }).join('') : '<div class="qnone">暂无弹幕</div>';
+    }
+  }
+
+  function poll(){
+    fetch(API+'/state').then(function(r){ return r.json(); })
+      .then(render).catch(function(){ render(null); });
+  }
+  poll(); setInterval(poll, 1000);
+
+  document.addEventListener('click', function(e){
+    var b=e.target.closest('.del'); if(!b) return;
+    fetch(API+'/queue/remove?id='+encodeURIComponent(b.dataset.id), { method:'POST' })
+      .then(function(){ lastQ=null; poll(); });
+  });
+
+  function send(){
+    var v=$('sendIn').value.trim();
+    if(!v) return;
+    $('sendIn').value='';
+    fetch(API+'/chat/send?msg='+encodeURIComponent(v), { method:'POST' }).catch(function(){});
+  }
+  $('sendGo').addEventListener('click', send);
+  $('sendIn').addEventListener('keydown', function(e){ if(e.key==='Enter') send(); });
+})();
+</script>
+</body>
+</html>

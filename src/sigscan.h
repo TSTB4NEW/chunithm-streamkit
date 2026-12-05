@@ -418,50 +418,5 @@ inline bool ScanSongStruct(uintptr_t& outAddr, uint32_t& outMusicId, uint32_t& o
 // —— 当前难度扫描 ——
 // 结构：[曲目ID][0x40000|难度][1][0×7][15][-1,-1,-1][0][0xFFFF]
 // 该布局在内存里有多份（含滞后副本），取地址最低的一份实测跟随当前选择。
-inline bool ScanCurrentDiff(uint32_t& outDiff, uint32_t& outMusicId) {
-    bool got = false;
-    uintptr_t best = 0;
-    uint32_t bestDiff = 0, bestMid = 0;
-    const size_t kChunk = 4 << 20;
-    std::vector<uint8_t>& buf = ScanBuf(kChunk);
-    ForEachPrivateRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
-        if (size < 64) return true;
-        size_t done = 0;
-        while (done < size) {
-            size_t n = std::min(kChunk, size - done);
-            if (!SafeRead(base + done, buf.data(), n)) break;
-            const uint32_t* a = reinterpret_cast<const uint32_t*>(buf.data());
-            size_t cnt = n / 4;
-            for (size_t i = 0; i + 16 <= cnt; ++i) {
-                uint32_t mid = a[i];
-                if (mid < 1 || mid > 8000) continue;
-                uint32_t enc = a[i + 1];
-                if (enc < 0x40000 || enc > 0x40004) continue;
-                if (a[i + 2] != 1) continue;
-                bool z = true;
-                for (int j = 3; j <= 9; ++j) if (a[i + j] != 0) { z = false; break; }
-                if (!z) continue;
-                if (a[i + 10] != 15) continue;
-                if (a[i + 11] != 0xFFFFFFFF || a[i + 12] != 0xFFFFFFFF ||
-                    a[i + 13] != 0xFFFFFFFF) continue;
-                if (a[i + 14] != 0 || a[i + 15] != 0xFFFF) continue;
-                uintptr_t addr = base + done + i * 4;
-                if (!got || addr < best) {
-                    got = true;
-                    best = addr;
-                    bestDiff = enc & 0xFFFF;
-                    bestMid = mid;
-                }
-            }
-            if (n <= 64) break;
-            done += n - 60;   // 结构跨 64 字节，块间重叠
-        }
-        return true;
-    });
-    if (!got) return false;
-    outDiff = bestDiff;
-    outMusicId = bestMid;
-    return true;
-}
 
 } // namespace csk

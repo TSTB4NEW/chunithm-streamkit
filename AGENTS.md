@@ -44,6 +44,22 @@ bin\
 改完必须自己截图看一遍（无头 Chrome + 静态服务器预览即可），确认：
 布局没塌、没重叠、颜色符合预期，再向用户汇报。
 
+## 启动器（launcher/，C# + WebView2）
+
+- **界面不重写**：`design/*.html` + `design/*.css` 就是启动器界面，构建时拷成 `ui/`。
+  想让窗口里多点什么，写 `launcher/ui-shell/app.css` / `app.js`，不要往设计稿里塞启动器代码。
+- 后端接口在 `launcher/Server.cs`，契约与 `design/serve.py` 保持一致（照抄路径和字段），
+  这样设计稿在浏览器预览和窗口里行为一致。
+- **改了 .cs 之后先 `touch` 再构建**：自动化编辑工具常常保留原文件 mtime，MSBuild 会判定源码没变、直接跳过编译，
+  于是 `launcher\dist\*.dll` 还是旧的（症状：新接口 404、新字段缺失、界面读到 undefined）。
+  发布后核对 `launcher\dist\ChunithmBililiveKit.Launcher.dll` 的修改时间是刚才。
+- 改完必跑：`build-launcher.cmd debug` → `python launcher/check-launcher.py`（30 项）→
+  `python launcher/check-ui.py`（20 项，3 场景）→ `--shot=D:\a.png` 看一眼渲染；`--js=` 可以先切页再截。
+- **改 UI 逻辑别靠截图判断**：先在 `check-ui.py` 里加断言再改。过去靠肉眼，同一个"开关真值和 ini
+  不一致"的问题修了四遍才被审计脚本抓出根因（设计稿的 `__cskUiLoad()` 会覆盖）。
+- 无边框窗口靠页面的 `.titlebar` 拖动，原生只实现 `WM_NCHITTEST` 和 postMessage 三个按钮。
+- **不要**在 DPI 上偷懒：窗口尺寸要乘 `DeviceDpi/96`，再设 `ZoomFactor`；`AutoScaleMode` 保持 `None`。
+
 ## 其它
 
 - 前端资源在 `web\`，改完复制到 `bin\chunithm_streamkit\web\`（`deploy.cmd web`）。

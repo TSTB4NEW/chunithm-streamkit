@@ -67,6 +67,42 @@ inline double parse_f64(const std::string& s, double def = 0.0) {
 
 inline uint32_t now_ms() { return (uint32_t)GetTickCount(); }
 
+// 建目录（多级），已存在不算错
+inline void EnsureDir(const std::string& path) {
+    if (path.empty()) return;
+    std::string cur;
+    for (size_t i = 0; i < path.size(); ++i) {
+        char c = path[i];
+        cur += c;
+        if (c == '\\' || c == '/') {
+            if (cur.size() > 3 && cur.back() == '\\') CreateDirectoryA(cur.c_str(), nullptr);
+        }
+    }
+    CreateDirectoryA(path.c_str(), nullptr);
+}
+
+inline bool FileExists(const std::string& p) {
+    return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+// 只在新位置还没有该文件时复制（迁移不覆盖用户已有状态）
+inline bool CopyIfMissing(const std::string& from, const std::string& to) {
+    if (FileExists(to)) return false;
+    return CopyFileA(from.c_str(), to.c_str(), FALSE) != 0;
+}
+
+// 数据目录从游戏目录挪到启动器目录时，把这些一次性带过去；
+// 日志和封面缓存不迁（可再生）。
+inline void MigrateDataOnce(const std::string& oldDir, const std::string& newDir) {
+    if (oldDir.empty() || newDir.empty() || oldDir == newDir) return;
+    static const char* kFiles[] = {"auth.txt", "songrequest.tsv", "layout.json",
+                                   "music_alias.tsv"};
+    for (const char* f : kFiles) {
+        std::string from = oldDir + "\\" + f;
+        if (FileExists(from)) CopyIfMissing(from, newDir + "\\" + f);
+    }
+}
+
 // 插件数据目录：<dllDir>\chunithm_streamkit（不存在则创建，含 logs 子目录）
 inline std::string DataDirOf(const std::string& dllDir) {
     std::string d = dllDir + "\\chunithm_streamkit";

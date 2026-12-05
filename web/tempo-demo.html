@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>tempo 演示 — CHUNITHM 分段 BPM 律动</title>
+<style>
+  :root{ --bg:#0f1117; --fg:#e8eaf2; --dim:#8b93a7; --accent:#5aa9ff; --hot:#ff5a7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1a2030,#0f1117 60%);
+       color:var(--fg);font:14px/1.5 "Yu Gothic UI","Microsoft YaHei",system-ui,sans-serif}
+  header{padding:18px 22px 10px}
+  h1{margin:0 0 2px;font-size:17px;font-weight:650;letter-spacing:.02em}
+  .sub{color:var(--dim);font-size:12px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 22px}
+  select,button{background:#1a2030;color:var(--fg);border:1px solid #2b3550;border-radius:8px;
+                padding:7px 10px;font:inherit}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .wrap{display:grid;grid-template-columns:340px 1fr;gap:22px;padding:8px 22px 26px;align-items:start}
+  .stage{position:relative;height:340px;border-radius:16px;background:
+     radial-gradient(280px 200px at 50% 45%,#1c2438,#12161f 70%);border:1px solid #232c42;
+     display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(#1e2740 1px,transparent 1px);
+        background-size:100% 42px;opacity:.5}
+  #mascot{position:relative;width:132px;height:168px;margin-bottom:26px;
+          transform-origin:50% 92%;will-change:transform}
+  #mascot .body{position:absolute;inset:0;border-radius:46% 46% 40% 40%/52% 52% 44% 44%;
+          background:linear-gradient(160deg,#7c5cff,#4a2fb8);box-shadow:0 18px 40px #0008,inset 0 -18px 30px #0003}
+  #mascot .face{position:absolute;left:0;right:0;top:52px;text-align:center;font-size:34px;line-height:1}
+  #mascot .tag{position:absolute;left:0;right:0;bottom:-22px;text-align:center;color:var(--dim);font-size:11px}
+  #ring{position:absolute;width:190px;height:190px;margin-bottom:18px;border-radius:50%;
+        border:2px solid var(--accent);opacity:0;pointer-events:none}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 22px}
+  .kv{background:#141a28;border:1px solid #232c42;border-radius:10px;padding:10px 12px}
+  .kv b{display:block;font-size:11px;color:var(--dim);font-weight:500;letter-spacing:.06em}
+  .kv span{display:block;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}
+  canvas{width:100%;height:220px;display:block;border-radius:12px;background:#12161f;border:1px solid #232c42}
+  .hint{color:var(--dim);font-size:12px;padding:8px 22px 0}
+  .seg{font-size:12px;color:var(--dim);padding:6px 22px}
+  code{background:#1a2030;border-radius:4px;padding:1px 5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>分段 BPM 律动演示</h1>
+  <div class="sub">数据：.c2s 里的 <code>BPM</code>/<code>MET</code> 事件 → <code>web/tempo_map.json</code>（6698 张谱）</div>
+</header>
+
+<div class="bar">
+  <select id="song"></select>
+  <button id="play">▶ 播放</button>
+  <button id="stop">■ 重置</button>
+  <label class="sub"><input type="checkbox" id="click" checked> 节拍器（每拍咔一声）</label>
+  <span class="sub" id="stat"></span>
+</div>
+
+<div class="seg" id="seginfo"></div>
+
+<div class="wrap">
+  <div>
+    <div class="stage">
+      <div class="grid"></div>
+      <div id="ring"></div>
+      <div id="mascot">
+        <div class="body"></div>
+        <div class="face">(・∀・)</div>
+        <div class="tag">mascot 占位 · 后面换成 GIF 雪碧图</div>
+      </div>
+    </div>
+    <div class="readout" style="padding:10px 0 0">
+      <div class="kv"><b>BPM</b><span id="bpm">—</span></div>
+      <div class="kv"><b>拍</b><span id="beat">—</span></div>
+      <div class="kv"><b>时间</b><span id="time">0.00s</span></div>
+      <div class="kv"><b>段落</b><span id="seg">—</span></div>
+    </div>
+  </div>
+  <div>
+    <canvas id="cv" width="900" height="220"></canvas>
+    <div class="hint">上图：横轴时间，竖线=每一拍，折线=BPM 段（右轴），底部条纹=音符密度。
+      点「播放」后上面那只方块会按拍缩放，节拍器同拍发声。</div>
+  </div>
+</div>
+
+<script>
+const CV = document.getElementById('cv'), ctx = CV.getContext('2d');
+let MAP = null, key = null, segs = [], dur = 0, playing = false;
+let t0 = 0, baseT = 0, raf = 0, ac = null, lastBeat = -1;
+
+// —— 载入 ——
+fetch('tempo_map.json', {cache:'no-store'}).then(r => r.json()).then(m => {
+  MAP = m;
+  const keys = Object.keys(m).sort((a,b) => (m[b].notes|0) - (m[a].notes|0));
+  const sel = document.getElementById('song');
+  keys.slice(0, 300).forEach(k => {
+    const d = m[k], o = document.createElement('option');
+    o.value = k;
+    o.textContent = `#${k}  ${d.notes} 音符 · ${d.seg.length} 段 · ${d.bpm} BPM`;
+    sel.appendChild(o);
+  });
+  const q = new URLSearchParams(location.search);
+  const showcase = keys.find(k => {
+    const s = m[k].seg;
+    return s.length >= 6 && new Set(s.map(x => x[1])).size >= 5 && m[k].notes > 400;
+  }) || keys[0];
+  const want = q.get('key');
+  const prefer = (want && m[want]) ? want : showcase;
+  sel.value = prefer;
+  sel.onchange = () => select(sel.value);
+  select(prefer);
+  const tq = parseFloat(q.get('t'));
+  if (isFinite(tq)) { baseT = tq; paint(tq); }
+});
+
+function select(k){
+  key = k; const d = MAP[k];
+  segs = d.seg.map(s => ({t:s[0], bpm:s[1]}));
+  dur = (d.last_note || 100) + 3;
+  document.getElementById('seginfo').textContent =
+    `#${k} · BPM 段 ${segs.length} 个 · 首音符 ${d.first_note}s · 末音符 ${d.last_note}s`;
+  stop();
+  draw();
+}
+
+// —— 时间 → BPM / 拍号 ——
+function bpmAt(t){
+  let b = segs[0].bpm;
+  for (const s of segs){ if (t >= s.t) b = s.bpm; else break; }
+  return b;
+}
+function beatsAt(t){
+  let beats = 0, prevT = segs[0].t, prevB = segs[0].bpm;
+  for (let i = 1; i < segs.length; i++){
+    const s = segs[i];
+    if (t <= s.t){ return beats + (t - prevT) * prevB / 60; }
+    beats += (s.t - prevT) * prevB / 60;
+    prevT = s.t; prevB = s.bpm;
+  }
+  return beats + (t - prevT) * prevB / 60;
+}
+
+// —— 播放 ——
+document.getElementById('play').onclick = () => playing ? pause() : play();
+document.getElementById('stop').onclick = () => { stop(); };
+function play(){
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  playing = true; t0 = performance.now(); lastBeat = Math.floor(beatsAt(baseT));
+  document.getElementById('play').textContent = '⏸ 暂停';
+  loop();
+}
+function pause(){ playing = false; baseT = now(); cancelAnimationFrame(raf);
+  document.getElementById('play').textContent = '▶ 播放'; }
+function stop(){ playing = false; baseT = 0; lastBeat = -1; cancelAnimationFrame(raf);
+  document.getElementById('play').textContent = '▶ 播放';
+  document.getElementById('time').textContent = '0.00s';
+  document.getElementById('bpm').textContent = segs.length ? segs[0].bpm : '—';
+  document.getElementById('beat').textContent = '0';
+  draw(0); }
+function now(){ return baseT + (playing ? (performance.now() - t0) / 1000 : 0); }
+function paint(t){
+  const b = beatsAt(t), bi = Math.floor(b), ph = b - bi;
+  document.getElementById('time').textContent = t.toFixed(2) + 's';
+  document.getElementById('bpm').textContent = bpmAt(t).toFixed(1);
+  document.getElementById('beat').textContent = (bi + 1) + '.' + Math.floor(ph * 100).toString().padStart(2,'0');
+  document.getElementById('seg').textContent = segIndex(t) + ' / ' + segs.length;
+  draw(t);
+}
+function loop(){
+  if (!playing) return;
+  const t = now();
+  if (t >= dur){ pause(); baseT = 0; return; }
+  const bi = Math.floor(beatsAt(t));
+  if (bi !== lastBeat){ lastBeat = bi; click(); pulse(); }
+  paint(t);
+  raf = requestAnimationFrame(loop);
+}
+function segIndex(t){ let i = 0; segs.forEach((s, idx) => { if (t >= s.t) i = idx; }); return i + 1; }
+
+// —— 视觉 ——
+function pulse(){
+  const m = document.getElementById('mascot'), r = document.getElementById('ring');
+  m.style.transition = 'transform 90ms cubic-bezier(.2,.9,.3,1)';
+  m.style.transform = 'scale(1.075)';
+  r.style.transition = 'none'; r.style.opacity = '.9'; r.style.transform = 'scale(.72)';
+  requestAnimationFrame(() => {
+    m.style.transition = 'transform 240ms cubic-bezier(.3,1.4,.5,1)';
+    m.style.transform = 'scale(1)';
+    r.style.transition = 'transform 420ms ease-out, opacity 420ms ease-out';
+    r.style.opacity = '0'; r.style.transform = 'scale(1.18)';
+  });
+}
+function click(){
+  if (!document.getElementById('click').checked || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = 1600; o.type = 'square';
+  g.gain.setValueAtTime(.0001, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(.14, ac.currentTime + .002);
+  g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + .06);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .07);
+}
+
+// —— 画图 ——
+function draw(t){
+  if (!segs.length) return;
+  const W = CV.width, H = CV.height, PADL = 34, PADR = 40, PADB = 46;
+  ctx.clearRect(0, 0, W, H);
+  const x = v => PADL + (W - PADL - PADR) * Math.min(1, v / dur);
+  const bpms = segs.map(s => s.bpm), bmin = Math.min(...bpms) * .92, bmax = Math.max(...bpms) * 1.04;
+  const y = v => 16 + (H - PADB - 16) * (1 - (v - bmin) / Math.max(1e-6, bmax - bmin));
+
+  // 拍线
+  const totalBeats = Math.floor(beatsAt(dur));
+  ctx.strokeStyle = '#2a3350'; ctx.lineWidth = 1;
+  for (let i = 0; i <= totalBeats; i++){
+    const tt = tAtBeat(i); const px = Math.round(x(tt)) + .5;
+    ctx.globalAlpha = (i % 4 === 0) ? .9 : .35;
+    ctx.beginPath(); ctx.moveTo(px, 12); ctx.lineTo(px, H - PADB); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // BPM 段
+  ctx.beginPath(); ctx.strokeStyle = '#5aa9ff'; ctx.lineWidth = 2;
+  segs.forEach((s, i) => {
+    const x0 = x(s.t), x1 = x(i + 1 < segs.length ? segs[i+1].t : dur), yy = y(s.bpm);
+    if (i === 0) ctx.moveTo(x0, yy); else ctx.lineTo(x0, yy);
+    ctx.lineTo(x1, yy);
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#7fb6ff'; ctx.font = '11px ui-monospace,monospace';
+  segs.forEach((s, i) => {
+    if (i % Math.ceil(segs.length / 8) && segs.length > 8) return;
+    ctx.fillText(s.bpm.toFixed(0), x(s.t) + 3, y(s.bpm) - 5);
+  });
+
+  // 底部音符密度（按 0.5s 分桶）
+  const bins = new Array(Math.ceil(dur * 2)).fill(0);
+  // 只用 note 总量画不出分布 —— 这里退化成一个进度条 + 段标记
+  ctx.fillStyle = '#1d2436'; ctx.fillRect(PADL, H - PADB + 14, W - PADL - PADR, 10);
+  ctx.fillStyle = '#3ddc97';
+  ctx.fillRect(PADL, H - PADB + 14, (W - PADL - PADR) * (t / dur), 10);
+
+  // 播放头
+  const px = x(t);
+  ctx.strokeStyle = '#ff5a7a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(px, 8); ctx.lineTo(px, H - PADB + 26); ctx.stroke();
+  ctx.fillStyle = '#ff5a7a'; ctx.beginPath(); ctx.arc(px, 8, 3.2, 0, 7); ctx.fill();
+
+  // 轴
+  ctx.fillStyle = '#8b93a7'; ctx.font = '11px ui-monospace,monospace';
+  ctx.fillText(Math.round(bmax - 2) + ' BPM', 2, y(bmax));
+  ctx.fillText(Math.round(bmin + 2) + ' BPM', 2, y(bmin));
+  ctx.fillText('0s', PADL, H - 8);
+  ctx.fillText(dur.toFixed(0) + 's', W - PADR - 18, H - 8);
+}
+
+// 拍序号 → 时间（反向）
+function tAtBeat(n){
+  let beats = 0, prevT = segs[0].t, prevB = segs[0].bpm;
+  for (let i = 1; i < segs.length; i++){
+    const s = segs[i], span = (s.t - prevT) * prevB / 60;
+    if (beats + span >= n) return prevT + (n - beats) * 60 / prevB;
+    beats += span; prevT = s.t; prevB = s.bpm;
+  }
+  return prevT + (n - beats) * 60 / prevB;
+}
+</script>
+</body>
+</html>

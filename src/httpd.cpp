@@ -5,6 +5,8 @@
 #include "log.h"
 #include "dds.h"
 #include "bili.h"
+#include "chat.h"
+#include "twitch_auth.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -346,6 +348,80 @@ bool HttpServer::ReadRequest(SOCKET s, std::string& out) {
     return false;
 }
 
+
+// —— 手机端授权：一次性配对码 ——
+// 局域网观众必须先访问 /pair?k=<token> 拿到 cookie 才能看叠层、点歌。
+// token 只存在内存里，插件卸载（退出游戏）即失效。
+namespace {
+std::mutex g_sessMtx;
+std::string g_sessToken;
+std::vector<std::string> g_sessDevices;   // 已授权设备 id，最多 kMaxDevices
+const size_t kMaxDevices = 2;
+
+std::string MakeToken() {
+    static const char* hex = "0123456789abcdef";
+    std::string t;
+    t.reserve(16);
+    unsigned seed = (unsigned)(GetTickCount64() ^ (uintptr_t)&t);
+    for (int i = 0; i < 16; ++i) {
+        seed = seed * 1103515245u + 12345u;
+        t += hex[(seed >> 16) & 0xF];
+    }
+    return t;
+}
+
+std::string SessionToken() {
+    std::lock_guard<std::mutex> g(g_sessMtx);
+    if (g_sessToken.empty()) g_sessToken = MakeToken();
+    return g_sessToken;
+}
+
+std::string RotateSession() {
+    std::lock_guard<std::mutex> g(g_sessMtx);
+    g_sessToken = MakeToken();
+    g_sessDevices.clear();
+    return g_sessToken;
+}
+
+// 扫码配对：发一张设备票；超过 2 台时踢掉最早那台
+std::string PairDevice() {
+    std::lock_guard<std::mutex> g(g_sessMtx);
+    std::string id = MakeToken();
+    if (g_sessDevices.size() >= kMaxDevices) g_sessDevices.erase(g_sessDevices.begin());
+    g_sessDevices.push_back(id);
+    return id;
+}
+
+size_t PairedCount() {
+    std::lock_guard<std::mutex> g(g_sessMtx);
+    return g_sessDevices.size();
+}
+
+bool DeviceAuthorized(const std::string& headers) {
+    std::lock_guard<std::mutex> g(g_sessMtx);
+    std::string key = "csk_dev=";
+    size_t p = headers.find(key);
+    if (p == std::string::npos) return false;
+    size_t e = p + key.size();
+    size_t end = headers.find_first_of(";\r\n ", e);
+    std::string id = headers.substr(e, end == std::string::npos ? std::string::npos : end - e);
+    for (auto& d : g_sessDevices)
+        if (d == id) return true;
+    return false;
+}
+
+bool QueryTokenOk(const std::string& path) {
+    std::string tok = SessionToken();
+    std::string q = "k=" + tok;
+    size_t p = path.find('?');
+    return p != std::string::npos && path.find(q, p) != std::string::npos;
+}
+
+bool RequestHasToken(const std::string& headers, const std::string& path) {
+    return DeviceAuthorized(headers) || QueryTokenOk(path);
+}
+}  // namespace
+
 void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::string& method,
                               const std::string& reqHeaders) {
     App& app = App::Get();
@@ -358,7 +434,8 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
     if (!localPeer &&
         (path.rfind("/bili/", 0) == 0 || path == "/login.html" ||
          path.rfind("/debug", 0) == 0 || path.rfind("/layout", 0) == 0 ||
-         path.rfind("/diag", 0) == 0 || path.rfind("/config", 0) == 0)) {
+         path.rfind("/diag", 0) == 0 || path.rfind("/config", 0) == 0 ||
+         path.rfind("/danmaku/", 0) == 0 || path.rfind("/feature/", 0) == 0)) {
         const char* body = "{\"ok\":false,\"error\":\"local only\"}";
         char hdr[160];
         snprintf(hdr, sizeof(hdr),
@@ -369,8 +446,113 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
         SendAll(s, body, strlen(body));
         return;
     }
+    // 手机扫码配对：/pair?k=<token>  -> 写 cookie 并跳首页
+    if (path.rfind("/pair", 0) == 0) {
+        if (!app.scoreboard.load()) {
+            const char* body = "<!doctype html><meta charset=utf-8>"
+                "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<body style='font:15px/1.8 system-ui;background:#0f1117;color:#e8eaf2;"
+                "padding:56px 24px;text-align:center'>"
+                "<h3>计分板未开启</h3><p style='color:#8b93a7'>请在启动器里打开「插件」和「计分板」后再扫码。</p>";
+            char hdr[200];
+            snprintf(hdr, sizeof(hdr),
+                     "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\n"
+                     "Content-Length: %zu\r\nConnection: close\r\n\r\n", strlen(body));
+            SendAll(s, hdr, strlen(hdr));
+            SendAll(s, body, strlen(body));
+            closesocket(s);
+            return;
+        }
+        if (QueryTokenOk(path)) {
+            std::string dev = PairDevice();
+            std::string hdr = "HTTP/1.1 302 Found\r\nLocation: /mobile.html\r\n"
+                              "Set-Cookie: csk_dev=" + dev + "; Path=/; HttpOnly; SameSite=Lax\r\n"
+                              "Content-Length: 0\r\nConnection: close\r\n\r\n";
+            SendAll(s, hdr.c_str(), hdr.size());
+        } else {
+            const char* body = "<!doctype html><meta charset=utf-8>"
+                "<body style='font:15px/1.7 system-ui;padding:40px;text-align:center'>"
+                "<h3>授权码无效</h3><p>请在启动器里重新生成手机授权码后再扫码。</p>";
+            char hdr[200];
+            snprintf(hdr, sizeof(hdr),
+                     "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html; charset=utf-8\r\n"
+                     "Content-Length: %zu\r\nConnection: close\r\n\r\n", strlen(body));
+            SendAll(s, hdr, strlen(hdr));
+            SendAll(s, body, strlen(body));
+        }
+        closesocket(s);
+        return;
+    }
+
+    // 本机：读取 / 重置当前的手机授权码
+    if (path.rfind("/session", 0) == 0) {
+        if (method == "POST" && path.rfind("/session/rotate", 0) == 0) RotateSession();
+        std::string tok = SessionToken();
+        char buf[160];
+        snprintf(buf, sizeof(buf), "{\"token\":\"%s\",\"paired\":%zu,\"max\":%zu}",
+                 tok.c_str(), PairedCount(), kMaxDevices);
+        std::string body = buf;
+        std::string hdr = std::string(kHdrJson);
+        char cl[80];
+        snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+        hdr += cl;
+        SendAll(s, hdr.c_str(), hdr.size());
+        SendAll(s, body.c_str(), body.size());
+        closesocket(s);
+        return;
+    }
+
+    // 局域网：观众页面/接口需要先配对（cookie），否则给提示页
+    if (!localPeer) {
+        bool viewer = (path == "/" || path.rfind("/index.html", 0) == 0 ||
+                       path.rfind("/chat.html", 0) == 0 || path.rfind("/mascot.html", 0) == 0 ||
+                       path.rfind("/mobile.html", 0) == 0 ||
+                       path == "/state" || path.rfind("/state?", 0) == 0 ||
+                       path.rfind("/queue/", 0) == 0 || path.rfind("/pending/", 0) == 0 ||
+                       path.rfind("/jacket/", 0) == 0 || path.rfind("/board.html", 0) == 0);
+        if (viewer && !RequestHasToken(reqHeaders, path)) {
+            if (path.rfind("/state", 0) == 0 || path.rfind("/queue/", 0) == 0 ||
+                path.rfind("/pending/", 0) == 0) {
+                const char* jb = "{\"ok\":false,\"error\":\"unauthorized\",\"hint\":\"请在启动器里生成手机授权码并扫码\"}";
+                char hdr[200];
+                snprintf(hdr, sizeof(hdr),
+                         "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n"
+                         "Access-Control-Allow-Origin: *\r\nContent-Length: %zu\r\n"
+                         "Connection: close\r\n\r\n", strlen(jb));
+                SendAll(s, hdr, strlen(hdr));
+                SendAll(s, jb, strlen(jb));
+            } else {
+                const char* body = "<!doctype html><meta charset=utf-8>"
+                    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<body style='font:15px/1.8 system-ui;background:#0f1117;color:#e8eaf2;"
+                    "padding:56px 24px;text-align:center'>"
+                    "<div style='font-size:34px'>\xF0\x9F\x94\x92</div>"
+                    "<h3 style='margin:10px 0 6px'>需要授权</h3>"
+                    "<p style='color:#8b93a7'>请扫描启动器里「手机授权」的二维码后再打开本页。</p>";
+                char hdr[200];
+                snprintf(hdr, sizeof(hdr),
+                         "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html; charset=utf-8\r\n"
+                         "Content-Length: %zu\r\nConnection: close\r\n\r\n", strlen(body));
+                SendAll(s, hdr, strlen(hdr));
+                SendAll(s, body, strlen(body));
+            }
+            closesocket(s);
+            return;
+        }
+    }
+
     if (path == "/state" || path == "/state/") {
         std::string body = app.BuildStateJson(true);
+        char cl[64];
+        snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+        SendAll(s, kHdrJson, strlen(kHdrJson));
+        SendAll(s, cl, strlen(cl));
+        SendAll(s, body.data(), body.size());
+        return;
+    }
+    // 本机网卡清单：给启动器挑一个手机能连上的地址（跳过虚拟网卡）
+    if (path.rfind("/net/info", 0) == 0) {
+        std::string body = app.BuildNetInfoJson();
         char cl[64];
         snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
         SendAll(s, kHdrJson, strlen(kHdrJson));
@@ -390,13 +572,28 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
     if (path.rfind("/diag", 0) == 0) {
         std::string body = "{\"ok\":true,\"version\":\"" + app.version +
             "\",\"requests\":" + (app.request_enabled.load() ? "true" : "false") +
-            ",\"danmaku_running\":" + (bili::Running() ? "true" : "false") +
+            ",\"danmaku_running\":" + (chat::AnyRunning() ? "true" : "false") +
             ",\"send_enabled\":" + (bili::SendEnabled().load() ? "true" : "false") +
             ",\"room\":" + std::to_string(bili::CurrentRoomId()) +
             ",\"logged_in\":" + (bili::HasAuth() ? "true" : "false") +
             ",\"uid\":" + std::to_string(bili::CurrentUid()) +
             ",\"db\":" + std::to_string(app.db.size()) +
             ",\"aliases\":" + std::to_string(app.db.AliasCount());
+        // 能应答就说明 ASI 已经被 loader 装进游戏进程了
+        body += ",\"loaded\":true";
+        body += ",\"data_dir\":\"" + json_escape(app.data_dir) + "\"";
+        body += ",\"hooks\":{";
+        body += "\"score\":" + std::string(app.hook_score ? "true" : "false");
+        body += ",\"combo\":" + std::string(app.hook_combo ? "true" : "false");
+        body += ",\"song\":" + std::string(app.hook_song ? "true" : "false");
+        body += ",\"diff\":" + std::string(app.hook_diff ? "true" : "false");
+        body += ",\"max_score\":" + std::string(app.hook_maxscore ? "true" : "false");
+        body += ",\"best_score\":" + std::string(app.hook_bestscore ? "true" : "false");
+        body += ",\"fastlate\":" + std::string(app.hook_fastlate ? "true" : "false");
+        body += "}";
+        // 关键三项：分数、曲目、难度。缺任何一个叠层都会显示不全。
+        const bool coreHooksOk = app.hook_score && app.hook_song && app.hook_diff;
+        body += ",\"hooks_ok\":" + std::string(coreHooksOk ? "true" : "false");
         {
             PROCESS_MEMORY_COUNTERS_EX pmc{};
             if (GetProcessMemoryInfo(GetCurrentProcess(),
@@ -532,27 +729,124 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
         return;
     }
 
+
+    // —— Twitch 账号：设备码登录（POST /twitch/login/device → 用户输码 → state 轮询）——
+    if (path.rfind("/twitch/", 0) == 0) {
+        std::string text, clientId;
+        bool hasCfg = ReadTextFile(app.config_path, text);
+        if (hasCfg) clientId = IniGet(text, "twitch", "client_id");
+
+        std::string body;
+        if (method == "POST" && path.rfind("/twitch/login/device", 0) == 0) {
+            std::string err;
+            if (twitchauth::Begin(clientId, err)) {
+                bool ready = false;
+                twitchauth::Device dev; twitchauth::User u; std::string e2;
+                twitchauth::Snapshot(ready, dev, u, e2);
+                body = "{\"ok\":true,\"status\":\"pending\",\"user_code\":\"" + dev.userCode +
+                       "\",\"verify\":\"" + dev.verifyUri + "\",\"interval\":" +
+                       std::to_string(dev.interval) + "}";
+            } else {
+                body = "{\"ok\":false,\"error\":\"" + err + "\"}";
+            }
+        } else if (path.rfind("/twitch/login/state", 0) == 0) {
+            bool ready = false;
+            twitchauth::Device dev; twitchauth::User u; std::string err;
+            twitchauth::Snapshot(ready, dev, u, err);
+            std::string acc, ref;
+            if (twitchauth::ConsumeToken(acc, ref) && hasCfg) {
+                IniSet(text, "twitch", "oauth", acc);
+                IniSet(text, "twitch", "oauth_refresh", ref);
+                if (IniGet(text, "twitch", "channel").empty())
+                    IniSet(text, "twitch", "channel", u.login);
+                if (IniGet(text, "twitch", "owner").empty())
+                    IniSet(text, "twitch", "owner", u.login);
+                WriteTextAtomic(app.config_path, text);
+                chat::SetTwitchAuth(u.login, acc, u.login);
+                L().Info("twitch auth: token saved (login=%s)", u.login.c_str());
+            }
+            body = std::string("{\"ok\":true,\"status\":\"") + twitchauth::StatusText() +
+                   "\",\"ready\":" + (ready ? "true" : "false") +
+                   ",\"user_code\":\"" + dev.userCode +
+                   "\",\"verify\":\"" + dev.verifyUri +
+                   "\",\"interval\":" + std::to_string(dev.interval) +
+                   ",\"user\":{\"login\":\"" + u.login +
+                   "\",\"display\":\"" + u.display +
+                   "\",\"id\":\"" + u.id +
+                   "\",\"avatar\":\"" + u.avatar +
+                   "\"},\"error\":\"" + err + "\"}";
+        } else if (method == "POST" && path.rfind("/twitch/login/cancel", 0) == 0) {
+            twitchauth::Cancel();
+            body = "{\"ok\":true}";
+        } else if (method == "POST" && path.rfind("/twitch/token", 0) == 0) {
+            // 手动贴 token：写入 ini + 热重连（免重启游戏）
+            std::string tok = QueryParam(path, "token");
+            size_t a = tok.find_first_not_of(" \t\r\n");
+            size_t b = tok.find_last_not_of(" \t\r\n");
+            tok = (a == std::string::npos) ? "" : tok.substr(a, b - a + 1);
+            if (tok.empty()) {
+                body = "{\"ok\":false,\"error\":\"token 为空\"}";
+            } else {
+                if (hasCfg) {
+                    IniSet(text, "twitch", "oauth", tok);
+                    WriteTextAtomic(app.config_path, text);
+                }
+                chat::SetTwitchAuth("", tok, "");
+                L().Info("twitch: token set by api (len=%zu)", tok.size());
+                body = "{\"ok\":true}";
+            }
+        } else if (path.rfind("/twitch/state", 0) == 0) {
+            std::string err = twitch::LastError();
+            body = std::string("{\"ok\":true,\"running\":") +
+                   (twitch::Running() ? "true" : "false") +
+                   ",\"joined\":" + (twitch::Joined() ? "true" : "false") +
+                   ",\"has_token\":" + (chat::TwitchHasToken() ? "true" : "false") +
+                   ",\"channel\":\"" + chat::TwitchChannel() +
+                   "\",\"error\":\"" + err + "\"}";
+        } else if (method == "POST" && path.rfind("/twitch/logout", 0) == 0) {
+            twitchauth::Logout();
+            if (hasCfg) {
+                IniSet(text, "twitch", "oauth", "");
+                IniSet(text, "twitch", "oauth_refresh", "");
+                WriteTextAtomic(app.config_path, text);
+            }
+            chat::SetTwitchAuth("", "", "");
+            body = "{\"ok\":true}";
+        } else {
+            body = "{\"ok\":false,\"error\":\"unknown twitch api\"}";
+        }
+        std::string hdr = std::string(kHdrJson);
+        char cl[80];
+        snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+        hdr += cl;
+        SendAll(s, hdr.c_str(), hdr.size());
+        SendAll(s, body.c_str(), body.size());
+        return;
+    }
+
     // 发送弹幕：POST /chat/send?msg=...
     if (method == "POST" && path.rfind("/chat/send", 0) == 0) {
         std::string msg = QueryParam(path, "msg");
+        std::string plat = QueryParam(path, "plat");   // 空 = bili（兼容老调用）
         bool ok = false;
-        std::string err;
+        std::string body;
         if (msg.empty()) {
-            err = "内容为空";
+            body = "{\"ok\":false,\"sent\":{},\"error\":{\"_\":\"内容为空\"}}";
         } else {
             size_t chars = 0;
             for (size_t i = 0; i < msg.size(); ++i) {
                 unsigned char c = (unsigned char)msg[i];
                 if ((c & 0xC0) != 0x80) ++chars;
             }
-            if (chars > 20) {
-                err = "最多 20 个字";
+            // B站弹幕限 20 字；Twitch 限 400，单发 Twitch 时放宽
+            size_t limit = (plat == "twitch") ? 400 : 20;
+            if (chars > limit) {
+                body = std::string("{\"ok\":false,\"sent\":{},\"error\":{\"_\":\"内容太长\"}}");
             } else {
-                ok = bili::SendDanmaku(msg, err);
+                body = chat::SendJson(plat, msg);
+                ok = (body.find("\"ok\":true") != std::string::npos);
             }
         }
-        std::string body = ok ? "{\"ok\":true}"
-                              : ("{\"ok\":false,\"error\":\"" + err + "\"}");
         std::string hdr = std::string(kHdrJson);
         char cl[80];
         snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
@@ -959,6 +1253,70 @@ void HttpServer::ClientLoop(SOCKET s) {
         return;
     }
 
+    // 运行时开关：POST /danmaku/enable | /disable | /toggle —— 真正建连/断连
+    if (method == "POST" && path.rfind("/danmaku/", 0) == 0) {
+        bool ok = false, nowOn = chat::AnyRunning();
+        if (path.rfind("/danmaku/enable", 0) == 0) {
+            chat::SetEnabled(true);
+            ok = true;
+            nowOn = chat::AnyRunning();
+        } else if (path.rfind("/danmaku/disable", 0) == 0) {
+            chat::SetEnabled(false);
+            ok = true;
+            nowOn = false;
+            L().Info("danmaku: stopped by api");
+        } else if (path.rfind("/danmaku/toggle", 0) == 0) {
+            if (chat::AnyRunning()) { chat::SetEnabled(false); nowOn = false; ok = true; }
+            else { chat::SetEnabled(true); nowOn = chat::AnyRunning(); ok = nowOn; }
+        }
+        std::string body = std::string("{\"ok\":") + (ok ? "true" : "false") +
+                           ",\"running\":" + (nowOn ? "true" : "false") + "}";
+        std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                           "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n" + body;
+        SendAll(s, resp.c_str(), resp.size());
+        closesocket(s);
+        return;
+    }
+
+    // 运行时总闸：POST /feature/<name>/{enable,disable,toggle}
+    //   name = scoreboard | danmaku | songrequest | mascot
+    if (method == "POST" && path.rfind("/feature/", 0) == 0) {
+        App& app = App::Get();
+        std::string rest = path.substr(9);                 // "<name>/<action>"
+        size_t slash = rest.find('/');
+        std::string name = (slash == std::string::npos) ? rest : rest.substr(0, slash);
+        std::string act = (slash == std::string::npos) ? "" : rest.substr(slash + 1);
+        auto isOn = [&](std::atomic<bool>& flag) {
+            if (act == "enable") flag.store(true);
+            else if (act == "disable") flag.store(false);
+            else if (act == "toggle") flag.store(!flag.load());
+            return flag.load();
+        };
+        bool ok = true, state = false;
+        if (name == "scoreboard") {
+            state = isOn(app.scoreboard);
+        } else if (name == "danmaku") {
+            state = isOn(app.feat_danmaku);
+            chat::SetEnabled(state);
+            state = chat::AnyRunning();
+        } else if (name == "songrequest") {
+            state = isOn(app.feat_songrequest);
+            app.SetRequestsEnabled(state);
+        } else if (name == "mascot") {
+            state = isOn(app.feat_mascot);
+        } else {
+            ok = false;
+        }
+        std::string body = std::string("{\"ok\":") + (ok ? "true" : "false") +
+                           ",\"name\":\"" + name + "\",\"enabled\":" +
+                           (state ? "true" : "false") + "}";
+        std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                           "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n" + body;
+        SendAll(s, resp.c_str(), resp.size());
+        closesocket(s);
+        return;
+    }
+
     // 运行时开关：POST /songrequest/enable | /disable | /toggle
     if (method == "POST" && path.rfind("/songrequest/", 0) == 0) {
         App& app = App::Get();
@@ -980,33 +1338,6 @@ void HttpServer::ClientLoop(SOCKET s) {
         std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                            "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n" + body;
         SendAll(s, resp.c_str(), resp.size());
-        closesocket(s);
-        return;
-    }
-
-    // POST /dm：油猴脚本转发来的弹幕（纯文本 JSON: {"user":"..","text":".."}）
-    if (method == "POST" && (path == "/dm" || path == "/dm/")) {
-        size_t hdrEnd = req.find("\r\n\r\n");
-        std::string body = (hdrEnd == std::string::npos) ? std::string() : req.substr(hdrEnd + 4);
-        size_t clPos = req.find("Content-Length:");
-        size_t need = 0;
-        if (clPos != std::string::npos) need = (size_t)strtoul(req.c_str() + clPos + 15, nullptr, 10);
-        while (body.size() < need && body.size() < (64 << 10)) {
-            char b[2048];
-            int n = recv(s, b, sizeof(b), 0);
-            if (n <= 0) break;
-            body.append(b, (size_t)n);
-        }
-        if (!body.empty()) {
-            char line[1024];
-            snprintf(line, sizeof(line), "dm: %.800s", body.c_str());
-            L().Info("%s", line);
-        }
-        const char* resp =
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-            "Access-Control-Allow-Origin: *\r\nContent-Length: 11\r\n"
-            "Connection: close\r\n\r\n{\"ok\":true}";
-        SendAll(s, resp, strlen(resp));
         closesocket(s);
         return;
     }
@@ -1059,7 +1390,8 @@ void HttpServer::ClientLoop(SOCKET s) {
 
     if (method != "GET" && method != "HEAD" &&
         !(method == "POST" &&
-          (path.rfind("/chat/send", 0) == 0 || path.rfind("/config/save", 0) == 0))) {
+          (path.rfind("/chat/send", 0) == 0 || path.rfind("/config/save", 0) == 0 ||
+           path.rfind("/danmaku/", 0) == 0 || path.rfind("/feature/", 0) == 0))) {
         SendAll(s, kHdr404, strlen(kHdr404));
         closesocket(s);
         return;

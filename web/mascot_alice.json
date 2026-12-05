@@ -1,0 +1,16 @@
+{
+ "frames": 4,
+ "w": 236,
+ "h": 298,
+ "sheet": "mascot_alice.webp",
+ "durations": [
+  90,
+  80,
+  80,
+  90
+ ],
+ "source": "alice.gif",
+ "mode": "gif",
+ "loopBeats": 1,
+ "naturalMul": 1.0
+}

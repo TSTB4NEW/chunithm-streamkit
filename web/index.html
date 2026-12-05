@@ -59,7 +59,7 @@
     .artist { font-size: 13px; }
     .qminis { flex-basis: 46px; }
     .qmini { width: 46px; height: 44px; flex-basis: 44px; }
-    .qslot.expanded .art { width: 84px; height: 84px; flex-basis: 84px; }
+    .qslot { --qart: 84px; }
     .qslot.expanded .qt { font-size: 17px; }
     .qslot.expanded .qd { font-size: 15px; }
     .qslot.expanded .qexp .er { font-size: 9px; }
@@ -81,7 +81,7 @@
   html.mobile .artist { font-size: 13px; }
   html.mobile .qminis { flex-basis: 46px; }
   html.mobile .qmini { width: 46px; height: 44px; flex-basis: 44px; }
-  html.mobile .qslot.expanded .art { width: 84px; height: 84px; flex-basis: 84px; }
+  html.mobile .qslot { --qart: 84px; }
   html.mobile .qslot.expanded .qt { font-size: 17px; }
   html.mobile .qslot.expanded .qd { font-size: 15px; }
   html.mobile .qslot.expanded .qexp .er { font-size: 9px; }
@@ -206,7 +206,6 @@
     padding: 2px 7px; border-radius: 999px;
     background: rgba(255,255,255,.08); color: #c6cbe0;
   }
-  .badge.demo { background: rgba(255,90,90,.18); color: #ff6a6a; }
   #srbar {
     display: flex; align-items: center;
     padding: 8px 14px 10px;
@@ -504,7 +503,8 @@
     overflow: hidden;
   }
 
-  /* 手机/窄屏：不再按 570px 缩放，直接铺满设备宽度 */
+  /* 手机/窄屏：不再按 570px 缩放，直接铺满设备宽度 */
+
 
   @media (orientation: landscape) and (max-height: 520px) {
     html.mobile #panel { padding: 6px 10px 8px; }
@@ -625,7 +625,6 @@
     padding: 2px 7px; border-radius: 999px;
     background: rgba(255,255,255,.08); color: #c6cbe0;
   }
-  .badge.demo { background: rgba(255,90,90,.18); color: #ff6a6a; }
   #srbar {
     display: flex; align-items: center;
     padding: 8px 14px 10px;
@@ -1052,6 +1051,7 @@
   html.skin-game #queuePanel.off #qchoices { display: none; }
   html.skin-game #queuePanel.off { padding: 0 16px; height: 44px; min-height: 44px; }
   html.skin-game #queuePanel {
+    --qall-t: 58px; --qall-b: 28px; --qall-l: 16px; --qall-r: 16px;
     position: relative; margin: 16px 0 0; padding: 58px 16px 28px;
     border: 3px solid #ffffff; border-radius: 16px;
     background-color: rgba(255,253,253,.46);
@@ -1119,10 +1119,28 @@
   }
   /* 小卡：曲绘铺满整张卡；歌名与难度各自绝对定位在卡片底部，互不影响 */
   html.skin-game .qslot:not(.expanded) { display: block; }
-  html.skin-game .qslot:not(.expanded) .art {
+  /* 小卡：曲绘铺满整张卡。
+     展开/收回**不做尺寸插值** —— 百分比(100%)和 px(112) 混着插值时，中间值会先鼓到一百多再缩回来，
+     看着就是曲绘"抽一下"。改成同一张图两层交叉淡入淡出：封面图淡出、左上角 112px 缩略图淡入，
+     几何完全不动，两个方向都顺。缩略图用 --jkt（JS 写的同一张曲绘地址）。 */
+  html.skin-game .qslot:not(.expanded) .art,
+  html.skin-game .qslot.expanded .art {
     position: absolute; inset: 0; width: auto; height: auto;
     aspect-ratio: auto; flex: none; border-radius: 9px;
   }
+  html.skin-game .qslot .art img { transition: opacity .38s ease; }
+  html.skin-game .qslot.expanded .art img { opacity: 0; }
+  /* 缩略图两个状态都要有这条规则，否则收起时伪元素直接消失（又是瞬切），
+     只有 opacity 在 0/1 之间过渡才是真交叉淡入淡出 */
+  html.skin-game .qslot .art::before {
+    content: ''; position: absolute; left: 9px; top: 9px; width: 112px; height: 112px;
+    border-radius: 7px; background-image: var(--jkt, none);
+    background-size: cover; background-position: center;
+    opacity: 0; transition: opacity .38s ease; pointer-events: none;
+  }
+  html.skin-game .qslot.expanded .art::before { opacity: 1; }
+  html.skin-game .qslot.expanded .art::after { opacity: 0; }
+  html.skin-game .qslot:not(.expanded) .art::after { opacity: 1; transition: opacity .3s ease; }
   html.skin-game .qslot:not(.expanded) .art::after {
     content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 58px;
     background: linear-gradient(180deg, rgba(10,10,14,0) 0%, rgba(10,10,14,.55) 38%, rgba(10,10,14,.88) 100%);
@@ -1140,7 +1158,7 @@
     position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 2;
     height: 16px; line-height: 16px; margin: 0;
   }
-  html.skin-game .qslot:not(.expanded) .qexp { display: none !important; margin: 0; }
+  html.skin-game .qslot:not(.expanded) .qexp { max-height: 0 !important; opacity: 0 !important; margin: 0; }
   /* 删歌按钮：白底圆形，位于封面右上角 */
   html.skin-game .badge.best {
     background: linear-gradient(90deg, #ffd76a, #ffab2e);
@@ -1242,14 +1260,17 @@
     color: #9a94a2;
   }
   html.skin-game .qnone.hidden { display: none; }
+  /* +N› 只是翻页把手，别用主题绿抢眼：灰边灰字 */
   html.skin-game .qmore {
-    border: 3px solid rgba(53,198,176,.38);
+    border: 1px solid rgba(40,36,30,.16);
     border-radius: 12px;
-    background: rgba(255,255,255,.86);
-    color: #2f9b8b; font-size: 14px; font-weight: 900;
-    box-shadow: 0 4px 14px rgba(150,115,95,.14);
+    background: rgba(255,255,255,.82);
+    color: #7a7f8c; font-size: 13px; font-weight: 900;
+    box-shadow: 0 2px 8px rgba(150,115,95,.10);
     backdrop-filter: blur(6px);
+    cursor: pointer;
   }
+  html.skin-game .qmore:hover { color: #23222a; border-color: rgba(40,36,30,.28); }
   html.skin-game .qdel {
     position: absolute; z-index: 6;
     top: 6px; right: 6px; width: 22px; height: 22px;
@@ -1290,21 +1311,6 @@
     background: #ffcf3a; color: #55320a; font-size: 9px; font-weight: 800;
   }
   html.skin-game .qslot .qexp .er-none { color: #8a8290; font-weight: 600; }
-  html.skin-game .qslot .qexp .er-dens { display: flex; align-items: center; gap: 6px; }
-  html.skin-game .qslot .qexp .er-dens .qdb {
-    display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; line-height: 0;
-  }
-  html.skin-game .qslot .qexp .er-dens .qdb i {
-    display: block; width: 3px; border-radius: 1px;
-    background: var(--rc, #9aa3b8); opacity: .85;
-  }
-  html.skin-game .qslot .qexp .er-dens em {
-    font-family: inherit;
-    font-style: normal; font-size: 10px; font-weight: 700;
-    padding: 1px 5px; border-radius: 6px;
-    background: color-mix(in srgb, var(--rc, #9aa3b8) 22%, transparent);
-    color: var(--rc, #9aa3b8);
-  }
   html.skin-game .qslot .qexp .er b {
     color: #a58d97; font-weight: 700; margin-right: 4px;
   }
@@ -1483,6 +1489,8 @@
 
   /* —— 主面板下方的队列区：与主面板共用一张卡 —— */
   .sidecard {
+    position: relative;          /* #qall 是 absolute，没有它就会相对更外层定位 */
+    --qall-t: 10px; --qall-b: 12px; --qall-l: 14px; --qall-r: 14px;
     padding: 10px 14px 12px;
     overflow: hidden;
   }
@@ -1503,9 +1511,12 @@
     padding: 3px 3px 5px;
     background: rgba(255,255,255,.03);
     animation: cardRise .65s cubic-bezier(.2,.8,.2,1);
-    transition: left .70s cubic-bezier(.22,.8,.2,1), top .70s cubic-bezier(.22,.8,.2,1),
-                width .70s cubic-bezier(.22,.8,.2,1), height .70s cubic-bezier(.22,.8,.2,1),
-                transform .70s cubic-bezier(.22,.8,.2,1), opacity .35s ease,
+    /* 0.7s + 一次重排，展开/收回都显得拖；改 0.44s，并把 padding 也纳入过渡，
+       这样卡片长宽和曲绘的位移是同一节奏 */
+    transition: left .6s cubic-bezier(.25,.9,.35,1), top .6s cubic-bezier(.25,.9,.35,1),
+                width .6s cubic-bezier(.25,.9,.35,1), height .6s cubic-bezier(.25,.9,.35,1),
+                padding .6s cubic-bezier(.25,.9,.35,1),
+                transform .6s cubic-bezier(.25,.9,.35,1), opacity .34s ease,
                 border-color .3s ease, box-shadow .3s ease;
     will-change: left, top, width, height, transform;
   }
@@ -1515,29 +1526,44 @@
   .qslot.drag-over {
     box-shadow: 0 0 0 2px #ffcf3a, 0 6px 20px rgba(0,0,0,.5);
   }
+  /* 展开：卡片**不改 display**（原来是 display:flex，类一变内容立刻重排，
+     曲绘从"标题上方"瞬移到左边，看着就是跳一下）。现在曲绘留在流里只变宽高，
+     详情块用绝对定位贴到右边，跳变只剩文字。 */
   .qslot.expanded {
-    display: flex; align-items: center; gap: 12px;
+    display: block;
     padding: 9px; z-index: 30;
     background: rgba(10,12,24,.97);
     box-shadow: 0 8px 24px rgba(0,0,0,.55);
   }
-  .qslot.expanded .art {
-    width: 112px; height: 112px; flex: 0 0 112px; aspect-ratio: auto;
+  .qslot.expanded .art { width: min(100%, var(--qart, 112px)); }
+  .qslot.expanded .qinfo {
+    position: absolute; left: 130px; right: 9px; top: 9px;
+    min-width: 0;
+    animation: qlineIn .3s ease;
   }
-  .qslot.expanded .qinfo { flex: 1 1 auto; min-width: 0; }
   .qslot.expanded .qt { font-size: 17px; line-height: 1.25; min-height: 0; }
   .qslot.expanded .qd { font-size: 14px; margin-top: 4px; }
   .qslot.expanded .qd:empty { display: none; }
-  .qslot.expanded .qexp { display: block; margin-top: 6px; }
-  .qslot.expanded .qt { animation: qlineIn .4s ease; }
+  .qslot.expanded .qexp { max-height: 140px; opacity: 1; margin-top: 6px; }
+  .qslot.expanded .qt { animation: qlineIn .42s ease; }
   @keyframes qlineIn {
     from { opacity: 0; transform: translateY(5px); }
     to { opacity: 1; transform: translateY(0); }
   }
-  .qslot.stacked .qinfo, .qslot.stacked .qdel { display: none; }
+  /* 叠起来的卡只是把文字隐去；用 opacity 而不是 display:none —— display 不能过渡，
+   收回时文字会在半路"啪"地冒出来。透明度还能跟着延迟一起淡回来。 */
+.qslot .qinfo, .qslot .qdel { transition: opacity .24s ease; }
+.qslot.stacked .qinfo, .qslot.stacked .qdel { opacity: 0; pointer-events: none; }
   .qslot.stacked { padding: 3px; }
   .qinfo { min-width: 0; }
-  .qexp { display: none; margin-top: 5px; }
+  /* 详情行原来 display:none，收回时"啪"一下消失（display 不能过渡）。
+     改成 max-height + opacity，展开/收回都是渐显渐隐。 */
+  .qexp {
+    display: block; margin-top: 0;
+    max-height: 0; opacity: 0; overflow: hidden;
+    transition: max-height .46s cubic-bezier(.25,.9,.35,1), opacity .34s ease,
+                margin-top .42s cubic-bezier(.25,.9,.35,1);
+  }
   .qexp .er {
     font-size: 10px; color: #c6cbe0; line-height: 1.5;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1590,8 +1616,14 @@
     background: linear-gradient(135deg, rgba(255,90,90,.08), rgba(180,90,255,.10));
   }
   .qslot .art {
-    position: relative; width: 100%; aspect-ratio: 1 / 1;
+    /* 收起时卡片还在从 317px 往 104px 缩，width:100% 会让曲绘先撑到整张卡宽再缩回去（看着像炸开）。
+       用 min(100%, --qart) 卡住上限：展开态正好 112，收起态最多跟卡片一样宽。 */
+    position: relative; width: min(100%, var(--qart, 112px)); aspect-ratio: 1 / 1;
     border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.06);
+    /* 曲绘自己也要过渡：原来只有卡片在动，曲绘是"跳"到 112 的 */
+    transition: width .6s cubic-bezier(.25,.9,.35,1), height .6s cubic-bezier(.25,.9,.35,1),
+                left .6s cubic-bezier(.25,.9,.35,1), top .6s cubic-bezier(.25,.9,.35,1),
+                border-radius .44s ease;
   }
   .qslot.empty .art { background: rgba(255,255,255,.02); }
   .qslot .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1629,9 +1661,89 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .qslot.diff .qd { color: var(--dc); }
+  /* 点「+N」展开的全部队列：盖在卡片里，滚动看完 */
+  /* 第 5 首起的那一页：像手机左右切页一样滑进来 */
+  .qall {
+    /* 只覆盖卡片区（内容盒），不然第二页会盖住 QUEUE 标题条和底部留白 */
+    position: absolute; z-index: 40;
+    top: var(--qall-t, 0); right: var(--qall-r, 0);
+    bottom: var(--qall-b, 0); left: var(--qall-l, 0);
+    transform: translateX(calc(100% + 48px));   /* 多推 48px，别让左边缘（返回条）在右padding里露头 */
+    transition: transform .32s cubic-bezier(.22,.61,.36,1);
+    pointer-events: none;
+    display: flex; align-items: stretch;
+  }
+  #queuePanel.page2 .qall { transform: translateX(0); pointer-events: auto; }
+  #queuePanel.collapsed #qall, #queuePanel.off #qall, #queuePanel.hidden #qall { display: none; }
+  #queuePanel.page2 .qback { z-index: 2; }
+  #qnormalWrap { transition: transform .32s cubic-bezier(.22,.61,.36,1); }
+  #queuePanel.page2 #qnormalWrap { transform: translateX(-100%); opacity: 0; }
+  #qnormalWrap { transition: transform .32s cubic-bezier(.22,.61,.36,1), opacity .18s ease; }
+  /* 返回条：和 +N 细条同一套外观（灰边灰字），高度与卡片行对齐 */
+  .qback {
+    flex: 0 0 26px; width: 26px; margin: 0; padding: 0;
+    border: 1px solid rgba(40,36,30,.16); border-radius: 12px;
+    background: rgba(255,255,255,.82); color: #7a7f8c;
+    font-size: 15px; font-weight: 900; line-height: 1; cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .qback:hover { color: #23222a; border-color: rgba(40,36,30,.28); }
+  .qrail {
+    flex: 1 1 auto; min-width: 0; display: flex; gap: 10px;
+    padding: 4px 10px 6px 8px; overflow-x: auto; overflow-y: hidden;
+    scroll-behavior: smooth;
+    scrollbar-width: none;            /* 滚条会压在卡片脚上，直接隐掉，用滚轮/拖拽翻 */
+    -ms-overflow-style: none;
+  }
+  .qrail::-webkit-scrollbar { width: 0; height: 0; }
+  .qrail .qslot {
+    position: relative !important; left: auto !important; top: auto !important;
+    flex: 0 0 96px; width: 96px !important; height: 156px !important;
+  }
+  .qrail-empty { margin: auto; font-size: 12px; color: #9aa3b2; }
+  .qall-h { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 8px;
+    position: sticky; top: 0; z-index: 2;
+    background: linear-gradient(rgba(250,251,253,.96), rgba(250,251,253,.86) 70%, rgba(250,251,253,0));
+    backdrop-filter: blur(2px); }
+  .qall-h b { font-size: 11.5px; font-weight: 900; letter-spacing: .4px; color: #5d5a63; }
+  .qall-h span { font-size: 10.5px; font-weight: 700; color: #9b9ea6; }
+  /* 收起按钮：面板盖住了 +N，没有它就回不去 */
+  .qall-x { margin-left: auto; flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
+    border: 1px solid rgba(40,36,30,.14); border-radius: 7px; background: rgba(255,255,255,.9);
+    color: #6b6b75; font-size: 14px; font-weight: 700; line-height: 20px; cursor: pointer; }
+  .qall-x:hover { background: #fff; color: #23222a; }
+  .qa-row.dragging { opacity: .45; }
+  .qa-row.drag-over { border-color: #ffcf3a; box-shadow: 0 0 0 1px #ffcf3a; }
+  .qa-del { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px;
+    background: rgba(0,0,0,.05); color: #9b9ea6; font-size: 13px; line-height: 20px; cursor: pointer;
+    opacity: 0; transition: opacity .15s; }
+  .qa-row:hover .qa-del { opacity: 1; }
+  .qa-del:hover { background: #ff5a5a; color: #fff; }
+  /* 两行式：上面曲名，下面点歌人 + 难度定数；窄卡片里不再挤成一行 */
+  .qa-row {
+    display: grid; grid-template-columns: 16px 30px minmax(0, 1fr) 18px;
+    grid-template-rows: auto auto; column-gap: 8px; row-gap: 1px;
+    padding: 7px 9px; margin-bottom: 6px; border-radius: 10px;
+    background: rgba(255,255,255,.84); border: 1px solid rgba(40,36,30,.10);
+    box-shadow: 0 2px 6px rgba(150,120,100,.07);
+    transition: background .15s, box-shadow .15s, transform .15s;
+  }
+  .qa-row:hover { background: #fff; box-shadow: 0 3px 10px rgba(150,120,100,.14); }
+  .qa-row .n { grid-area: 1 / 1 / 3 / 2; align-self: center; text-align: right;
+    font-size: 10.5px; font-weight: 900; color: #b3b8c4; }
+  .qa-row img { grid-area: 1 / 2 / 3 / 3; align-self: center;
+    width: 30px; height: 30px; border-radius: 7px; object-fit: cover; }
+  .qa-row .t { grid-area: 1 / 3 / 2 / 4; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 800; color: #23222a; }
+  .qa-row .meta { grid-area: 2 / 3 / 3 / 5; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .qa-row .d { flex: 0 0 auto; font-size: 10px; font-weight: 900; letter-spacing: .3px; }
+  .qa-row .u { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-size: 10px; font-weight: 700; color: #9b9ea6; }
+
   /* 队列超出 4 首时的 +N 小栏：亚克力模糊 */
   .qmore {
     position: absolute; right: 0; top: 0; width: 30px; height: 166px;
+    transition: opacity .26s ease;
     display: flex; align-items: center; justify-content: center;
     border: 3px solid rgba(255,255,255,.28);
     border-radius: 10px;
@@ -1760,6 +1872,17 @@
   #qmsg.ask { color: #9fc3ff; }
   #qmsg.hidden { display: none; }
 
+  /* 插件没真正生效时的常驻提示（OBS 里也可见；?nohint=1 关闭） */
+  #pluginHint {
+    position: fixed; left: 50%; top: 8px; transform: translateX(-50%);
+    z-index: 300; max-width: 92%; padding: 7px 12px; border-radius: 8px;
+    background: rgba(122, 22, 26, .93); color: #ffdede;
+    border: 1px solid rgba(255, 122, 122, .45);
+    font-size: 12px; line-height: 1.55; text-align: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  }
+  #pluginHint.hidden { display: none; }
+
   #tip {
     position: fixed; left: 0; top: 0; z-index: 200;
     min-width: 160px; max-width: 240px;
@@ -1778,16 +1901,6 @@
   #tip .tr { display: flex; gap: 6px; color: #c6cbe0; }
   #tip .tr b { color: #7f88a3; font-weight: 600; min-width: 34px; }
   #tip .td { margin-top: 5px; color: #ffcf3a; }
-  /* 删歌按钮：白底圆形，位于封面右上角 */
-  html.skin-game .qmore {
-    border: 3px solid rgba(53,198,176,.38);
-    border-radius: 12px;
-    background: rgba(255,255,255,.86);
-    color: #2f9b8b; font-size: 14px; font-weight: 900;
-    box-shadow: 0 4px 14px rgba(150,115,95,.14);
-    backdrop-filter: blur(6px);
-  }
-
   /* SCORE 卡：分数垂直居中放大；评级 + COMBO 在左下角 */
   html.skin-game .scoreline {
     padding: 0; height: 218px;
@@ -2071,6 +2184,46 @@
     background: #fff; box-shadow: 0 2px 6px rgba(20,20,24,.20);
   }
 
+
+
+  /* FAST/LATE 关闭时：柱子与快慢数字整体隐藏，判定四数照常 */
+  #jchart.nofl .jbar, #jchart.nofl .jn,
+  #jchart.nofl .jfoot { display: none !important; }
+
+  /* 连击 hook 关闭：COMBO 整块不显示 */
+  html.nocombo .combo { display: none !important; }
+
+  /* 分开控制：评级（AA/SSS）与达成徽章（AJ/AJC/FC）各自开关 */
+  html.norank .rankbox { display: none !important; }
+  html.nobadge .cmslot { display: none !important; }
+
+  /* 整卡隐藏：SCORE 卡 / JUDGE 卡 */
+  html.noscore .scoreline { display: none !important; }
+  html.nojudge .judges { display: none !important; }
+
+  /* 预览精简模式：停掉所有动画/过渡，减少合成开销 */
+  html.lite *, html.lite *::before, html.lite *::after {
+    animation: none !important; transition: none !important;
+  }
+
+  /* 歌曲信息：最佳成绩徽章 / 曲绘各自可关 */
+  html.nobest .badge.best { display: none !important; }
+  html.nojacket .jacket { display: none !important; }
+  /* 点歌卡预览的内容开关（启动器控制盘） */
+  html.noqart .qslot .art { display: none !important; }
+  html.noqart .qslot { padding-top: 6px; }
+  html.noqdiff .qslot .qd { display: none !important; }
+  html.nojacket .standbyart { display: grid !important; }
+
+  /* 关掉「显示歌曲信息」：整块连占位一起消失 */
+  html.nosong .song { display: none !important; }
+
+  /* 难度色块（BASIC/ADV/EXP/MASTER/ULTIMA 那条）单独可关 */
+  html.nodiffbar .diffrow { display: none !important; }
+
+  /* 队列没满时不要摆那几个空的黑盒子（以前演示数据永远是 4 首，看不出来） */
+  .qslot.empty { background: none !important; border-color: transparent !important;
+    box-shadow: none !important; visibility: hidden; }
 </style>
 </head>
 <body>
@@ -2114,8 +2267,7 @@
         <div class="title" id="title">WAITING FOR SELECT</div>
         <div class="artist" id="artist">等待选曲</div>
         <div class="badges">
-          <span class="badge demo" id="demobadge" style="display:none">DEMO</span>
-          <span class="badge best" id="bestbadge" style="display:none"></span>
+                    <span class="badge best" id="bestbadge" style="display:none"></span>
         </div>
         <div class="diffrow" id="diffrow"></div>
       </div>
@@ -2175,14 +2327,20 @@
   <div id="queuePanel" class="sidecard hidden">
     <i class="shine"></i><div id="qnormalWrap">
       <div id="qnormal" class="qgrid"></div>
-      <div id="qnone" class="qnone hidden">暂无点歌 · 在聊天框发送曲名即可点歌</div>
+      <div id="qnone" class="qnone hidden">暂无点歌 · 在聊天框发「点歌 曲名」</div>
     </div>
     <div id="qselect" class="qselect hidden">
       <div id="qminis" class="qminis"></div>
       <div id="qchoices" class="qchoices"></div>
     </div>
+    <div id="qall" class="qall">
+      <button class="qback" id="qallBack" type="button" title="返回">‹</button>
+      <div class="qrail" id="qallRail"></div>
+    </div>
     <div id="qmsg" class="hidden"></div>
   </div>
+
+  <div id="pluginHint" class="hidden"></div>
 
   <div id="mobileChat" class="mobileChat">
     <div class="mc-head"><span>弹幕</span><em>发送请遵守直播间规则</em></div>
@@ -2201,8 +2359,121 @@
 (function () {
   'use strict';
   // 皮肤：默认 game（游戏字体 + 彩色判定条），?skin=classic 为原版
-  var SKIN_CLASSIC = location.search.indexOf('skin=classic') >= 0;
-  if (!SKIN_CLASSIC) document.documentElement.className += ' skin-game';
+  // FAST/LATE 是否启用：?nofast=1 或 /state features.fastlate=false
+  var NO_FL = /[?&]nofast=1/.test(location.search);
+  var NO_COMBO = /[?&]nocombo=1/.test(location.search);
+  if (NO_COMBO) document.documentElement.classList.add('nocombo');
+  // 预览用：?lite=1 关掉动画并放慢假数据节奏，降低 CPU 占用
+  var LITE = /[?&]lite=1/.test(location.search);
+  if (LITE) document.documentElement.classList.add('lite');
+  if (/[?&]nobest=1/.test(location.search)) document.documentElement.classList.add('nobest');
+  if (/[?&]nojacket=1/.test(location.search)) document.documentElement.classList.add('nojacket');
+if (/[?&]noqart=1/.test(location.search)) document.documentElement.classList.add('noqart');
+if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.add('noqdiff');
+  if (/[?&]nosong=1/.test(location.search)) document.documentElement.classList.add('nosong');
+  if (/[?&]nodiffbar=1/.test(location.search)) document.documentElement.classList.add('nodiffbar');
+  var NO_RANK = /[?&]norank=1/.test(location.search);
+  if (NO_RANK) document.documentElement.classList.add('norank');
+  var NO_BADGE = /[?&]nobadge=1/.test(location.search);
+  if (NO_BADGE) document.documentElement.classList.add('nobadge');
+  if (/[?&]noscore=1/.test(location.search)) document.documentElement.classList.add('noscore');
+  if (/[?&]nojudge=1/.test(location.search)) document.documentElement.classList.add('nojudge');
+
+  /* 启动器里的「显示 xx」开关：写同目录的 ui-flags.json，这里每 5 秒跟一次。
+     以前只有 URL 参数，而 OBS 源地址是固定的 → 开关对实际画面无效。 */
+  (function () {
+    var MAP = {
+      songinfo: 'nosong', jacket: 'nojacket', best: 'nobest', diffbar: 'nodiffbar',
+      rank: 'norank', badge: 'nobadge', scorecard: 'noscore', judgecard: 'nojudge'
+    };
+    function applyFlags(f) {
+      if (!f) return;
+      for (var k in MAP) {
+        if (f[k] === false) document.documentElement.classList.add(MAP[k]);
+        else document.documentElement.classList.remove(MAP[k]);
+      }
+      var qp = document.getElementById('queuePanel');
+      if (qp && f.queue === false) qp.classList.add('hidden');
+    }
+    function loadFlags() {
+      fetch('ui-flags.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(applyFlags)
+        .catch(function () {});
+    }
+    loadFlags();
+    setInterval(loadFlags, 5000);
+  })();
+
+  var ONLY_MODE = (/[?&]only=(queue|board)/.exec(location.search) || [])[1] || '';
+  if (ONLY_MODE) {
+    var st0 = document.createElement('style');
+    st0.textContent = 'html.only-board #queuePanel{width:100% !important;box-sizing:border-box}' +
+                      'html.only-board body,html.only-board{background:transparent}' +
+                      'html.only-board #queuePanel .qgrid{width:100% !important}';
+    (document.head || document.documentElement).appendChild(st0);
+  }
+  var ONLY_QUEUE = ONLY_MODE === 'queue';
+  if (ONLY_MODE) document.documentElement.classList.add('only-' + ONLY_MODE);
+
+/* 只渲染点歌卡（启动器预览用）：把 #queuePanel 从 #stack 里摘出来，页面尺寸=卡片尺寸。
+   这样做不碰布局 CSS，卡片还是由页面自己的 JS 量宽/摆 tile。 */
+(function () {
+  if (!ONLY_MODE) return;
+  function isolate() {
+    var st = document.getElementById('stack');
+    var target;
+    if (ONLY_MODE === 'board') {
+      // 计分板：保留 #stack 这层"卡片外壳"（背景板 / 圆角 / 阴影都在它身上），
+      // 只把高度收到内容，别再把壳扔掉
+      target = st;
+      if (!target) return;
+      target.style.height = 'auto';
+      target.style.width = '570px';
+      if (target.parentNode !== document.body) document.body.appendChild(target);
+      st.style.display = '';
+    } else {
+      target = document.getElementById('queuePanel');
+      if (!target || !st) return;
+      target.classList.remove('hidden');
+      target.style.margin = '0';
+      target.style.width = '532px';
+      if (target.parentNode !== document.body) document.body.appendChild(target);
+    }
+    // 点歌卡模式：#stack 只隐藏不删除（页面 JS 还在引用它，删了会抛异常）
+    if (ONLY_MODE === 'queue') st.style.display = 'none';
+    document.documentElement.style.background = 'transparent';
+    document.body.style.cssText += ';background:transparent;margin:0;padding:0;overflow:hidden' +
+      (ONLY_MODE === 'queue' ? ';width:532px' : '');
+    var b = document.getElementById('brand'); if (b) b.remove();
+    var tip = document.getElementById('tip'); if (tip) tip.remove();
+    function sync() {
+      var h = target.offsetHeight, w = target.offsetWidth;
+      // 点歌卡模式需要把 body 收紧；计分板模式不能改 body 高度（会和页面自身的 100vh 形成反馈）
+      if (ONLY_MODE === 'queue') {
+        document.body.style.height = h + 'px';
+        document.documentElement.style.height = h + 'px';
+      }
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ csk: 'preview-height', mode: ONLY_MODE, h: h, w: w }, '*');
+        }
+      } catch (e) {}
+    }
+    sync();
+    setTimeout(function () { window.dispatchEvent(new Event('resize')); sync(); }, 300);
+    setTimeout(sync, 1200);
+    setInterval(sync, 800);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', isolate);
+  else isolate();
+  window.addEventListener('load', isolate);
+})();
+
+  var skinM = /[?&]skin=([a-z]+)/.exec(location.search);
+  var SKIN = skinM ? skinM[1] : 'game';
+  var SKIN_CLASSIC = SKIN === 'classic';
+  if (!SKIN_CLASSIC) document.documentElement.className += ' skin-' + SKIN;
   // 原版皮肤保留 EARLY 文案；game 皮肤用游戏里的 FAST
   if (SKIN_CLASSIC) {
     var fastChip = document.querySelector('.flchip.fast');
@@ -2239,26 +2510,16 @@
   var qEls = {}, qSlots = [], qMoreEl = null;
   var tipEl = $('tip'), dragState = null, dragGuardUntil = 0;
   var lastQueueItems = [], queueHoverId = 0, queueFan = false, queueFanTimer = 0;
+  /* 收回分两步，正好是展开的反过来：
+     1) 先把扇形收起来（旋转/错开回到叠在一起的位置），大卡还没动
+     2) 大卡缩回格子，旁边卡同时回位  */
+  var queueClosing = 0, queueClosingId = 0, queueCloseTimer = 0;
   var currentPlayDiff = -1;
   var lastSelectSig = '';
   var lastQueueSig = null;
   // 账号历史成绩表（由服务器导出文件转换，键 = 歌曲id_难度）
   var BEST = null;
   var PLAYS = null;              // 本机游玩记录（插件写 plays.json）
-  var DENSITY = null;           // 谱面密度（懒加载，紧凑编码）
-  var DENSITY_LABS = [];        // 标签表（density.json 的 _l 字段）
-  var densityLoading = false;
-  function ensureDensity() {
-    if (DENSITY || densityLoading) return;
-    densityLoading = true;
-    fetch('density.json').then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (!j) return;
-        DENSITY_LABS = j._l || [];
-        DENSITY = j;
-        lastQueueSig = null;     // 触发重绘，补上密度行
-      }).catch(function () {});
-  }
   var HARVEST = null;            // 从游戏内存采集的全量成绩（插件写 harvest.json）
   function bestOf(musicId, diff) {
     var k = musicId + '_' + diff;
@@ -2355,7 +2616,17 @@
     if (!jk) return;
     jk.addEventListener('error', function () {
       var mid = jk.getAttribute('data-mid');
-      if (!mid || jk.getAttribute('data-retry')) return;
+      if (!mid || jk.getAttribute('data-retry')) {
+        // 重试也失败（或没有曲目号）：用占位图顶上，别留一个坏图标
+        if (window.__DEMO_JACKET) {
+          jk.onerror = null;
+          jk.setAttribute('data-retry', '2');
+          jk.src = window.__DEMO_JACKET;
+        } else {
+          jk.style.visibility = 'hidden';
+        }
+        return;
+      }
       jk.setAttribute('data-retry', '1');
       jk.src = API + '/jacket/' + mid + '.png?r=' + Date.now();
     });
@@ -2667,6 +2938,9 @@
     el.appendChild(sp);
     requestAnimationFrame(function () {
       if (!el.isConnected) return;
+      // 布局没量出来时 clientWidth 可能是 0，over 会被算成"整段宽度"，
+      // 于是标题被推进无限滚动、永远滚在视野外 —— 表现就是"只有图没有字"。
+      if (el.clientWidth < 20) return;
       var over = sp.scrollWidth - el.clientWidth;
       if (over > 4) {
         var dur = Math.max(5, Math.min(16, (over + 20) / 30));
@@ -2819,7 +3093,7 @@
 
     var jk = $('jacket');
     if (song.known && g.music_id > 0) {
-      var want = API + '/jacket/' + g.music_id + '.png';
+      var want = API + '/jacket/' + g.music_id + '.png?v=2';
       if (jk.getAttribute('data-mid') !== String(g.music_id)) {
         jk.setAttribute('data-mid', String(g.music_id));
         jk.removeAttribute('data-retry');
@@ -2978,7 +3252,10 @@
       return;
     }
     if (qnoneEl) qnoneEl.classList.add('hidden');
-    var W = qnormalEl.clientWidth || 542;
+    // 面板还没显示时 clientWidth 是 0，千万别拿 542 当 fallback 硬算：
+    // 那样卡片会按假宽度排布，第 4 张直接顶到 +N 细条底下（右边被吃掉一块）。
+    var W = qnormalEl.clientWidth;
+    if (!W) return;                      // 等 ResizeObserver 带回真实宽度再排
     var H = 166, gap = 10;
     var more = lastQueueItems.length > 4;
     var cardW = Math.floor((W - 3 * gap - (more ? 34 : 0)) / 4);
@@ -2992,11 +3269,16 @@
       if (!found) { queueHoverId = 0; hover = 0; }
     }
     var other = 0;
+    var maxFanDelay = 0;
+    for (var mf = 0; mf < qnormalEl.children.length; ++mf) {
+      var md = qnormalEl.children[mf].__fanDelay || 0;
+      if (md > maxFanDelay) maxFanDelay = md;
+    }
     for (var i = 0; i < 4; ++i) {
       var el = qnormalEl.children[i];
       if (!el) continue;
       var isCard = el.dataset && el.dataset.reqId;
-      if (isCard && Number(el.dataset.reqId) === hover) {
+      if (isCard && hover && Number(el.dataset.reqId) === hover) {
         el.classList.add('expanded');
         el.classList.remove('stacked');
         if (el._qtext) requestAnimationFrame(function(){ setQueueTitle(el.querySelector('.qt'), el._qtext); });
@@ -3020,7 +3302,7 @@
         var j = other++;
         el.classList.add('fan');
         if (j > 0) el.classList.add('stacked'); else el.classList.remove('stacked');
-        var fanStep = 50;
+        var fanStep = 80;
         var left = W - cardW - 10 - (queueFan ? j * 10 : 0);
         var top = 2 + (queueFan ? j * 4 : 0);
         el.style.left = left + 'px';
@@ -3031,40 +3313,151 @@
         el.style.zIndex = String(12 - j);
         el.style.opacity = '1';
         el.style.pointerEvents = 'none';
-        el.style.transitionDelay = queueFan ? (j * fanStep) + 'ms' : '0ms';
+        // 展开时记下这张卡的延迟；收回时要用它反序，所以只有展开时才写
+        if (queueFan) el.__fanDelay = j * fanStep;
+        el.style.transitionDelay = (queueFan ? (el.__fanDelay || 0) : 0) + 'ms';
       } else {
+        // 收回：这一帧只把目标改回格子，但延迟用展开时的表**反过来**（展开时先动的后回），
+        // 展开的那张卡因为 __fanDelay=0 自然变成最后一个收，正好和"先长大、后扇开"对称
+        var closing = queueFan;
+        var wasExpanded = el.classList.contains('expanded');
         el.classList.remove('expanded');
-        el.classList.remove('stacked');
-        el.classList.remove('fan');
+        if (!closing) {
+          el.classList.remove('stacked');
+          el.classList.remove('fan');
+        }
         el.style.left = (i * (cardW + gap)) + 'px';
         el.style.top = '0px';
         el.style.width = cardW + 'px';
         el.style.height = H + 'px';
         el.style.transform = '';
-        el.style.zIndex = '1';
+        el.style.zIndex = (closing && wasExpanded) ? '30' : (closing ? String(12 - i) : '1');
         el.style.opacity = '1';
         el.style.pointerEvents = 'auto';
-        el.style.transitionDelay = '0ms';
+        el.style.transitionDelay = closing ? Math.max(0, maxFanDelay - (el.__fanDelay || 0)) + 'ms' : '0ms';
       }
     }
     if (qMoreEl) {
       qMoreEl.style.right = '0px';
       qMoreEl.style.top = '0px';
       qMoreEl.style.height = H + 'px';
-      qMoreEl.style.opacity = hover ? '0' : '1';
-      qMoreEl.style.pointerEvents = hover ? 'none' : 'auto';
+      // 收回时不能一上来就冒出来：等卡片快归位了再淡入
+      qMoreEl.style.transitionDelay = queueClosing ? '520ms' : '0ms';
+      qMoreEl.style.opacity = '1';        // 翻页把手，任何状态都留着，不然没法翻页
+      qMoreEl.style.pointerEvents = 'auto';
+      qMoreEl.style.zIndex = '32';
     }
+  }
+
+  // 宽度变化（面板从 hidden 变可见、OBS 源改尺寸、启动器预览缩放）都要重排一次，
+  // 否则会一直用"隐藏时算出来的 0 宽"排出的旧位置
+  (function () {
+    if (!window.ResizeObserver || !qnormalEl) return;
+    var pend = 0;
+    var ro = new ResizeObserver(function () {
+      if (pend) return;
+      pend = requestAnimationFrame(function () { pend = 0; layoutQueue(); });
+    });
+    ro.observe(qnormalEl);
+  })();
+
+  /* +N：点开看整个队列，再点一次收起 */
+  var qallEl = document.getElementById('qall');
+  var qallRailEl = document.getElementById('qallRail');
+  function buildQall() {
+    if (!qallEl || !qallRailEl) return;
+    // 第 5 首起，竖版歌曲卡横向排列，滚轮左右滚
+    var keepScroll = qallRailEl.scrollLeft;
+    qallRailEl.innerHTML = '';
+    var rest = lastQueueItems.slice(4);
+    if (!rest.length) {
+      qallRailEl.innerHTML = '<div class="qrail-empty">没有更多了</div>';
+      return;
+    }
+    for (var ri = 0; ri < rest.length; ++ri) {
+      var card = newCard();
+      card.style.position = 'relative';
+      card.style.left = '0';
+      card.style.top = '0';
+      renderCard(card, rest[ri]);
+      qallRailEl.appendChild(card);
+    }
+    if (keepScroll) qallRailEl.scrollLeft = keepScroll;
+    return;
+  }
+
+  /* 第二页：+N› 翻开「第 5 首起」，‹ 翻回。之前只有调用没有定义，点了等于空转 */
+  function qallOpen() { return !!(queuePanel && queuePanel.classList.contains('page2')); }
+  function toggleQall(force) {
+    if (!queuePanel) return;
+    var open = (typeof force === 'boolean') ? force : !qallOpen();
+    if (open) {
+      buildQall();
+      if (qallRailEl) qallRailEl.scrollLeft = 0;
+      queuePanel.classList.add('page2');
+    } else {
+      queuePanel.classList.remove('page2');
+    }
+  }
+  (function () {
+    var back = document.getElementById('qallBack');
+    if (back) back.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleQall(false);
+    });
+    // 横排卡：竖向滚轮也能左右滚，像手机切页
+    if (qallRailEl) qallRailEl.addEventListener('wheel', function (e) {
+      var d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (!d) return;
+      qallRailEl.scrollLeft += d;
+      e.preventDefault();
+    }, { passive: false });
+  })();
+
+  // 卡上的删除按钮：rail 里的卡不在 qnormalEl 里，单独委托一份
+  if (qallRailEl) {
+    qallRailEl.addEventListener('click', function (e) {
+      var del = e.target.closest ? e.target.closest('.qdel') : null;
+      if (!del) return;
+      e.stopPropagation();
+      var card = del.closest('.qslot');
+      var id = card && card.dataset.reqId;
+      if (!id) return;
+      postAction('/queue/remove?id=' + encodeURIComponent(id));
+      setTimeout(buildQall, 220);
+    });
   }
 
   function closeQueueHover(fast) {
     if (!queueHoverId) return;
-    queueHoverId = 0;
-    queueFan = false;
     clearTimeout(queueFanTimer);
-    if (fast) qnormalEl.classList.add('fast');
-    else qnormalEl.classList.remove('fast');
+    clearTimeout(queueCloseTimer);
+    if (fast) {
+      queueHoverId = 0;
+      queueClosing = 0;
+      queueClosingId = 0;
+      queueFan = false;
+      qnormalEl.classList.add('fast');
+      layoutQueue();
+      queueCloseTimer = setTimeout(function () {
+        qnormalEl.classList.remove('fast');
+        layoutQueue();
+      }, 260);
+      return;
+    }
+    // 单步收回：一次性回到格子，但延迟表取反序（展开时后动的先走），
+    // 大卡 __fanDelay=0 → 反序后变成最大延迟，正好最后一个收
+    queueClosing = 1;
+    queueClosingId = queueHoverId;
+    queueHoverId = 0;
     layoutQueue();
-    if (fast) setTimeout(function () { qnormalEl.classList.remove('fast'); }, 240);
+    queueCloseTimer = setTimeout(function () {
+      if (queueHoverId) return;          // 期间又点开了别的卡
+      queueClosing = 0;
+      queueClosingId = 0;
+      queueFan = false;
+      layoutQueue();
+    }, 900);
   }
 
   qchoicesEl.addEventListener('mouseover', function (e) {
@@ -3125,6 +3518,8 @@
     dragState = null;
   });
   qnormalEl.addEventListener('click', function (e) {
+    var more = e.target.closest ? e.target.closest('.qmore') : null;
+    if (more) { e.stopPropagation(); toggleQall(); return; }
     if (Date.now() < dragGuardUntil) return;
     var b = e.target.closest ? e.target.closest('.qdel') : null;
     if (b) {
@@ -3143,15 +3538,60 @@
     }
     queueHoverId = id;
     queueFan = false;
+    queueClosing = 0;
+    queueClosingId = 0;
     clearTimeout(queueFanTimer);
+    clearTimeout(queueCloseTimer);
+    armQueueIdle();
     layoutQueue();
     queueFanTimer = setTimeout(function () {
       if (queueHoverId === id) {
         queueFan = true;
         layoutQueue();
       }
-    }, 440);
+    }, 600);
   });
+
+  // 悬停展开偶发卡死（鼠标移出 iframe 时收不到 mouseleave）→ 空闲自动复位
+  var queueIdleTimer = 0, queueLeaveTimer = 0;
+  function armQueueIdle() {
+    clearTimeout(queueIdleTimer);
+    // 展开详情是"阅读态"，别 4 秒就自己收：指针一动就续期，真的没人管了才收
+    queueIdleTimer = setTimeout(function () {
+      if (queueHoverId) closeQueueHover(false);
+    }, 12000);
+  }
+  function cancelQueueLeave() {
+    if (queueLeaveTimer) { clearTimeout(queueLeaveTimer); queueLeaveTimer = 0; }
+  }
+  queuePanel.addEventListener('mousemove', function () {
+    cancelQueueLeave();
+    if (queueHoverId) armQueueIdle();
+  });
+  queuePanel.addEventListener('mouseenter', cancelQueueLeave);
+  queuePanel.addEventListener('mouseleave', function (e) {
+    if (!queueHoverId) return;
+    // 卡片重排/展开动画时浏览器偶尔会补发一次假的 mouseleave：指针其实还在卡片里，直接忽略
+    var r = queuePanel.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    cancelQueueLeave();
+    // 真离开也别"啪"一下弹回去：留 600ms 缓冲，指针回来就撤销
+    queueLeaveTimer = setTimeout(function () {
+      queueLeaveTimer = 0;
+      if (queueHoverId) closeQueueHover(false);
+    }, 600);
+  });
+  // 失焦（OBS 预览里把鼠标移出源、启动器预览切到别的控件）也走同一条缓冲，
+  // 之前这里是"立刻收回"，表现就是刚点开的详情一移开鼠标就闪没了
+  window.addEventListener('blur', function () {
+    if (!queueHoverId) return;
+    cancelQueueLeave();
+    queueLeaveTimer = setTimeout(function () {
+      queueLeaveTimer = 0;
+      if (queueHoverId) closeQueueHover(false);
+    }, 600);
+  });
+  window.addEventListener('focus', cancelQueueLeave);
 
   // 候选拖拽排序 / 删除
   qchoicesEl.addEventListener('dragstart', function (e) {
@@ -3217,7 +3657,10 @@
     if (im.getAttribute('data-id') !== String(it.song_id)) {
       im.style.display = '';
       im.setAttribute('data-id', it.song_id);
-      im.src = API + '/jacket/' + it.song_id + '.png';
+      var jurl = API + '/jacket/' + it.song_id + '.png?v=2';
+      im.src = jurl;
+      // 展开态的缩略图是伪元素画的，用同一个地址，避免多请求一次
+      card.style.setProperty('--jkt', 'url("' + jurl + '")');
     }
     setQueueTitle(card.querySelector('.qt'), it.title || '');
     var qd = card.querySelector('.qd');
@@ -3262,19 +3705,7 @@
       if (it.genre) eh += '<div class="er"><b>分类</b>' + escHtml(it.genre) + '</div>';
       if (it.user) eh += '<div class="er"><b>点歌</b>' + escHtml(it.user) + '</div>';
       if (diff >= 0) {
-        var dens = DENSITY ? DENSITY[(it.song_id | 0) + '_' + diff] : null;
-        if (typeof dens === 'string' && dens.length >= 21) {
-          var bars = '';
-          for (var bi = 0; bi < 10; ++bi) {
-            var hv = parseInt(dens.substr(bi * 2, 2), 16) || 0;
-            bars += '<i style="height:' + Math.max(10, hv) + '%"></i>';
-          }
-          var dlab = DENSITY_LABS[parseInt(dens.charAt(20), 10)] || '';
-          eh = '<div class="er er-dens"><b>密度</b><span class="qdb">' + bars +
-               '</span><em>' + dlab + '</em></div>' + eh;
-        } else if (!DENSITY && diff >= 0) {
-          ensureDensity();          // 首次展开时才拉取
-        }
+        // 密度条不再放进卡片详情（详情只留 曲师 / 版本 / 分类 / 点歌 / BEST）
         var be = bestOf(it.song_id, diff);
         if (be) {
           eh = '<div class="er er-best"><b>BEST</b>' + fmtScore(be[0]) +
@@ -3338,12 +3769,17 @@
         qMoreEl = document.createElement('div');
         qMoreEl.className = 'qmore';
       }
-      qMoreEl.textContent = '+' + more;
+      qMoreEl.textContent = '+' + more + '›';
       if (qnormalEl.lastChild !== qMoreEl) qnormalEl.appendChild(qMoreEl);
     } else if (qMoreEl && qMoreEl.parentNode) {
       qMoreEl.parentNode.removeChild(qMoreEl);
     }
     layoutQueue();
+    // 第二页跟着队列走：开着就重绘，掉到 4 首以下就自动翻回去
+    if (qallOpen()) {
+      if (items.length > 4) buildQall();
+      else toggleQall(false);
+    }
   }
 
   function startChoiceScroll(track, total) {
@@ -3406,7 +3842,7 @@
       m.classList.toggle('ultima', diff === 4);
       if (diff >= 0 && diff < 6) m.classList.add('d' + diff);
       var mi = document.createElement('img');
-      mi.src = API + '/jacket/' + it.song_id + '.png';
+      mi.src = API + '/jacket/' + it.song_id + '.png?v=2';
       mi.alt = '';
       m.appendChild(mi);
       qminisEl.appendChild(m);
@@ -3441,7 +3877,7 @@
       num.className = 'num';
       num.textContent = (i + 1);
       var img = document.createElement('img');
-      img.src = API + '/jacket/' + c.song_id + '.png';
+      img.src = API + '/jacket/' + c.song_id + '.png?v=2';
       img.alt = '';
       var info = document.createElement('div');
       info.className = 'cinfo';
@@ -3577,6 +4013,8 @@
 
   // 窄窗口自适应：整体缩放，避免 OBS 源过窄时布局崩掉
   (function () {
+    // 预览隔离模式（only=board / only=queue）由宿主统一缩放，页面别再自己 zoom 一次
+    if (ONLY_MODE) return;
     var BASE = 586;
     function fit() {
       var w = window.innerWidth;
@@ -3594,6 +4032,8 @@
 
   function applyQueue(r, p) {
     if (window.__qdemo && !(r && r.__demo)) return; // 调试：忽略真实状态
+    // 启动器「显示点歌卡」关掉时，整块点歌板不出现（?noqueue=1）
+    if (location.search.indexOf('noqueue=1') >= 0) { queuePanel.classList.add('hidden'); return; }
     if (location.search.indexOf('board=1') >= 0 && location.search.indexOf('qdemo=1') < 0) { queuePanel.classList.remove('hidden'); return; }
     // 关闭点歌时不隐藏整张卡，否则卡里的开关会跟着消失、再也点不开
     if (!r || !r.enabled) {
@@ -3604,6 +4044,8 @@
     }
     queuePanel.classList.remove('hidden');
     queuePanel.classList.remove('off');
+    var wasHidden = !queuePanel.offsetWidth;
+    if (wasHidden) layoutQueue();          // 面板刚从隐藏变可见，补一次排版
     var all = r.items || [];
 
     if (p && p.active) {
@@ -3681,7 +4123,24 @@
     el.textContent = secs ? secs.toFixed(1) + 's' : '';
   }
 
+  var lastReq = null, lastPend = null;   // 真实 /state 里的点歌队列（demo 模式要复用，否则队列被 demo 帧清掉）
+
+  // 插件未生效提示：/state 的 hint 字段，三档文案由插件侧决定
+  var lastPluginHint = null;
+  function applyPluginHint(hint) {
+    var el = document.getElementById('pluginHint');
+    if (!el) return;
+    if (new URLSearchParams(location.search).get('nohint') === '1') return;
+    var text = (typeof hint === 'string') ? hint.trim() : '';
+    if (text === lastPluginHint) return;
+    lastPluginHint = text;
+    el.textContent = text;
+    el.classList.toggle('hidden', !text);
+  }
+
   function applyState(s) {
+    applyPluginHint(s && s.hint);
+    if (s && s.request) { lastReq = s.request; lastPend = s.pending; }
     if (!s || !s.game) return;
     var g = s.game, song = s.song || {};
     applyFlow(s.flow, s.ts);
@@ -3693,7 +4152,9 @@
     // 卡片状态跟「游玩流程对象」走：11=游玩中，12/13=结算（保留成绩卡）；其余=待机
     var flowOk = !!(s.flow && s.flow.ok);
     var flowIdx = flowOk ? (s.flow.index | 0) : -1;
-    var inGame = !!s.demo ||
+    // s.demo：① 叠层自己的假对局（一定带真 music_id） ② 启动器"离线演示数据"标记（music_id=0）
+    // 只认带真曲目的那种，否则插件没开时会被当成"对局中"，显示 Music #0 而不是 WAITING FOR SELECT
+    var inGame = (!!s.demo && (g.music_id | 0) > 0) ||
       (flowOk ? (flowIdx === 11 || flowIdx === 12 || flowIdx === 13) : !!g.in_game);
     // 播放中：选中难度块的边框渐变色开始流动
     var stackEl = document.getElementById('stack');
@@ -3701,7 +4162,6 @@
     lastInGame = inGame;
     var hasSong = !!song.known && g.music_id > 0;
 
-    $('demobadge').style.display = s.demo ? '' : 'none';
 
     if (!inGame && !hasSong) {
       if (!standbyMode) {
@@ -3830,6 +4290,15 @@
     (function () {
       var chart = $('jchart');
       if (!chart) return;
+      // FAST/LATE 关闭：柱子与快慢数字整体隐藏（判定四数仍正常）
+      if (NO_FL) {
+        chart.classList.add('nofl');
+        var flX = chart.querySelector('.jfn-l'), ffX = chart.querySelector('.jfn-f');
+        if (flX) flX.textContent = '';
+        if (ffX) ffX.textContent = '';
+        return;
+      }
+      chart.classList.remove('nofl');
       var ljc = g.late_jc | 0, fjc = g.fast_jc | 0;
       var lat = g.late_attack | 0, fat = g.fast_attack | 0;
       var lju = Math.max(0, (g.late | 0) - ljc - lat);
@@ -3952,12 +4421,12 @@
       window.__qdemo = true;
 
       applyQueue({ __demo: true, enabled: true, items: [
-        { id: 1, song_id: 928, difficulty: 3, 'const': 14.9, title: "DON'T STOP ROCKIN' ~Ouroboros~", artist: 'cosMo@暴走P', playing: false },
-        { id: 2, song_id: 1234, difficulty: 4, 'const': 15.2, title: 'the EmpErroR', artist: 'sasakure.UK', playing: false },
-        { id: 3, song_id: 777, difficulty: 2, 'const': 13.4, title: '花たちに希望を', artist: 'Sound piercer', playing: false },
-        { id: 4, song_id: 555, difficulty: 0, 'const': 8.5, title: '花と、雪と、ドラムンベース。', artist: 'kanone', playing: false },
-        { id: 5, song_id: 777, difficulty: 3, 'const': 14.2, title: 'ナイト・オブ・ナイツ (USAO Remix)', artist: 'ビートまりお', playing: false },
-        { id: 6, song_id: 928, difficulty: 2, 'const': 13.9, title: 'Grievous Lady', artist: 'Team Grimoire', playing: false }
+        { id: 1, song_id: 928, difficulty: 3, 'const': 14.9, title: "DON'T STOP ROCKIN' ~Ouroboros~", artist: 'cosMo@暴走P', genre: 'ORIGINAL', version: 'CHUNITHM', user: '时雨', playing: false },
+        { id: 2, song_id: 1234, difficulty: 4, 'const': 15.2, title: 'the EmpErroR', artist: 'sasakure.UK', genre: 'VARIETY', version: 'NEW', user: '咸鱼', playing: false },
+        { id: 3, song_id: 777, difficulty: 2, 'const': 13.4, title: '花たちに希望を', artist: 'Sound piercer', genre: 'POPS & ANIME', version: 'X-VERSE-X', user: '路人甲', playing: false },
+        { id: 4, song_id: 555, difficulty: 0, 'const': 8.5, title: '花と、雪と、ドラムンベース。', artist: 'kanone', genre: 'ゲキマイ', version: 'SUN PLUS', user: 'abc', playing: false },
+        { id: 5, song_id: 777, difficulty: 3, 'const': 14.2, title: 'ナイト・オブ・ナイツ (USAO Remix)', artist: 'ビートまりお', genre: '東方Project', version: 'CHUNITHM', user: 'xyz', playing: false },
+        { id: 6, song_id: 928, difficulty: 2, 'const': 13.9, title: 'Grievous Lady', artist: 'Team Grimoire', genre: 'VARIETY', version: 'PARADISE LOST', user: 'qwe', playing: false }
       ] }, null);
       if (location.search.indexOf('qdel=1') >= 0) {
         setTimeout(function () {
@@ -3992,6 +4461,14 @@
       '</linearGradient></defs><rect width="300" height="300" fill="url(#g)"/>' +
       '<text x="150" y="185" font-size="110" text-anchor="middle" fill="#ffffff" ' +
       'opacity="0.75" font-family="sans-serif">&#9835;</text></svg>');
+    // 封面 404 时的兜底图（demo 里没有真曲绘）
+    window.__DEMO_JACKET = DEMO_JACKET;
+    // ?blank=score,music,diff,judge,flow —— 模拟「启动器里关掉对应采集」后的样子
+    var BLANK = {};
+    (function () {
+      var m = /[?&]blank=([^&]*)/.exec(location.search);
+      if (m) m[1].split(',').forEach(function (k) { BLANK[k.trim()] = true; });
+    })();
     var di = 0, djc = 0, dju = 0, dat = 0, dmi = 0, dscore = 0, dcombo = 0;
     setInterval(function () {
       var r = Math.random();
@@ -4001,8 +4478,8 @@
       else if (r < 0.5) { ev = 'JUSTICE_CRITICAL'; djc++; dcombo++; }
       else { ev = 'JUSTICE'; dju++; dcombo++; }
       dscore = Math.min(dscore + 1010, 1009000);
-      pushEvent({ judge: ev, delta_ms: Math.round((r * 24) - 12) });
-      applyState({
+      if (!BLANK.judge) pushEvent({ judge: ev, delta_ms: Math.round((r * 24) - 12) });
+      var st = {
         demo: true,
         game: { in_game: true, music_id: 928, difficulty: 3, score: dscore, note_total: 1280, best_score: 1009231, max_score: 1009800,
                 combo: dcombo, max_combo: dcombo, justice_crit: djc, justice: dju,
@@ -4011,11 +4488,36 @@
                 bpm: 174, difficulty_name: 'MASTER',
                 consts: [3.0, 6.0, 10.5, 13.7, null, null], we_tag: '' },
         plugin: { profile: 'demo', signatures: true }
-      });
+      };
+      if (BLANK.score) { st.game.score = 0; st.game.best_score = 0; st.game.max_score = 0; }
+      if (BLANK.music) { st.game.music_id = 0; st.song.known = false; st.song.title = ''; st.song.artist = ''; }
+      // 关掉「当前难度」只清高亮，不动曲库里的定数（色块还要显示）
+      if (BLANK.diff) { st.game.difficulty = -1; }
+      if (BLANK.judge) { st.game.justice_crit = 0; st.game.justice = 0; st.game.attack = 0; st.game.miss = 0; st.game.combo = 0; }
+      if (BLANK.flow) { st.game.in_game = false; }   // 流程识别关掉 → 认不出在对局，回落待机
+      // demo 只负责计分板假数据，点歌队列用真实 /state 的（否则每 900ms 被清成空）
+      if (lastReq) { st.request = lastReq; st.pending = lastPend; }
+      applyState(st);
       if (dscore >= 1009000) { di = (di + 1) % 3; djc = dju = dat = dmi = dscore = dcombo = 0; }
       $('jacket').src = DEMO_JACKET;
       panel.classList.remove('hidden');
-    }, 350);
+    }, LITE ? 900 : 350);
+
+    // demo 只伪造计分板；点歌队列仍然要读真实 /state（离线时就是启动器的演示队列）
+    // 注意：这里不能整个 applyState(真 state)，否则 game:{} 会把假对局覆盖成 "Music #undefined"
+    function pollQueueOnly() {
+      fetch(API + '/state', { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (!s) return;
+          lastReq = s.request || null;
+          lastPend = s.pending || null;
+          applyQueue(lastReq, lastPend);
+        })
+        .catch(function () {});
+    }
+    pollQueueOnly();
+    setInterval(pollQueueOnly, 1500);
   } else if (location.search.indexOf('static=1') >= 0) {
     // 调试：只取一次状态，便于无 SSE 环境截图/排查
     pollState();
@@ -4040,5 +4542,8 @@
   }
 })();
 </script>
+
+
+
 </body>
 </html>

@@ -29,6 +29,8 @@ int main() {
     fputs("1006\t紫苑\t某艺术家\t128\t2\t5\t9\t12\t13.5\t\t\t原创\tSUN PLUS\n", f);
     fputs("1007\tWE'RE BACK!!\tZekk\t185\t3\t7\t12.9\t14.6\t\t\t\t原创\tNEW PLUS\n", f);
     fputs("1008\tTru'nembra\t穴山大輔\t195\t5\t10\t14.3\t15.5\t\t\t\t原创\t\n", f);
+    fputs("1009\t千本桜\t黒うさP\t154\t2\t4\t7\t9\t10\t\t\t原创\tMATE\n", f);
+    fputs("1010\tエピクロスの虹はもう見えない\tSYNC.ART'S\t166\t2\t5\t8\t11\t\t\t\t原创\tAMAZON\n", f);
     fclose(f);
 
     csk::SongDb db;
@@ -54,8 +56,17 @@ int main() {
     Expect(db, "格雷", 1001);            // 中文别名
     Expect(db, "大猩猩", 1003);          // 另一首别名
     Expect(db, "we are back", 1007);     // we're 展开为 we are
+    Expect(db, "wrbk", 1007);            // 子序列缩写（shou 前缀全落空时的最后一档）
     Expect(db, "grevous lady", 1001);    // 拼写模糊
     Expect(db, "蚊子小提琴", 1008);       // 中文漏字模糊
+
+    // —— 日文归一化：简体 / 假名 / 罗马音 ——
+    Expect(db, "千本樱", 1009);          // 简体「樱」命中曲库的「桜」
+    Expect(db, "千本桜", 1009);          // 原文直打仍然命中
+    Expect(db, "千本", 1009);            // 简体前缀
+    Expect(db, "エピクロス", 1010);       // 片假名→平假名归一化后包含匹配
+    Expect(db, "epikurosu", 1010);       // 罗马音前缀（假名标题）
+    Expect(db, "epikurosu no", 1010);    // 罗马音多词前缀
 
     db.MergeAliasesJson(
         "{\"aliases\":[{\"song_id\":1001,\"aliases\":[\"gg2\",\"新别名\"]}]}");

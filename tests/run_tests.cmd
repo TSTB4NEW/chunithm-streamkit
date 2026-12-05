@@ -15,6 +15,8 @@ if defined ZIG (
 )
 
 set "CFLAGS=-target x86-windows-gnu -O2 -std=c++17 -Isrc -Ithird_party\brotli\include -D_WIN32_WINNT=0x0601 -DWIN32_LEAN_AND_MEAN -DNOMINMAX"
+rem same link libs as build_zig.cmd (app.cpp 会用到 iphlpapi 的 GetAdaptersAddresses)
+set "LIBS=-lws2_32 -lpsapi -liphlpapi -ladvapi32"
 if not exist tests\bin mkdir tests\bin
 
 echo == parse_test ==
@@ -42,9 +44,9 @@ echo For live danmaku: run build_zig.cmd, then tests\bin\bili_ws_test.exe
 exit /b 0
 
 :zigbuild
-"%ZIGEXE%" c++ %CFLAGS% -o %*
+"%ZIGEXE%" c++ %CFLAGS% -o %* %LIBS%
 if errorlevel 1 (
     echo [retry] zig spawn failed, retrying...
-    "%ZIGEXE%" c++ %CFLAGS% -o %*
+    "%ZIGEXE%" c++ %CFLAGS% -o %* %LIBS%
 )
 exit /b %errorlevel%

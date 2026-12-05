@@ -14,8 +14,20 @@ log_level=2
 log_file=chunithm_streamkit.log
 profile=mate-2.50
 module=chusanApp.exe
+; 数据目录：日志 / 封面缓存 / 登录态 / 点歌队列 / 布局 都写到这里。
+; 留空 = <游戏>\bin\chunithm_streamkit（旧行为）。
+; 启动器安装时会自动写成 <启动器目录>\data，避免往游戏目录里写东西。
+; 填绝对路径时，web/ 与 music_db.tsv 也要放在该目录下。
+data_dir=
 ; 1 = 演示模式：不读游戏，模拟数据跑通 OBS 链路（联调用）
 demo=0
+
+[net]
+; 出站走哪个代理（连 Twitch / B站 用；auto 会先读系统代理，没开就探本机 7890/7897/1080…）：
+;   auto = 跟随 Windows 系统代理（Clash / v2ray 开着"系统代理"就行）
+;   off  = 直连
+;   127.0.0.1:7890 = 写死某个 HTTP 代理
+proxy=auto
 
 [server]
 ; 只允许本机：127.0.0.1；允许局域网手机/平板访问：0.0.0.0
@@ -122,7 +134,8 @@ music_id.type=u32
 difficulty.hook=1
 difficulty.type=u32
 ; 全内存扫描兜底：会周期性卡顿，默认关闭
-difficulty.scan=0
+; difficulty.scan 已弃用：仅在 hook 与结构扫描都失效时才需要，默认不启用
+;difficulty.scan=0
 
 ; —— 游玩状态（进入谱面即置位，早于第一个判定）——
 ; 游戏把「本局事件计数」存在一张 75 项的计数器表里（清空函数：mov ecx,0x4B; lea edi,[表基址]; rep stosd），
@@ -152,15 +165,51 @@ enabled=0
 ; 0 = 关闭（不扫描、不显示），1 = 开启
 enabled=1
 
+; =====================================================================
+; 功能总闸：关闭后整条采集链都不启动（不装 hook、不读内存、不扫流程）
+; 弹幕 / 点歌 / 网络服务不受影响，可单独运行
+; =====================================================================
+[feature]
+; 计分板：0=不装任何采集 hook、不读内存（直播互动仍可单独跑）
+scoreboard=1
+; 直播互动：弹幕接收 / 点歌队列 / 小人律动，各自的页面总开关
+danmaku=1
+songrequest=1
+mascot=1
+; FAST/LATE 快慢统计的 inline hook（关掉后快慢数字恒为 0，判定四数不受影响）
+fastlate=1
+
 [danmaku]
 ; 0 = 关闭（默认），1 = 开启
 enabled=0
+; 要连哪些平台：逗号分隔（bili / twitch），留空 = 只开 bili（老配置行为不变）
+platform=bili
 ; B站直播间号（可填短号/UID，插件会自动解析成真实 room_id）
+; 也可以用下面的 [bili] 段，两处都填时 [bili] 优先
 room_id=
 ; 3 = Brotli 压缩（B站当前只接受 3；插件已内置解码器）
 protover=3
 ; 1 = 允许网页端发送弹幕（使用登录 Cookie；局域网内任何人都能发）
 allow_send=0
+
+[bili]
+; 和 [danmaku] room_id 等价，平台单独配置时用这个
+room_id=
+protover=3
+
+[twitch]
+; 可选：只有想用「设备码一键登录」才需要，纯看弹幕/手动贴 token 都可以留空
+; 注册应用时 OAuth 重定向网址可以空着（设备码流程不需要回调）
+; https://dev.twitch.tv/console/apps
+client_id=
+; 频道名，不带 #（例如 shroud）；登录成功且这里为空时会自动填成你的 login
+channel=
+; 登录后自动写入的 access token（留空 = 游客只读，不能发弹幕）
+oauth=
+; 刷新用（登录后自动写入，不要手改）
+oauth_refresh=
+; 房主 login（小写）：只有该用户能发「删歌 / 清空点歌」
+owner=
 
 [songrequest]
 ; 0 = 关闭（默认），1 = 开启点歌队列
@@ -168,6 +217,10 @@ allow_send=0
 enabled=0
 ; 队列容量（1-30；界面只显示前 4 张，多余显示 +N）
 max=12
+; 每人同时排队上限（0 = 不限）。防单个观众刷满队列
+max_per_user=2
+; 同一人两次点歌的最小间隔（秒，0 = 不限）。手动加歌 / uid 0 注入不受限
+cooldown_secs=20
 ; 房主 UID：只有该用户能发「删歌 / 清空点歌」
 ; 留空 = 使用扫码登录账号的 UID
 owner_uid=

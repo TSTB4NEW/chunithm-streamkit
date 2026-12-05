@@ -1,0 +1,74 @@
+[
+ {
+  "name": "act01",
+  "frames": 8,
+  "w": 480,
+  "h": 480,
+  "loopBeats": 2.0,
+  "sheet": "mascot_act01.webp"
+ },
+ {
+  "name": "act02",
+  "frames": 8,
+  "w": 480,
+  "h": 480,
+  "loopBeats": 2.0,
+  "sheet": "mascot_act02.webp"
+ },
+ {
+  "name": "act03",
+  "frames": 8,
+  "w": 480,
+  "h": 480,
+  "loopBeats": 2.0,
+  "sheet": "mascot_act03.webp"
+ },
+ {
+  "name": "act04",
+  "frames": 8,
+  "w": 480,
+  "h": 480,
+  "loopBeats": 2.0,
+  "sheet": "mascot_act04.webp"
+ },
+ {
+  "name": "act05",
+  "frames": 8,
+  "w": 480,
+  "h": 480,
+  "loopBeats": 2.0,
+  "sheet": "mascot_act05.webp"
+ },
+ {
+  "name": "act06",
+  "frames": 8,
+  "w": 250,
+  "h": 250,
+  "loopBeats": 2,
+  "sheet": "mascot_act06.webp"
+ },
+ {
+  "name": "alice",
+  "frames": 4,
+  "w": 236,
+  "h": 298,
+  "loopBeats": 1,
+  "sheet": "mascot_alice.webp"
+ },
+ {
+  "name": "amiya",
+  "frames": 27,
+  "w": 296,
+  "h": 296,
+  "loopBeats": 6,
+  "sheet": "mascot_amiya.webp"
+ },
+ {
+  "name": "kirby",
+  "frames": 15,
+  "w": 350,
+  "h": 305,
+  "loopBeats": 1,
+  "sheet": "mascot_kirby.webp"
+ }
+]

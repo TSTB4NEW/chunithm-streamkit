@@ -11,10 +11,10 @@ build/
 tests/bin/
 tests/*.log
 tests/bili_auth_test.txt
-tests/songdb_test.tsv
 tests/songdb_test_alias.tsv
 tests/queue_test.tsv
 tests/queue_test_alias.tsv
+# tests/songdb_test.tsv 与 tests/queue_test_extra.tsv 是手写的测试曲库夹具，必须入库
 
 # ---- runtime data / credentials ----
 auth.txt
@@ -42,6 +42,26 @@ __pycache__/
 .tmp_*
 .dsh-ops-update-*.lock
 *.lock
+
+# ---- launcher (C#) ----
+launcher/bin/
+launcher/obj/
+launcher/dist/
+
+# ---- design preview leftovers ----
+design/.cdp-profile/
+.design-audit/
+.tmp/
+
+# ---- generated media (由 tools/*.py 从游戏资源重新生成) ----
+web/demo/
+web/frames/
+web/_*.png
+web/_list.txt
+web/_tmp_gif.json
+
+# ---- mascot 中间产物（gif2sprite.py 从 web/gifs 生成 web/mascot_*.webp）----
+web/mascot/
 
 # ---- mock/fixture ----
 _mock_state.json

@@ -1,0 +1,20 @@
+{
+ "frames": 8,
+ "w": 250,
+ "h": 250,
+ "sheet": "mascot_act06.webp",
+ "durations": [
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100
+ ],
+ "source": "amiya2[1-8]",
+ "mode": "gif",
+ "loopBeats": 2,
+ "naturalMul": 1.0
+}

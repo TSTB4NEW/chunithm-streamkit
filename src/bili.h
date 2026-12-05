@@ -257,6 +257,7 @@ inline bool JsonSkipValue(const std::string& s, size_t& p, int depth = 0) {
 
 // 从 DANMU_MSG 的 JSON 里取文本与用户名：info[1] / info[2][1]
 inline bool ParseDanmaku(const std::string& j, Event& ev) {
+    L().Debug("bili raw: %.900s", j.c_str());
     // 找到 cmd 字段的位置（兼容 "DANMU_MSG:4:0:..." 这类后缀）
     size_t cp = std::string::npos;
     for (size_t q = 0; (q = j.find("\"cmd\"", q)) != std::string::npos; q += 5) {
@@ -619,7 +620,8 @@ inline void MainLoop() {
         // 3) 建立 WebSocket
         HINTERNET ses2 = OpenSession(api);
         if (!ses2) { SleepMs(5000); continue; }
-        if (api.pSetTimeouts) api.pSetTimeouts(ses2, 5000, 5000, 5000, 5000);
+        // 第四个是接收超时：收包是阻塞式的，调小一点让 Stop()/断线判断更跟手
+        if (api.pSetTimeouts) api.pSetTimeouts(ses2, 5000, 5000, 5000, 1500);
         HINTERNET con = api.pConnect(ses2, whost, 443, 0);
         HINTERNET req = con ? api.pOpenRequest(con, L"GET", L"/sub", nullptr,
                                                L"https://live.bilibili.com/",
@@ -724,6 +726,7 @@ inline void MainLoop() {
         if (con) api.pClose(con);
         if (ses2) api.pClose(ses2);
 
+        if (!s.running.load()) break;
         SleepMs(3000);   // 断线重连
     }
 }
@@ -895,7 +898,20 @@ inline bool Start(const Config& cfg, Callback cb) {
 inline void Stop() {
     auto& s = detail::S();
     s.running.store(false);
+    // 线程可能正阻塞在 WinHttpWebSocketReceive 里：主动关一次连接把它叫醒
+    if (s.ws) s.api.pWsClose(s.ws, 1000, nullptr, 0);
     if (s.th.joinable()) s.th.join();
+}
+
+// 运行期重新连接：沿用上次 Start() 的 room/protover 与回调
+inline bool Restart() {
+    auto& s = detail::S();
+    if (s.running.load()) return true;
+    if (s.roomId == 0 || !s.cb) return false;
+    s.running.store(true);
+    s.th = std::thread(&detail::MainLoop);
+    L().Info("danmaku: reconnect room %u", s.roomId);
+    return true;
 }
 
 inline bool Running() { return detail::S().running.load(); }

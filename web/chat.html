@@ -4,36 +4,63 @@
 <meta charset="utf-8">
 <title>CHUNITHM StreamKit Chat</title>
 <style>
+  /* MATE 里另一张卡的语言（JUDGE 那类偏冷的），不照搬 QUEUE：
+     标题带它是蓝宝石色、字小一号，卡片圆角 14px、底色偏冷白，顶带也矮一点。
+     宽高跟着 iframe 走（body 100%，不再用固定 452px + zoom，
+     否则卡片宽度和 iframe 宽度对不上，右边会被裁掉一条）。 */
   :root {
-    --bg: rgba(10, 12, 24, 0.96);
-    --dim: #8a91a8;
-    --fg: #eef2ff;
-    --panel-w: 452px;
+    --ink: #232830;
+    --ink2: #5c6370;
+    --accent: #3f79c4;
+    --line: rgba(40, 52, 70, 0.10);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: transparent; }
+  html, body { background: transparent; width: 100%; height: 100%; }
   body {
-    width: var(--panel-w);
-    --ui-scale: 1.26106;
-    zoom: var(--ui-scale);
     font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-    color: var(--fg);
+    color: var(--ink);
   }
   #card {
-    width: 100%;
-    background: var(--bg);
-    border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 12px;
-    padding: 9px 14px 10px;
-    backdrop-filter: blur(6px);
-    box-shadow: 0 4px 24px rgba(0,0,0,.45);
+    position: relative;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    padding: 52px 14px 14px;
+    border: 3px solid #ffffff; border-radius: 14px;
+    background-color: rgba(252, 253, 255, .55);
+    background-image:
+      linear-gradient(90deg, #e8eff8 0%, #f4f8ff 50%, #ffffff 100%),
+      linear-gradient(160deg, rgba(252,253,255,.62) 0%, rgba(240,246,253,.62) 60%, rgba(232,239,248,.62) 100%);
+    background-size: 100% 42px, auto;
+    background-repeat: no-repeat;
+    box-shadow: 0 3px 10px rgba(90, 110, 140, .14);
     overflow: hidden;
   }
   #card.hidden { display: none; }
-  #list { display: flex; flex-direction: column; }
+  #card::before {
+    content: ''; position: absolute; left: -3px; top: -3px; width: 196px; height: 45px;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.20) 0 5px, rgba(255,255,255,0) 5px 12px),
+      linear-gradient(95deg, #2f3a5c 0%, #4a6ea8 100%);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+    border-radius: 14px 0 0 0;
+  }
+  #card::after {
+    content: 'CHAT'; position: absolute; left: 18px; top: 0; height: 42px; line-height: 42px;
+    font-size: 27px; font-weight: 900; letter-spacing: 1.5px; color: #fff;
+    text-shadow: 0 1px 2px rgba(30, 60, 120, .40);
+  }
+  #cnt {
+    position: absolute; right: 16px; top: 14px;
+    font-size: 11.5px; font-weight: 800; letter-spacing: .3px; color: #7d8798;
+  }
+
+  /* 贴底排列：不足 5 行时消息落在卡片下沿，上面留白不扎眼 */
+  #list { display: flex; flex-direction: column; justify-content: flex-end;
+    flex: 1 1 auto; min-height: 0; overflow: hidden; }
   .citem {
-    display: flex; align-items: baseline; gap: 7px;
-    padding: 4px 0; border-top: 1px solid rgba(255,255,255,.06);
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 2px;
+    border-top: 1px solid var(--line);
     animation: rowIn .28s cubic-bezier(.2,.8,.2,1);
   }
   .citem.first { border-top: 0; }
@@ -41,47 +68,138 @@
     from { opacity: 0; transform: translateY(6px); }
     to   { opacity: 1; transform: translateY(0); }
   }
+  .citem .cp {
+    flex: 0 0 auto; font-size: 9px; font-weight: 900; line-height: 1;
+    padding: 3px 5px; border-radius: 5px; letter-spacing: .4px;
+  }
+  .citem .cp.bl { background: #ffe8f0; color: #c2185b; }
+  .citem .cp.tw { background: #ece6ff; color: #5b46c8; }
+  .citem .cp.none { display: none; }
   .citem .cu {
-    font-size: 12px; color: #7cc0ff; font-weight: 600; flex: 0 0 auto;
-    max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 14.5px; color: var(--accent); font-weight: 800; flex: 0 0 auto;
+    max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .citem .ct {
-    font-size: 12px; color: #e6e9f2; min-width: 0; flex: 1 1 auto;
+    font-size: 15px; color: var(--ink); font-weight: 700; min-width: 0; flex: 1 1 auto;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+
+  html.noplat .citem .cp { display: none !important; }
+  html.nouser .citem .cu { display: none !important; }
+  /* 发送时间：贴在最右边、弱化；notime=1 时整列隐藏 */
+  .citem .ctm { flex: 0 0 auto; font-size: 11px; font-weight: 600; color: #a8b0bd;
+    letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+  html.notime .citem .ctm { display: none !important; }
+
+  #hint { display: none; margin-top: 6px; font-size: 12px; line-height: 1.7; color: #6d7685;
+    background: rgba(255,255,255,.88); border: 1px solid #dfe7f2;
+    border-radius: 10px; padding: 8px 12px; }
+  #hint b { color: var(--ink); font-weight: 800; }
+  body.showhint #hint { display: block; }
+  /* 预览里没有弹幕时不再弹那个白框，改成卡片内一行灰字 */
+  /* 空态：整块居中，不占底部一行 */
+  .cempty { margin: auto; font-size: 13.5px; color: #9aa3b2; padding: 0; }
+  .citem.sys .cu { color: #8b8b95; }
+  .citem.sys .ct { color: #6d7685; font-weight: 600; }
 </style>
 </head>
 <body>
   <div id="card" class="hidden"><div id="list"></div></div>
+  <div id="hint"></div>
 <script>
 (function () {
   'use strict';
+  var skinM = /[?&]skin=([a-z]+)/.exec(location.search);
+  if (skinM) document.documentElement.classList.add('skin-' + skinM[1]);
   var API = (location.protocol === 'file:') ? 'http://127.0.0.1:8770' : '';
   var card = document.getElementById('card');
   var list = document.getElementById('list');
+  var hint = document.getElementById('hint');
   var els = {};
+  /* OBS 浏览器源的 UA 里带 OBS；那种场合一个字都不能多，空着就空着 */
+  var IN_OBS = /OBS/i.test(navigator.userAgent);
+  /* 启动器里的预览用 nohint=1：空态只留卡片本体，不叠那个"已连接 …"的提示框 */
+  var NOHINT = /[?&]nohint=1/.test(location.search);
+  var lastOk = null;
+  if (/[?&]noplat=1/.test(location.search)) document.documentElement.classList.add('noplat');
+  if (/[?&]nouser=1/.test(location.search)) document.documentElement.classList.add('nouser');
+  if (/[?&]notime=1/.test(location.search)) document.documentElement.classList.add('notime');
+  var MAX_ROWS = 5;                       // 卡片最多同时显示 5 行
+
+  function showHint(html) {
+    if (!hint || IN_OBS || NOHINT) return;
+    hint.innerHTML = html;
+    document.body.classList.add('showhint');
+  }
+  function hideHint() {
+    if (!hint) return;
+    document.body.classList.remove('showhint');
+  }
 
   function render(items) {
     if (!items || !items.length) {
       card.classList.add('hidden');
       list.innerHTML = '';
       els = {};
+      if (NOHINT) {           // 预览：卡片留着，空态写在卡片里
+        card.classList.remove('hidden');
+        list.innerHTML = '<div class="cempty">' +
+          (lastOk === false ? '连不上启动器，稍等重试…' : '等待弹幕…') + '</div>';
+        return;
+      }
+      var plug = (API || 'http://127.0.0.1:8770');
+      if (lastOk === false) {
+        showHint('<b>连不上 ' + plug + '</b><br>游戏 / 插件没在运行（8770 没监听）');
+      } else {
+        showHint('<b>已连接 ' + plug + '</b><br>等待弹幕…（房间有人说话就会出现）');
+      }
       return;
     }
+    hideHint();
+    // 条数不显示了（用户嫌右上角那个数字多余）
+    // 有真弹幕了就把空态那句"等待弹幕…"摘掉，别留着占位
+    var ph = list.querySelector('.cempty');
+    if (ph) list.removeChild(ph);
+    // 只留最近 5 条，最新排在最后（DOM 底部）→ 新消息从下往上顶，最旧的移出
+    if (items.length > MAX_ROWS) items = items.slice(items.length - MAX_ROWS);
     var seen = {};
     for (var i = 0; i < items.length; ++i) {
       var it = items[i];
-      var key = (it.t || 0) + '|' + (it.user || '') + '|' + (it.text || '');
+      var plat = it.plat || '';
+      var key = plat + '|' + (it.t || 0) + '|' + (it.user || '') + '|' + (it.text || '');
       var row = els[key];
       if (!row) {
         row = document.createElement('div');
         row.className = 'citem';
-        row.innerHTML = '<span class="cu"></span><span class="ct"></span>';
+        row.innerHTML = '<span class="cp"></span><span class="cu"></span><span class="ct"></span><span class="ctm"></span>';
         els[key] = row;
       }
-      row.children[0].textContent = it.user || '';
-      row.children[1].textContent = it.text || '';
+      var badge = row.children[0];
+      /* 平台角标：B = B站，TW = Twitch；没有 plat 字段时整块隐藏（老接口兼容） */
+      if (plat === 'twitch') {
+        badge.className = 'cp tw';
+        badge.textContent = 'T';
+      } else if (plat === 'bili') {
+        badge.className = 'cp bl';
+        badge.textContent = 'B';
+      } else {
+        badge.className = 'cp none';
+        badge.textContent = '';
+      }
+      row.children[1].textContent = it.user || '';
+      row.children[2].textContent = it.text || '';
+      var tmEl = row.children[3];
+      if (tmEl) {
+        var ts = Number(it.ts || 0);
+        if (ts > 0) {
+          var dt = new Date(ts);
+          tmEl.textContent = ('0' + dt.getHours()).slice(-2) + ':' +
+                             ('0' + dt.getMinutes()).slice(-2) + ':' +
+                             ('0' + dt.getSeconds()).slice(-2);
+        } else tmEl.textContent = '';
+      }
       row.classList.toggle('first', i === 0);
+      row.classList.toggle('sys', plat === 'sys');   // 启动器自己的提示（没找到曲名之类）
       seen[key] = true;
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
     }
@@ -97,11 +215,22 @@
   function poll() {
     fetch(API + '/state', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (s) { render(s && s.chat ? s.chat.items : []); })
-      .catch(function () {});
+      .then(function (s) { lastOk = !!(s && s.ok); render(s && s.chat ? s.chat.items : []); })
+      .catch(function () { lastOk = false; render([]); });
   }
 
-  if (location.search.indexOf('static=1') >= 0) poll();
+  if (location.search.indexOf('demo=1') >= 0) {
+    // 演示数据：不开游戏也能检查弹幕栏版式
+    var now = Date.now();
+    var demo = [
+      { t: 1, ts: now - 22000, plat: 'bili', user: '小星星', text: '这判定也太稳了吧' },
+      { t: 2, ts: now - 16000, plat: 'twitch', user: 'player_one', text: '点歌 天火明命 MASTER' },
+      { t: 3, ts: now - 10000, plat: 'bili', user: '路人A', text: '欢迎来到直播间～' },
+      { t: 4, ts: now - 5000, plat: 'twitch', user: 'mochi_dev', text: 'MISS 0 是真的吗' },
+      { t: 5, ts: now, plat: 'bili', user: '夜猫', text: '这首 AP 冲一下' }
+    ];
+    render(demo);
+  } else if (location.search.indexOf('static=1') >= 0) poll();
   else { poll(); setInterval(poll, 1200); }
 })();
 </script>

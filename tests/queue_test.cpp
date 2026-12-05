@@ -17,6 +17,11 @@ static int Count(const std::string& s, const std::string& sub) {
 int main() {
     csk::App& app = csk::App::Get();
     if (!app.db.LoadTsv("tests/songdb_test.tsv")) { printf("db load failed\n"); return 2; }
+    // 附加曲目：一个定数都没有的残缺条目，用来覆盖 diff_missing
+    if (!app.db.LoadTsv("tests/queue_test_extra.tsv")) {
+        printf("extra db load failed\n");
+        return 2;
+    }
     FILE* af = fopen("tests/queue_test_alias.tsv", "wb");
     if (af) {
         fputs("1003\t创造\n", af);
@@ -68,6 +73,35 @@ int main() {
     app.AddSongRequest("u3", 203, "grievous");
     Check(app.OwnerRemoveRequest("grievous") == "removed", "owner remove by title");
 
+    // —— 中文难度后缀（无空格粘连）——
+    app.ClearRequests();
+    app.ConfigureRequests(true, 12, 0, 0);
+    Check(app.AddSongRequest("alice", 301, "千本樱红谱") == "added", "cn diff suffix 红谱");
+
+    // —— 难度不存在时降级到该曲最高难度 ——
+    app.ClearRequests();
+    Check(app.AddSongRequest("alice", 301, "千本樱彩谱") == "added", "diff fallback: no WE");
+    Check(app.BuildRequestsJson().find("\"difficulty\":4") != std::string::npos,
+          "diff fallback picked ULTIMA");
+
+    // —— 每人配额 ——
+    app.ClearRequests();
+    app.ConfigureRequests(true, 12, 1, 0);
+    Check(app.AddSongRequest("alice", 301, "千本樱") == "added", "quota: first ok");
+    Check(app.AddSongRequest("bob", 302, "hikari") == "added", "quota: other user ok");
+    Check(app.AddSongRequest("alice", 301, "grievous") == "quota", "quota: per-user hit");
+    Check(app.AddSongRequest("alice", 0, "grievous") == "added", "quota: uid 0 bypasses");
+
+    // —— 冷却（只对同一 uid 生效）——
+    app.ClearRequests();
+    app.ConfigureRequests(true, 12, 0, 30);
+    Check(app.AddSongRequest("dana", 401, "hikari") == "added", "cooldown: first ok");
+    Check(app.AddSongRequest("dana", 401, "grievous") == "cooldown", "cooldown: hit");
+    Check(app.AddSongRequest("erin", 402, "grievous") == "added", "cooldown: other user free");
+    Check(app.AddSongRequest("dana", 0, "テスト") == "added", "cooldown: uid 0 bypasses");
+    // 关掉配额与冷却，后面的断言不应该被这一段的前置状态牵连
+    app.ConfigureRequests(true, 12, 0, 0);
+
     // 前置难度：空格 / 紧挨 / 英文前缀
     app.ClearRequests();
     Check(app.AddSongRequest("u4", 204, "黑 grievous") == "added", "leading color + space");
@@ -92,12 +126,20 @@ int main() {
           "adjacent CJK alias sets MASTER");
     app.ClearRequests();
 
-    // 难度不存在
-    Check(app.AddSongRequest("u4", 204, "hikari ultima") == "diff_missing",
-          "missing difficulty rejected");
+    // 难度不存在 -> 降级到该曲可用最高难度（docs/song-match.md §4）
+    Check(app.AddSongRequest("u4", 204, "hikari ultima") == "added",
+          "missing difficulty downgrades instead of rejecting");
+    Check(app.BuildRequestsJson().find("\"difficulty\":3") != std::string::npos,
+          "hikari ultima fell back to MASTER");
     app.ClearRequests();
-    Check(app.AddSongRequest("u9", 209, "grievous we") == "diff_missing",
-          "WE rejected when song has no WE chart");
+    Check(app.AddSongRequest("u9", 209, "grievous we") == "added",
+          "WE downgrades to highest chart");
+    Check(app.BuildRequestsJson().find("\"difficulty\":4") != std::string::npos,
+          "grievous we fell back to ULTIMA");
+    app.ClearRequests();
+    // 只有「一个定数都没有」的残缺条目才拒
+    Check(app.AddSongRequest("u9", 209, "broken entry expert") == "diff_missing",
+          "incomplete entry rejected");
     app.ClearRequests();
 
     // 多个相似结果 -> 进入选择状态
@@ -145,11 +187,13 @@ int main() {
     app.ClearRequests();
 
     // 运行时开关
-    app.AddDanmaku("viewer", "hello chat");
+    app.AddDanmaku("bili", "viewer", "hello chat");
     app.SetRequestsEnabled(false);
     Check(!app.RequestsEnabled(), "runtime disable");
     Check(app.BuildChatJson().find("hello chat") != std::string::npos,
           "chat survives request disable");
+    Check(app.BuildChatJson().find("\"plat\":\"bili\"") != std::string::npos,
+          "chat carries platform tag");
     Check(app.AddSongRequest("off", 400, "grievous") == "disabled",
           "request rejected when disabled");
     app.SetRequestsEnabled(true);
@@ -185,8 +229,13 @@ int main() {
           "XVERSEX matched X-VERSE-X");
     app.ClearRequests();
     Check(app.AddRandomRequest("rand", 307, "MATE") == "added", "random MATE");
-    Check(app.BuildRequestsJson().find("\"song_id\":1003") != std::string::npos,
-          "MATE selects MATE song");
+    // 1003 与 1009 的版本都是 MATE：只能断言命中 MATE 曲目，不能钉死某一首
+    {
+        std::string mj = app.BuildRequestsJson();
+        Check(mj.find("\"song_id\":1003") != std::string::npos ||
+                  mj.find("\"song_id\":1009") != std::string::npos,
+              "MATE selects MATE song");
+    }
     app.ClearRequests();
     app.db.MergeSongMetaJson(
         "{\"songs\":[{\"id\":1001,\"genre\":\"东方Project\",\"version\":11000}]}");
@@ -194,7 +243,9 @@ int main() {
     Check(app.BuildRequestsJson().find("\"song_id\":1001") != std::string::npos,
           "random genre picked matching song");
     app.ClearRequests();
-    Check(app.AddRandomRequest("rand", 302, "AIR") == "added", "random by version");
+    Check(app.AddRandomRequest("rand", 302, "NEW PLUS") == "added", "random by version");
+    Check(app.BuildRequestsJson().find("\"song_id\":1007") != std::string::npos,
+          "random version picked NEW PLUS song");
     app.ClearRequests();
     Check(app.AddRandomRequest("rand", 303, "14.5") == "added", "random by level");
     Check(app.BuildRequestsJson().find("\"difficulty\":4") != std::string::npos,
@@ -219,7 +270,8 @@ int main() {
     app.ClearRequests();
     Check(app.BuildRequestsJson().find("\"items\":[]") != std::string::npos, "persist clear");
 
-    for (int i = 0; i < 6; ++i) app.AddDanmaku("u", "msg" + std::to_string(i));
+    for (int i = 0; i < 6; ++i)
+        app.AddDanmaku("bili", "u", "msg" + std::to_string(i));
     std::string chat = app.BuildChatJson();
     Check(chat.find("msg0") == std::string::npos, "chat keeps last 5 (old dropped)");
     Check(chat.find("msg5") != std::string::npos, "chat newest present");

@@ -16,6 +16,7 @@
 #include "app.h"
 #include "httpd.h"
 #include "plays.h"
+#include "net/proxy.h"
 
 static std::string g_playsPath;    // web\plays.json
 #include "ini.h"
@@ -23,6 +24,7 @@ static std::string g_playsPath;    // web\plays.json
 #include "memory.h"
 #include "profile.h"
 #include "bili.h"
+#include "chat.h"
 
 #include "hook.h"
 #include "flow.h"
@@ -183,16 +185,32 @@ static void WorkerThread() {
     App& app = App::Get();
     app.version = "0.1.0";
     std::string dllDir = DllDir();
-    std::string dataDir = DataDirOf(dllDir);   // <bin>\chunithm_streamkit
     BootTrace(("dllDir=" + dllDir).c_str());
 
-    // —— 配置（优先 data 目录，兼容旧版放在 bin 下）——
+    // —— 配置：固定放游戏目录 ——
+    // ini 是「部署指针」（插件在哪、连哪个端口、数据目录去哪），不跟着数据目录跑。
     Ini ini;
-    std::string iniPath = dataDir + "\\chunithm_streamkit.ini";
+    std::string iniPath = dllDir + "\\chunithm_streamkit\\chunithm_streamkit.ini";
     if (!ini.Load(iniPath)) {
-        iniPath = dllDir + "\\chunithm_streamkit.ini";
-        if (!ini.Load(iniPath)) iniPath.clear();
+        std::string legacy = dllDir + "\\chunithm_streamkit.ini";   // 更老的布局
+        if (ini.Load(legacy)) iniPath = legacy;
+        else iniPath.clear();
     }
+
+    // —— 数据目录 ——
+    // [general] data_dir 非空时用它（启动器安装会写成 <启动器>\data），
+    // 这样日志 / 封面缓存 / 登录态 / 点歌队列都不落在游戏目录里。
+    // 为空时回退旧行为 <bin>\chunithm_streamkit，老配置不受影响。
+    std::string dataDir = trim(ini.Get("general", "data_dir", ""));
+    if (!dataDir.empty()) {
+        std::string oldDir = dllDir + "\\chunithm_streamkit";
+        EnsureDir(dataDir);
+        EnsureDir(dataDir + "\\logs");
+        MigrateDataOnce(oldDir, dataDir);   // 只在首次、且新位置没有时各迁一次
+    } else {
+        dataDir = DataDirOf(dllDir);        // <bin>\chunithm_streamkit
+    }
+    app.data_dir = dataDir;
     int logLevel = parse_i32(ini.Get("general", "log_level", "1"));
     std::string logFile = ini.Get("general", "log_file", "chunithm_streamkit.log");
     if (logFile.find(':') == std::string::npos && logFile.find('\\') == std::string::npos)
@@ -211,6 +229,33 @@ static void WorkerThread() {
     if (pollMs < 4) pollMs = 4;
     std::string profileName = ini.Get("general", "profile", "mate-2.50");
     app.snap.profile_name = profileName;
+
+    // —— 计分板总闸：关闭时整条采集链都不启动（hook / 采样 / 判读）——
+    // 网络出口：auto=跟随系统代理（Clash 等），off=直连，或写死 host:port
+    csk::net::SetProxyMode(ini.Get("net", "proxy", "auto"));
+    {
+        std::wstring px = csk::net::ResolveProxyServer();
+        std::string narrow;
+        for (wchar_t c : px) narrow += (char)c;      // 代理串都是 ASCII
+        L().Info("net: proxy mode=%s resolved=%s",
+                 ini.Get("net", "proxy", "auto").c_str(),
+                 narrow.empty() ? "direct" : narrow.c_str());
+    }
+
+    bool sbOn = ini.Get("feature", "scoreboard", "1") != "0";
+    bool featDm = ini.Get("feature", "danmaku", "1") != "0";
+    bool featSong = ini.Get("feature", "songrequest", "1") != "0";
+    bool featMascot = ini.Get("feature", "mascot", "1") != "0";
+    bool featFastLate = ini.Get("feature", "fastlate", "1") != "0";
+    app.scoreboard.store(sbOn);
+    app.feat_danmaku.store(featDm);
+    app.feat_songrequest.store(featSong);
+    app.feat_mascot.store(featMascot);
+    app.feat_fastlate.store(featFastLate);
+    L().Info("feature gates: scoreboard=%d danmaku=%d songrequest=%d mascot=%d",
+             sbOn, featDm, featSong, featMascot);
+    if (!sbOn) L().Info("feature: scoreboard disabled — no hooks, no sampling");
+
 
     // —— 歌曲库 ——
     app.snap.db_size = (uint32_t)app.db.size();
@@ -241,10 +286,13 @@ static void WorkerThread() {
         std::string aliasPath = dataDir + "\\music_alias.tsv";
         if (!app.db.LoadAliases(aliasPath) && aliasPath != (dllDir + "\\music_alias.tsv"))
             app.db.LoadAliases(dllDir + "\\music_alias.tsv");
+        // 在线别名的本地快照：上次拉取到的结果，断网时也能用
+        const std::string aliasCachePath = dataDir + "\\music_alias_cache.tsv";
+        app.db.LoadAliases(aliasCachePath);
 
         // 在线别名：启动后拉取落雪列表，并在长时间开播时每 6 小时刷新
         App* aliasApp = &app;
-        std::thread([aliasApp] {
+        std::thread([aliasApp, aliasCachePath] {
             for (;;) {
                 std::string body;
                 // 在线接口只允许补充别名；标题、曲师、定数、分类、版本一律以本地 music_db.tsv 为准
@@ -253,6 +301,7 @@ static void WorkerThread() {
                     size_t added = aliasApp->db.MergeAliasesJson(body);
                     L().Info("online aliases merged: +%zu, total %zu", added,
                              aliasApp->db.AliasCount());
+                    if (added > 0) aliasApp->db.SaveAliases(aliasCachePath);
                 } else {
                     L().Info("online alias fetch failed; using local music_alias.tsv");
                 }
@@ -279,7 +328,7 @@ static void WorkerThread() {
     // —— 场景流程（vtable 扫描，独立线程）——
     // 用堆对象：扫描线程 detach 后不在退出时 join，避免加载器锁/悬垂访问
     FlowWatcher* flow = nullptr;
-    bool wantFlow = parse_i32(ini.Get("flow", "enabled", "1"), 1) != 0;
+    bool wantFlow = sbOn && parse_i32(ini.Get("flow", "enabled", "1"), 1) != 0;
     if (wantFlow && scanner.base()) {
         flow = new FlowWatcher();
         flow->Start(scanner.base() + kFlowVptrRva);
@@ -290,21 +339,22 @@ static void WorkerThread() {
 
     // —— 分数/连击写入指令 inline hook（只捕获，不改变游戏逻辑）——
     // 是否安装由配置决定，方便出问题时一键关闭回退到「只读判定」
-    bool wantScoreHook = parse_i32(ini.Get(profileName, "score.hook", "1"), 1) != 0;
-    bool wantComboHook = parse_i32(ini.Get(profileName, "combo.hook", "0"), 0) != 0 ||
-                         parse_i32(ini.Get(profileName, "max_combo.hook", "0"), 0) != 0;
-    bool wantSongHook = parse_i32(ini.Get(profileName, "music_id.hook", "0"), 0) != 0;
-    bool wantDiffHook = parse_i32(ini.Get(profileName, "difficulty.hook", "0"), 0) != 0;
+    bool wantScoreHook = sbOn && parse_i32(ini.Get(profileName, "score.hook", "1"), 1) != 0;
+    bool wantComboHook = sbOn && (parse_i32(ini.Get(profileName, "combo.hook", "0"), 0) != 0 ||
+                                   parse_i32(ini.Get(profileName, "max_combo.hook", "0"), 0) != 0);
+    bool wantSongHook = sbOn && parse_i32(ini.Get(profileName, "music_id.hook", "0"), 0) != 0;
+    bool wantDiffHook = sbOn && parse_i32(ini.Get(profileName, "difficulty.hook", "0"), 0) != 0;
     bool hookOk = wantScoreHook ? hook::Install() : false;
     bool comboHookOk = wantComboHook ? hook::InstallCombo() : false;
     bool songHookOk = wantSongHook ? hook::InstallSong() : false;
     bool diffHookOk = wantDiffHook ? hook::InstallDiff() : false;
-    bool wantMaxScoreHook = parse_i32(ini.Get(profileName, "max_score.hook", "1"), 1) != 0;
+    bool wantMaxScoreHook = sbOn && parse_i32(ini.Get(profileName, "max_score.hook", "1"), 1) != 0;
     bool maxScoreHookOk = wantMaxScoreHook ? hook::InstallMaxScore() : false;
-    bool wantBestScoreHook = parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
+    bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
-    bool flHookOk = hook::InstallFastLate();
+    bool flHookOk = (sbOn && featFastLate) ? hook::InstallFastLate() : false;
+    if (sbOn && !featFastLate) L().Info("feature: fastlate disabled — FAST/LATE will stay 0");
     // 判定探针（临时调试，定位判定时机差值用；默认关闭）
     bool wantJudgeProbe = parse_i32(ini.Get("general", "judge_probe", "0"), 0) != 0;
     bool probeOk = wantJudgeProbe ? hook::InstallJudgeProbe() : false;
@@ -320,6 +370,14 @@ static void WorkerThread() {
     L().Info("diff hook: %s", diffHookOk ? "installed" : (wantDiffHook ? "failed" : "disabled"));
     L().Info("max_score hook: %s", maxScoreHookOk ? "installed" : (wantMaxScoreHook ? "failed" : "disabled"));
     L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
+    // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
+    app.hook_score = hookOk;
+    app.hook_combo = comboHookOk;
+    app.hook_song = songHookOk;
+    app.hook_diff = diffHookOk;
+    app.hook_maxscore = maxScoreHookOk;
+    app.hook_bestscore = bestScoreHookOk;
+    app.hook_fastlate = flHookOk;
 
     // —— HTTP 先启动：内存扫描可能耗时，先让 OBS 能连上 ——
     uint16_t port = (uint16_t)parse_i32(ini.Get("server", "port", "8770"), 8770);
@@ -393,37 +451,44 @@ static void WorkerThread() {
 
     // —— 演示模式 ——
     bool demo = parse_i32(ini.Get("general", "demo", "0")) != 0;
-    bool wantDiffScan = parse_i32(ini.Get(profileName, "difficulty.scan", "0"), 0) != 0;
     std::thread demoThread;
     if (demo) demoThread = std::thread(&DemoThread);
 
     // —— 点歌模块（默认关闭，ini [songrequest] enabled 控制）——
     {
-        bool reqOn = atoi(ini.Get("songrequest", "enabled", "0").c_str()) != 0;
+        bool reqOn = featSong && atoi(ini.Get("songrequest", "enabled", "0").c_str()) != 0;
         int reqMax = parse_i32(ini.Get("songrequest", "max", "12"), 12);
-        app.ConfigureRequests(reqOn, reqMax);
+        // 默认值：每人 2 首、20 秒间隔。想全放开就在 ini 里都写 0。
+        int reqPerUser = parse_i32(ini.Get("songrequest", "max_per_user", "2"), 2);
+        int reqCool = parse_i32(ini.Get("songrequest", "cooldown_secs", "20"), 20);
+        app.ConfigureRequests(reqOn, reqMax, reqPerUser, reqCool);
         app.SetQueuePath(dataDir + "\\songrequest.tsv");
         if (reqOn) app.LoadQueue();
         unsigned ownerCfg =
             (unsigned)strtoul(ini.Get("songrequest", "owner_uid", "").c_str(), nullptr, 10);
         unsigned ownerUid = ownerCfg ? ownerCfg : bili::CurrentUid();
         app.owner_uid = ownerUid;
+        // 多平台房主：统一用 "plat:id" / "plat:login" 键；B站老配置自动映射
+        app.owner_uids.clear();
+        if (ownerUid) app.owner_uids.push_back("bili:" + std::to_string(ownerUid));
+        {
+            std::string twOwner = ini.Get("twitch", "owner", "");
+            if (!twOwner.empty()) {
+                for (char& ch : twOwner) if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+                app.owner_uids.push_back("twitch:" + twOwner);
+            }
+        }
         if (reqOn)
-            L().Info("songrequest: enabled (max=%d, owner_uid=%u, %s)", reqMax, ownerUid,
-                     ownerCfg ? "config" : "login");
+            L().Info("songrequest: enabled (max=%d, per_user=%d, cooldown=%ds, owner=%s)", reqMax,
+                     reqPerUser, reqCool, app.OwnerText().c_str());
 
-        bool dmuOn = atoi(ini.Get("danmaku", "enabled", "0").c_str()) != 0;
-        bili::SetSendEnabled(atoi(ini.Get("danmaku", "allow_send", "0").c_str()) != 0);
-        unsigned rid = (unsigned)atoi(ini.Get("danmaku", "room_id", "").c_str());
-        if (dmuOn && rid == 0) {
-            L().Info("danmaku: enabled but room_id empty, skipped");
-        } else if (dmuOn) {
-            bili::Config bc;
-            bc.roomId = rid;
-            bc.protover = atoi(ini.Get("danmaku", "protover", "1").c_str());
+        bool dmuOn = featDm && atoi(ini.Get("danmaku", "enabled", "0").c_str()) != 0;
+        if (dmuOn) {
             App* ap = &app;
-            auto dmCb = [ap](const bili::Event& e) {
-                L().Debug("danmaku <%s> %s", e.user.c_str(), e.text.c_str());
+            auto dmCb = [ap](const chat::Message& e) {
+                L().Debug("danmaku [%s] <%s> %s", chat::Name(e.plat), e.user.c_str(), e.text.c_str());
+                const unsigned euid = chat::UidKey(e.uid);
+                auto isOwner = [&]() { return ap->IsOwner(chat::Name(e.plat), e.uid, e.user); };
                 std::string t = trim(e.text);
 
                 // 房主可运行时开关点歌（关闭后仍允许再开启）
@@ -433,7 +498,7 @@ static void WorkerThread() {
                 for (const char* c : kOff) if (t == c) isOff = true;
                 for (const char* c : kOn) if (t == c) isOn = true;
                 if (isOff || isOn) {
-                    if (ap->owner_uid != 0 && e.uid == ap->owner_uid) {
+                    if (isOwner()) {
                         ap->SetRequestsEnabled(isOn);
                     } else {
                         ap->SetNotice("denied", "只有房主可以开关点歌");
@@ -442,18 +507,18 @@ static void WorkerThread() {
                 }
 
                 if (!ap->request_enabled.load()) return;
-                ap->AddDanmaku(e.user, e.text);
+                ap->AddDanmaku(chat::Name(e.plat), e.user, e.text);
 
                 // 待选择状态：点歌人回复 1-4
                 if (t.size() == 1 && t[0] >= '1' && t[0] <= '9') {
-                    if (ap->HandleSelection(e.uid, t[0] - '0')) return;
+                    if (ap->HandleSelection(euid, t[0] - '0')) return;
                 }
 
                 // 观众取消自己点的歌
                 static const char* kCancel[] = {"取消点歌", "撤销点歌", "取消歌曲"};
                 for (const char* c : kCancel) {
                     if (t == c) {
-                        ap->CancelRequestsByUser(e.uid, e.user);
+                        ap->CancelRequestsByUser(euid, e.user);
                         return;
                     }
                 }
@@ -462,13 +527,14 @@ static void WorkerThread() {
                 static const char* kClear[] = {"清空点歌", "清空歌曲", "清空队列"};
                 for (const char* c : kClear) {
                     if (t != c) continue;
-                    if (ap->owner_uid != 0 && e.uid == ap->owner_uid) {
+                    if (isOwner()) {
                         ap->ClearRequests();
-                        L().Info("owner_uid=%u cleared queue", e.uid);
+                        L().Info("owner cleared queue: %s", e.user.c_str());
                     } else {
                         ap->SetNotice("denied", "只有房主可以清空队列");
-                        L().Info("owner command denied: uid=%u owner=%u \"%s\"", e.uid,
-                                 ap->owner_uid, t.c_str());
+                        L().Info("owner command denied: %s:%s owner=%s \"%s\"",
+                                 chat::Name(e.plat), e.uid.c_str(), ap->OwnerText().c_str(),
+                                 t.c_str());
                     }
                     return;
                 }
@@ -478,10 +544,11 @@ static void WorkerThread() {
                 for (const char* d : kDel) {
                     size_t dn = strlen(d);
                     if (t.compare(0, dn, d) != 0) continue;
-                    if (ap->owner_uid == 0 || e.uid != ap->owner_uid) {
+                    if (!isOwner()) {
                         ap->SetNotice("denied", "只有房主可以删歌");
-                        L().Info("owner command denied: uid=%u owner=%u \"%s\"", e.uid,
-                                 ap->owner_uid, t.c_str());
+                        L().Info("owner command denied: %s:%s owner=%s \"%s\"",
+                                 chat::Name(e.plat), e.uid.c_str(), ap->OwnerText().c_str(),
+                                 t.c_str());
                         return;
                     }
                     ap->OwnerRemoveRequest(trim(t.substr(dn)));
@@ -494,7 +561,7 @@ static void WorkerThread() {
                 for (const char* p : kRandPrefix) {
                     size_t plen = strlen(p);
                     if (t.compare(0, plen, p) != 0) continue;
-                    ap->AddRandomRequest(e.user, e.uid, trim(t.substr(plen)));
+                    ap->AddRandomRequest(e.user, euid, trim(t.substr(plen)));
                     return;
                 }
 
@@ -504,16 +571,17 @@ static void WorkerThread() {
                     if (t.compare(0, plen, p) != 0) continue;
                     std::string q = trim(t.substr(plen));
                     if (q.compare(0, 6, "随机") == 0) {
-                        ap->AddRandomRequest(e.user, e.uid, trim(q.substr(6)));
+                        ap->AddRandomRequest(e.user, euid, trim(q.substr(6)));
                     } else if (!q.empty()) {
-                        ap->AddSongRequest(e.user, e.uid, q);
+                        ap->AddSongRequest(e.user, euid, q);
                     }
                     break;
                 }
             };
-            L().Info("danmaku: room %u protover=%d connecting", rid, bc.protover);
+            L().Info("danmaku: starting sources (platform=%s)",
+                     ini.Get("danmaku", "platform", "bili").c_str());
             // 弹幕连接与点歌板解耦：只由 [danmaku] enabled 控制
-            bili::Start(bc, dmCb);
+            chat::StartFromIni(ini, dmCb);
         }
         if (reqOn && !dmuOn)
             L().Info("songrequest: enabled but danmaku disabled, no requests will arrive");
@@ -523,8 +591,6 @@ static void WorkerThread() {
     uint32_t lastResolve = 0;
     uint32_t resolveBackoff = 2000;   // 解析失败时指数退避，避免每 2 秒扫一次堆
     uint32_t lastSongScan = 0;
-    uint32_t lastDiffScan = 0;
-    uint32_t diffScanUntil = 0;
     uint32_t lastFlBase = 0;
     uint32_t lastFlSeq = 0;
     uint32_t lastSelectCheck = 0;
@@ -571,20 +637,25 @@ static void WorkerThread() {
                 if (prevInGame && !local.in_game) hook::ResetFastLate();
             }
 
-            // 当前难度：只在每局开头扫几遍（约 6 秒窗口），之后本局不再扫描
-            if (wantDiffScan) {                uint32_t now = now_ms();
-                if (local.in_game && !prevInGame) {
-                    diffScanUntil = now + 6000;
-                    lastDiffScan = 0;
-                }
-                if (diffScanUntil && now < diffScanUntil && (now - lastDiffScan >= 1500)) {
-                    lastDiffScan = now;
-                    profile.RefreshDifficulty();
-                } else if (diffScanUntil && now >= diffScanUntil) {
-                    diffScanUntil = 0;   // 窗口结束，本局不再扫
-                }
-            }
             local = Snapshot{};
+            if (!app.scoreboard.load()) {
+                // 计分板关闭：完全不读游戏内存，只保留心跳；同时把对外状态清空，
+                // 避免叠加层继续显示上一局的旧数字。
+                local = Snapshot{};
+                local.profile_ok = false;
+                local.status = "idle";
+                local.profile_name = profileName;
+                local.plugin_version = app.version;
+                local.db_size = (uint32_t)app.db.size();
+                local.hint = "计分板已关闭";
+                {
+                    std::lock_guard<std::mutex> g(app.mtx);
+                    app.snap = local;
+                }
+                prevInGame = false;
+                Sleep(pollMs);
+                continue;
+            }
             LARGE_INTEGER t0, t1, freq;
             QueryPerformanceFrequency(&freq);
             QueryPerformanceCounter(&t0);
@@ -622,8 +693,14 @@ static void WorkerThread() {
                 L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
             }
             if (!profile.AnyOk()) {
-                local.hint = "尚未定位到判定数据（内存签名扫描失败）。"
-                             "请确认 profile 配置与游戏版本匹配，详见 README 校准章节。";
+                local.hint = "插件未生效：读不到判定数据。"
+                             "排查顺序 ①游戏版本是否等于 profile（当前 " + profileName +
+                             "）②logs\\csk_hook.log 里 hook 是否 installed "
+                             "③是否被别的 ASI 抢先打了同一处补丁。";
+            } else if (!app.hook_score && !app.hook_combo && !app.hook_song &&
+                       !app.hook_diff && !app.hook_maxscore) {
+                local.hint = "判定数正常，但分数 / 曲目接口全部没装上："
+                             "游戏更新后 RVA 变了，叠层里的分数会一直是 0。详见 logs\\csk_hook.log。";
             } else if (!dbHint.empty()) {
                 local.hint = dbHint;
             }

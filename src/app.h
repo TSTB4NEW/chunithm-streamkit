@@ -4,6 +4,7 @@
 #include <mutex>
 #include <atomic>
 #include <string>
+#include <vector>
 #include <unordered_map>
 #include "state.h"
 #include "songdb.h"
@@ -22,7 +23,25 @@ public:
     std::string version = "0.1.0";
     std::string web_root;
     std::string config_path;
+    std::string data_dir;          // 当前数据目录（/diag 展示用）
+    // —— hook 安装结果：安装期写一次，之后只读；/diag 与叠层提示都靠它 ——
+    bool hook_score = false;
+    bool hook_combo = false;
+    bool hook_song = false;
+    bool hook_diff = false;
+    bool hook_maxscore = false;
+    bool hook_bestscore = false;
+    bool hook_fastlate = false;
     bool demo = false;
+    // —— 功能总闸（[feature] 段）——
+    // 计分板：关闭后不装采集 hook、不做采样
+    std::atomic<bool> scoreboard{true};
+    // 直播互动：弹幕接收 / 点歌队列 / 小人律动 各自的页面总开关
+    std::atomic<bool> feat_danmaku{true};
+    std::atomic<bool> feat_songrequest{true};
+    std::atomic<bool> feat_mascot{true};
+    // FAST/LATE hook 单独开关：关掉只影响快慢统计，判定四数不受影响
+    std::atomic<bool> feat_fastlate{true};
     // 演示模式使用的临时歌曲表（与 db 同锁保护）
     std::unordered_map<uint32_t, SongInfo> demoSongs;
 
@@ -56,7 +75,17 @@ public:
 
     std::atomic<bool> request_enabled{false};
     int request_max = 12;
-    unsigned owner_uid = 0;   // 房主 UID（只有房主能删歌/清空）
+    // 限流（默认全关，主播自行开）：uid==0 的手动/本地注入永远不受限
+    int request_max_per_user = 0;    // 0=不限；每人同时排队首数
+    int request_cooldown_s = 0;      // 0=不限；同一人两次点歌最小间隔（秒）
+    std::unordered_map<unsigned, uint32_t> last_req_ms;   // uid → 上次成功点歌时刻
+    unsigned owner_uid = 0;   // B站房主 UID（兼容老配置）
+    // 多平台房主键："bili:123" / "twitch:login"（小写）
+    std::vector<std::string> owner_uids;
+    // 判断某条弹幕是否来自房主（plat = "bili"/"twitch"）
+    bool IsOwner(const std::string& plat, const std::string& uid,
+                 const std::string& user) const;
+    std::string OwnerText() const;
     std::string request_path; // songrequest.tsv 路径
     uint64_t request_seq = 0;
     std::deque<SongRequest> requests;   // 受 mtx 保护
@@ -65,10 +94,12 @@ public:
 
     // 最近弹幕（最多 5 条，叠加层下方显示）
     std::deque<DanmakuMsg> chat;        // 受 mtx 保护
-    void AddDanmaku(const std::string& user, const std::string& text);
+    void AddDanmaku(const std::string& plat, const std::string& user,
+                    const std::string& text);
 
     // 配置点歌开关与队列上限（启动时调用）
-    void ConfigureRequests(bool enabled, int maxQueue);
+    void ConfigureRequests(bool enabled, int maxQueue, int maxPerUser = 0,
+                           int cooldownSecs = 0);
     // 运行时开关点歌（不重启）；会取消待选择状态，但不删已有队列
     void SetRequestsEnabled(bool enabled);
     bool RequestsEnabled() const { return request_enabled.load(); }
@@ -113,6 +144,7 @@ public:
     std::string BuildStateJson(bool withFeed);
     std::string BuildEventJson(const JudgeEvent& ev);
     std::string BuildHealthJson();
+  std::string BuildNetInfoJson();
     std::string BuildRequestsJson();
     std::string BuildChatJson();
     // 调用处须持有 mtx

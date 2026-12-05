@@ -1,0 +1,27 @@
+{
+ "frames": 15,
+ "w": 350,
+ "h": 305,
+ "sheet": "mascot_kirby.webp",
+ "durations": [
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20,
+  20
+ ],
+ "source": "kirby.gif",
+ "mode": "gif",
+ "loopBeats": 1,
+ "naturalMul": 1.0
+}

@@ -1,0 +1,20 @@
+{
+ "frames": 8,
+ "w": 480,
+ "h": 480,
+ "sheet": "mascot_act04.webp",
+ "durations": [
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100
+ ],
+ "source": "presia[57-64]",
+ "mode": "gif",
+ "loopBeats": 2.0,
+ "naturalMul": 1.0
+}

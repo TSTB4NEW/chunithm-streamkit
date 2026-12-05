@@ -66,6 +66,7 @@ struct SongRequest {
 
 // —— 最近弹幕（叠加层下方滚动显示）——
 struct DanmakuMsg {
+    std::string plat;   // "bili" / "twitch"
     std::string user;
     std::string text;
     uint32_t t_ms = 0;
