@@ -65,7 +65,7 @@ data_dir=<启动器>\data
 
 | 动作 | 接口 | 说明 |
 |---|---|---|
-| 安装 | `POST /api/plugin/install`（待实现） | 复制 `plugin\*` → 游戏目录 + `data\`；写 `data_dir`；已存在不覆盖 |
+| 安装 | `POST /api/plugin/install` | 复制 `plugin\*` → 游戏目录 + `data\`；写 `data_dir`；用户数据不覆盖 |
 | 体检 | `GET /api/plugin/doctor` | 返回 asi 是否存在、loader 特征、数据目录、`verdict` |
 | 状态 | `GET /api/plugin/health` | 转发插件 `/health` |
 
@@ -94,8 +94,48 @@ data_dir=<启动器>\data
 
 ---
 
-## 5. 待办（需要编译 + 截图才能验收）
+## 5. 待办
 
-- `POST /api/plugin/install` 的文件复制与回执
-- 启动器首页的「体检卡片」：把 `verdict` 翻成人话 + 一键修复（补 asi、补 data_dir）
-- 首次启动的引导：选游戏目录 → 安装 → 扫码 → 起游戏，串成一步
+- ~~`POST /api/plugin/install` 的文件复制与回执~~ —— 已实现，见 §6
+- ~~启动器首页的「体检卡片」（`verdict` 翻人话 + 一键修复）~~ —— 已实现，见 §6
+- 首次启动的引导：选游戏目录 → 安装 → 扫码 → 起游戏，串成一步（还没做）
+
+---
+
+## 6. 安装器实现（2026-12-05）
+
+代码：`launcher/PluginInstall.cs`（计划与复制）+ `Server.cs` 的 `/api/plugin/install`
++ `ui-shell/app.js` 的 `installPlugin()` / `paintDoctor()`。
+
+**接口**
+
+| 方法 | 语义 |
+|---|---|
+| `GET /api/plugin/install` | 只出计划（`dry_run: true`），不碰磁盘；自检脚本用它 |
+| `POST /api/plugin/install` | body `{dry_run?, game_bin?, overwrite?, force?}`，真装或干跑 |
+
+回执字段：`ok / dry_run / game_bin / config_dir / data_dir / ini / package_dir / package_ok /
+files[{name,from,to,action,bytes}] / missing[] / errors[] / warnings[] / counts{create,replace,same,keep,skip} / restart`。
+
+`action` 取值：`create`（目标不存在）、`replace`（内容不同且允许更新）、`same`（大小一致，跳过）、
+`keep`（目标已存在且策略是不覆盖，比如曲库、ini）、`skip`（没有源）、`missing`（必需文件找不到）。
+
+**文件策略**
+
+| 文件 | 来源（按顺序找） | 目标 | 覆盖 |
+|---|---|---|---|
+| `chunithm_streamkit.asi` | `plugin\`、`build_zig\` | `<游戏>\bin\` | 内容不同就更新 |
+| `chunithm_streamkit.ini` | `plugin\*.ini.example`、`config\` | `<游戏>\bin\chunithm_streamkit\` | **只在缺失时生成** |
+| `music_db.tsv` | `plugin\`、游戏目录旧布局 | `<启动器>\data\` | 默认不覆盖（`overwrite=true` 才更新） |
+| `music_alias.tsv` | `plugin\`、`config\`、游戏目录旧布局 | `<启动器>\data\` | 同上 |
+| `auth.txt` / `songrequest.tsv` / `layout.json` | 游戏目录旧布局 | `<启动器>\data\` | **永不覆盖**（首装算迁移） |
+| `web\**` | `plugin\web\`、启动器 `web\`、游戏目录旧 `web\` | `<启动器>\data\web\` | 内容不同就更新 |
+
+装完写 `[general] data_dir=<启动器>\data`（绝对路径）。`logs\`、`cache\` 目录顺手建好。
+游戏目录缺 `chusanApp.exe` 时直接拒（除非传 `force`），避免装到目录。
+
+**发布包**：`launcher\dist\plugin\`（`ChunithmLauncher.csproj` 里从 `build_zig\` 与 `config\` 拷），
+开发态没有 `plugin\` 会自动回退到仓库里的 `build_zig\` / `config\` / `web\`，所以 debug 也能装。
+
+**自检**：`check-launcher.py` 里 8 条安装器断言（计划可出、asi 目标在 bin 根、数据目录在启动器侧、
+两处 dry run 都不动磁盘、doctor 带 `package_ok`），全程不写游戏目录。

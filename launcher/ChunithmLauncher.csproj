@@ -34,6 +34,11 @@
     <Content Include="..\web\*.json" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="..\web\*.webp" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="..\web\*.js" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <!-- 发布包 plugin\：安装 · 更新插件 从这里取文件（web\ 用上面已经拷好的那份）。
+         build_zig 产物可能不存在（没编过 C++），用 Condition 兜住，安装计划里会报「缺 asi」。 -->
+    <Content Include="..\build_zig\chunithm_streamkit.asi" Link="plugin\chunithm_streamkit.asi" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\build_zig\chunithm_streamkit.asi')" />
+    <Content Include="..\config\chunithm_streamkit.ini.example" Link="plugin\chunithm_streamkit.ini.example" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\config\music_alias.tsv" Link="plugin\music_alias.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

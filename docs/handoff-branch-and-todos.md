@@ -44,7 +44,8 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 | 曲库匹配 | `python tools/verify_songdb.py --db <游戏>\bin\chunithm_streamkit\music_db.tsv` | ✅ 2292 首，[A]361 [B]331 [C]748 全部 100% |
 | 启动器编译 | `build-launcher.cmd debug` | ✅ 0 error（2 个 WebView2/DPI 旧告警） |
 | 启动器接口 | `python launcher/check-launcher.py` | ✅ 30 / 30 |
-| 界面审计 | `python launcher/check-ui.py` | ✅ 20 / 20，三个场景连跑三次稳定 |
+| 界面审计 | `python launcher/check-ui.py` | ✅ 24 / 24（三场景 + guard 计数断言），连跑五次稳定 |
+| 安装器 | `GET /api/plugin/install` / `check-launcher.py` 内 8 条断言 | ✅ 40 / 40，全程 dry run |
 
 > 仓库里没有 `bin\chunithm_streamkit\music_db.tsv`（`bin/` 不入库），
 > 验曲库要用游戏目录那份：`X:\Game\Chunithm\SDHD - MATE\bin\chunithm_streamkit\music_db.tsv`。
@@ -100,9 +101,12 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 状态目录里存着 `game_bin` / `chusan_path` / `auth.txt`，改名会让老用户丢配置。
 要改必须同时写迁移：启动时若旧目录存在、新目录不存在，整目录搬过去（`Paths.EnsureStateDir` 里加一次 copy-on-first-run）。
 
-### ④ 启动器的安装功能还没有
-`POST /api/plugin/install` 未实现。当前只有体检 `GET /api/plugin/doctor`。
-发布结构（`plugin\` + `data\`）已在 `docs/data-layout.md` 定好，代码没写。
+### ④ 启动器安装功能 —— ✅ 已完成（见 `docs/data-layout.md` §6）
+`GET/POST /api/plugin/install` + `launcher/PluginInstall.cs`：复制 asi 到 `bin` 根、其余进
+`<启动器>\data`、写 `[general] data_dir`；ini 与登录/点歌/布局这三样用户数据永不覆盖（首装算迁移）。
+发不出去的情况（缺 `chusanApp.exe`、发布包缺 asi）直接拒并说明原因。
+界面：游戏设置页的「安装 · 更新插件」（先出计划再确认）+ 状态 chips + 首页轮播第一张说现状。
+自检：`check-launcher.py` 的 8 条安装器断言，全程只跑 dry run，不写游戏目录。
 
 ---
 

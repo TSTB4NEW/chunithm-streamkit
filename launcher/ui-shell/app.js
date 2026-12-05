@@ -2249,6 +2249,90 @@
     return out;
   };
 
+  /* ---------------- 插件安装 · 体检 ----------------
+     verdict 翻成人话只要一张表；真正的复制与写 ini 在 Server.cs 的 /api/plugin/install，
+     ini 与登录/点歌这些用户数据服务端不覆盖，这里只负责确认、反馈与重画。 */
+  var VERDICT_TEXT = {
+    not_installed: ['插件还没装', '游戏目录 bin\\ 下没有 chunithm_streamkit.asi，点「安装 · 更新插件」放进去。'],
+    not_loaded: ['插件没被加载', 'asi 在，但插件不应答 /diag。看 loader（chusanhook / segatools）装没装、游戏起没起。'],
+    hooks_missing: ['插件活着但 hook 没装上', '游戏版本和 profile 对不上，看 logs\\chunithm_streamkit.log 里带 hook 那几行。'],
+    ok: ['插件就绪', '三项核心 hook 都装上了，叠层与点歌可用。']
+  };
+
+  function chipHtml(ok, text) {
+    return '<span class="chip' + (ok ? ' ok' : '') + '">' + esc(text) + '</span>';
+  }
+
+  function paintDoctor(d) {
+    if (!d || !d.ok) return;
+    var host = document.getElementById('stChips');
+    if (host) {
+      host.innerHTML = [
+        chipHtml(!!d.asi, d.asi ? 'asi 已装' : 'asi 未装'),
+        chipHtml(!!d.loader, d.loader ? 'loader 就绪' : 'loader 未见'),
+        chipHtml(!!d.plugin_up, d.plugin_up ? '插件在线' : '插件未加载'),
+        chipHtml(!!d.package_ok, d.package_ok ? '发布包就绪' : '缺发布包'),
+        chipHtml(!d.data_in_game_dir, d.data_in_game_dir ? '数据在游戏目录' : '数据在启动器')
+      ].join('');
+      host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
+    }
+    // 首页轮播第一张换成现状摘要（其余几张是固定提示，不动）
+    var slide = document.querySelector('#adTrack .ad-slide');
+    if (!slide) return;
+    var v = VERDICT_TEXT[d.verdict] || ['插件状态未知', ''];
+    var t = slide.querySelector('.ad-t'), dd = slide.querySelector('.ad-d'), tag = slide.querySelector('.ad-tag');
+    if (t) t.textContent = v[0];
+    if (dd) dd.textContent = v[1];
+    if (tag) {
+      tag.textContent = d.verdict === 'ok' ? '正常' : (d.verdict === 'hooks_missing' ? '注意' : '待处理');
+      tag.className = 'ad-tag' + (d.verdict === 'ok' ? ' ok' : (d.verdict === 'hooks_missing' ? ' warn' : ''));
+    }
+  }
+
+  function refreshDoctor() {
+    return getJson('/api/plugin/doctor').then(function (d) {
+      if (d && d.ok) paintDoctor(d);
+      return d;
+    }).catch(function () { return null; });
+  }
+
+  function installPlugin() {
+    getJson('/api/plugin/install').then(function (plan) {
+      if (!plan || !plan.ok) {
+        toastMessage('装不了：' + (((plan && plan.errors) || []).join('；') || '没有拿到安装计划'));
+        return;
+      }
+      var c = plan.counts || {};
+      var msg = '把插件装到：\n' + plan.game_bin + '\n\n' +
+                '新增 ' + (c.create | 0) + ' 个文件，更新 ' + (c.replace | 0) + ' 个，跳过 ' +
+                ((c.same | 0) + (c.keep | 0)) + ' 个。\n' +
+                '数据目录指到：\n' + plan.data_dir + '\n\n' +
+                'ini、登录凭据、点歌队列不会被覆盖。继续？';
+      if (!window.confirm(msg)) return;
+      toastMessage('正在安装…');
+      postJson('/api/plugin/install', { dry_run: false }).then(function (d) {
+        if (!d) { toastMessage('安装失败：没有响应'); return; }
+        if (!d.ok) { toastMessage('安装失败：' + ((d.errors || []).join('；') || '未知错误')); return; }
+        var k = d.counts || {};
+        toastMessage('已安装 · 新增 ' + (k.create | 0) + ' 更新 ' + (k.replace | 0) + ' 跳过 ' +
+                     ((k.same | 0) + (k.keep | 0)) + ' · ' + (d.restart || '重开游戏生效'));
+        loadPluginConfig();
+        refreshDoctor();
+      });
+    }).catch(function () { toastMessage('取安装计划失败'); });
+  }
+
+  function initPluginInstall() {
+    var btn = document.getElementById('stInstall');
+    if (btn && !btn.dataset.csk) {
+      btn.dataset.csk = '1';
+      btn.addEventListener('click', installPlugin);
+    }
+    // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
+    setTimeout(refreshDoctor, 1500);
+    setInterval(refreshDoctor, 15000);
+  }
+
   /* ---------------- 启动 ---------------- */
   document.addEventListener('DOMContentLoaded', function () {});
   // 设计稿自己在异步填充完下拉后会再调一次 __cskUiLoad()，把 localStorage 里的旧开关状态
@@ -2313,6 +2397,7 @@
     loadBest();
     initBootDisplay();
     initUiFlags();
+    initPluginInstall();
     // 兜底：晚到的 localStorage 恢复/异步填充不再覆盖 ini 真值
     setTimeout(repaintFromIni, 700);
     setTimeout(repaintFromIni, 1800);

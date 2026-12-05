@@ -19,6 +19,14 @@
       done = true;
       return;
     }
+    // __cskAudit 在 app.js 中段就定义了，而拦截点击的 guard 在文件末尾注册。
+    // 早于 guard 点下去，锁定态断言会随机失败（踩过两次），所以两个都就位再开始探。
+    if (!window.__cskGuard) {
+      if (Date.now() < deadline) return setTimeout(step, 100);
+      report('UI_AUDIT', { ready: false, failures: ['点了也拦不住的窗口期：__cskGuard 没注册'] });
+      done = true;
+      return;
+    }
     var a = window.__cskAudit();
     if (!a.ready) {
       if (Date.now() < deadline) return setTimeout(step, 100);
@@ -38,13 +46,17 @@
     });
     if (lockEl) {
       var lb = isOn(lockEl);
+      var gb = (window.__cskGuard && window.__cskGuard.blocked) || 0;
+      var ga = (window.__cskGuard && window.__cskGuard.allowed) || 0;
       lockEl.click();
       setTimeout(function () {
         report('UI_PROBE', {
           sel: lockEl.id || lockEl.className,
           before: lb,
           after: isOn(lockEl),
-          locked: true
+          locked: true,
+          blocked: ((window.__cskGuard && window.__cskGuard.blocked) || 0) - gb,
+          allowed: ((window.__cskGuard && window.__cskGuard.allowed) || 0) - ga
         });
       }, 120);
     } else {
@@ -56,10 +68,14 @@
       var inLocked = !!(master.closest && master.closest('.locked'));
       var mb = isOn(master);
       if (inLocked) {
+        var gb2 = (window.__cskGuard && window.__cskGuard.blocked) || 0;
+        var ga2 = (window.__cskGuard && window.__cskGuard.allowed) || 0;
         master.click();
         setTimeout(function () {
           report('UI_MASTER', {
             inLocked: true, before: mb, after: isOn(master),
+            blocked: ((window.__cskGuard && window.__cskGuard.blocked) || 0) - gb2,
+            allowed: ((window.__cskGuard && window.__cskGuard.allowed) || 0) - ga2,
             guard: window.__cskGuard || null
           });
         }, 700);

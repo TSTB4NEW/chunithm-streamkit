@@ -1219,6 +1219,7 @@ namespace StreamKit.Launcher
                 case "segatools/locate": SegatoolsLocate(ctx, method); return;
                 case "plugin/health": PluginHealth(ctx); return;
                 case "plugin/doctor": PluginDoctor(ctx); return;
+                case "plugin/install": PluginInstallEndpoint(ctx, method); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1395,7 +1396,40 @@ namespace StreamKit.Launcher
             {
                 obj["verdict"] = asiOk ? "not_loaded" : "not_installed";
             }
+            // 发布包在不在、能装什么，和 verdict 一起给，前端一张卡就能说清「点哪个按钮」
+            obj["package_dir"] = PluginInstall.PackageDir;
+            obj["package_ok"] = Directory.Exists(PluginInstall.PackageDir);
+            obj["launcher_data"] = PluginInstall.LauncherDataDir;
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 安装 / 更新插件。GET = 只出计划（dry run），POST = 真装。
+        /// body: { dry_run?, game_bin?, overwrite?, force? }
+        /// overwrite 只影响曲库/别名这类会被更新覆盖的数据；ini 与用户数据永远不覆盖。
+        /// </summary>
+        private void PluginInstallEndpoint(HttpListenerContext ctx, string method)
+        {
+            if (method == "GET")
+            {
+                TryJson(ctx, 200, PluginInstall.Run(null, true, false, false));
+                return;
+            }
+            ReadBody(ctx, body =>
+            {
+                bool dryRun = false, overwrite = false, force = false;
+                try { if (body["dry_run"] != null) dryRun = body["dry_run"].GetValue<bool>(); } catch { }
+                try { if (body["overwrite"] != null) overwrite = body["overwrite"].GetValue<bool>(); } catch { }
+                try { if (body["force"] != null) force = body["force"].GetValue<bool>(); } catch { }
+                var bin = body["game_bin"]?.ToString();
+                var res = PluginInstall.Run(bin, dryRun, overwrite, force);
+                bool okRun = res["ok"] != null && res["ok"].GetValue<bool>();
+                var counts = res["counts"] as JsonObject;
+                Log.Write("install: dry_run=" + dryRun + " ok=" + okRun +
+                          " create=" + (counts?["create"]?.ToString() ?? "?") +
+                          " replace=" + (counts?["replace"]?.ToString() ?? "?"));
+                TryJson(ctx, okRun || dryRun ? 200 : 400, res);
+            });
         }
 
         /// <summary>

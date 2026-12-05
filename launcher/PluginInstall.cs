@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+
+namespace StreamKit.Launcher
+{
+    /// <summary>
+    /// 「安装 · 更新插件」的落地实现。只做两件事：
+    ///   1. 把发布包 plugin\ 里的文件放到位（asi 进 bin 根，其余进启动器 data\）；
+    ///   2. 往 ini 里写一次 [general] data_dir 指到启动器目录。
+    /// 用户数据（auth.txt / songrequest.tsv / layout.json / logs / cache）一律不覆盖，
+    /// 老布局里的这些文件在目标缺失时**搬一份过去**（复制不删原件）。
+    /// 所有动作都能 dry_run：只出计划，不碰磁盘（自检脚本就是这么测的）。
+    /// </summary>
+    internal static class PluginInstall
+    {
+        /// 发布包位置：<启动器>\plugin。开发时不在也能跑，逐个文件回退到仓库路径。
+        public static string PackageDir => Path.Combine(Paths.ExeDir, "plugin");
+
+        /// 插件数据根：<启动器>\data（docs/data-layout.md 定的布局）
+        public static string LauncherDataDir => Path.Combine(Paths.ExeDir, "data");
+
+        private static string PickFile(params string[] rels) => Pick(rels, false);
+        private static string PickDir(params string[] rels) => Pick(rels, true);
+
+        /// 候选项按顺序试两个根：启动器目录（发布包）→ 静态根（仓库预览根）。
+        /// 相对路径里带 .. 的由调用方自己拼好，这里只做存在性判断。
+        private static string Pick(string[] rels, bool wantDir)
+        {
+            foreach (var rel in rels)
+            {
+                if (string.IsNullOrEmpty(rel)) continue;
+                foreach (var root in new[] { Paths.ExeDir, Paths.Root })
+                {
+                    if (string.IsNullOrEmpty(root)) continue;
+                    string full;
+                    try { full = Path.GetFullPath(Path.Combine(root, rel)); }
+                    catch { continue; }
+                    if (wantDir ? Directory.Exists(full) : File.Exists(full)) return full;
+                }
+            }
+            return null;
+        }
+
+        private sealed class Piece
+        {
+            public string Name;
+            public string From;
+            public string To;
+            public bool Always;      // true: 内容不同就更新；false: 只在目标不存在时写（用户数据/配置）
+            public bool Required;    // true: 缺了就算装不成功
+            public string Action = "skip";
+            public long Bytes;
+        }
+
+        private static bool SameFile(string a, string b)
+        {
+            try
+            {
+                var fa = new FileInfo(a);
+                var fb = new FileInfo(b);
+                return fa.Exists && fb.Exists && fa.Length == fb.Length;
+            }
+            catch { return false; }
+        }
+
+        private static string Decide(Piece p, bool overwrite)
+        {
+            if (string.IsNullOrEmpty(p.From)) return p.Required ? "missing" : "skip";
+            bool to = File.Exists(p.To);
+            if (!to) return "create";
+            if (SameFile(p.From, p.To)) return "same";
+            if (p.Always || overwrite) return "replace";
+            return "keep";
+        }
+
+        /// <summary>算一遍计划：dry_run 时只读不写。</summary>
+        public static JsonObject Run(string gameBin, bool dryRun, bool overwrite, bool force)
+        {
+            var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
+            var cfgDir = Path.Combine(bin, "chunithm_streamkit");
+            var data = LauncherDataDir;
+            var ini = Path.Combine(cfgDir, "chunithm_streamkit.ini");
+
+            var errors = new List<string>();
+            var warnings = new List<string>();
+            if (!Directory.Exists(bin)) errors.Add("游戏目录不存在：" + bin);
+            else if (!force && !File.Exists(Path.Combine(bin, "chusanApp.exe")))
+                errors.Add("这个目录里没有 chusanApp.exe，先选对游戏目录（确认要装可以传 force）");
+
+            var pieces = new List<Piece>();
+
+            // ① 插件本体：loader 只扫 bin\*.asi，必须放 bin 根
+            pieces.Add(new Piece
+            {
+                Name = "chunithm_streamkit.asi",
+                From = PickFile(@"plugin\chunithm_streamkit.asi", @"build_zig\chunithm_streamkit.asi"),
+                To = Path.Combine(bin, "chunithm_streamkit.asi"),
+                Always = true,
+                Required = true
+            });
+
+            // ② ini：只在没有的时候从模板生成，绝不覆盖用户改过的
+            pieces.Add(new Piece
+            {
+                Name = "chunithm_streamkit.ini",
+                From = PickFile(@"plugin\chunithm_streamkit.ini.example", @"config\chunithm_streamkit.ini.example"),
+                To = ini,
+                Always = false,
+                Required = true
+            });
+
+            // ③ 曲库与别名：优先发布包，其次游戏目录旧布局（首装时算迁移）
+            pieces.Add(new Piece
+            {
+                Name = "music_db.tsv",
+                From = PickFile(@"plugin\music_db.tsv") ?? (File.Exists(Path.Combine(cfgDir, "music_db.tsv")) ? Path.Combine(cfgDir, "music_db.tsv") : null),
+                To = Path.Combine(data, "music_db.tsv"),
+                Always = false
+            });
+            pieces.Add(new Piece
+            {
+                Name = "music_alias.tsv",
+                From = PickFile(@"plugin\music_alias.tsv", @"config\music_alias.tsv")
+                       ?? (File.Exists(Path.Combine(cfgDir, "music_alias.tsv")) ? Path.Combine(cfgDir, "music_alias.tsv") : null),
+                To = Path.Combine(data, "music_alias.tsv"),
+                Always = false
+            });
+
+            // ④ 老布局迁移：这四样是用户数据，只在目标缺失时复制，永不覆盖
+            foreach (var name in new[] { "auth.txt", "songrequest.tsv", "layout.json" })
+            {
+                pieces.Add(new Piece
+                {
+                    Name = name,
+                    From = File.Exists(Path.Combine(cfgDir, name)) ? Path.Combine(cfgDir, name) : null,
+                    To = Path.Combine(data, name),
+                    Always = false
+                });
+            }
+
+            // ⑤ web\：静态资源，随包更新（不含用户数据）
+            var webSrc = PickDir(@"plugin\web", @"web")
+                         ?? (Directory.Exists(Path.Combine(cfgDir, "web")) ? Path.Combine(cfgDir, "web") : null);
+            var webDst = Path.Combine(data, "web");
+            if (webSrc != null)
+            {
+                foreach (var f in Directory.GetFiles(webSrc, "*", SearchOption.AllDirectories))
+                {
+                    var rel = Path.GetRelativePath(webSrc, f);
+                    pieces.Add(new Piece
+                    {
+                        Name = "web/" + rel.Replace('\\', '/'),
+                        From = f,
+                        To = Path.Combine(webDst, rel),
+                        Always = true
+                    });
+                }
+            }
+
+            foreach (var p in pieces)
+            {
+                p.Action = Decide(p, overwrite);
+                try { if (!string.IsNullOrEmpty(p.From)) p.Bytes = new FileInfo(p.From).Length; } catch { }
+                if (p.Action == "missing" && p.Required)
+                    errors.Add("发布包里缺 " + p.Name + "（跑一次 build_zig.cmd / build-launcher.cmd）");
+                else if (p.Action == "missing" && p.Name == "music_db.tsv")
+                    warnings.Add("没找到曲库 music_db.tsv：发布包和游戏目录都没有，装完要在「游戏设置」里拉一次曲库");
+            }
+
+            var write = pieces.Where(p => p.Action == "create" || p.Action == "replace").ToList();
+            if (!dryRun && errors.Count == 0)
+            {
+                try
+                {
+                    Directory.CreateDirectory(cfgDir);
+                    Directory.CreateDirectory(data);
+                    foreach (var sub in new[] { "logs", "cache" })
+                        Directory.CreateDirectory(Path.Combine(data, sub));
+
+                    foreach (var p in write)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(p.To) ?? data);
+                        File.Copy(p.From, p.To, true);
+                    }
+
+                    // data_dir 用绝对路径：相对路径是按游戏 bin 解析的，装到启动器目录必须绝对
+                    var applied = IniFile.Save(ini, new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["general.data_dir"] = data
+                    }, out _);
+                    if (applied == null) errors.Add("写 ini 失败：" + ini);
+                }
+                catch (Exception e)
+                {
+                    errors.Add(e.Message);
+                }
+            }
+
+            var files = new JsonArray();
+            foreach (var p in pieces)
+            {
+                files.Add(new JsonObject
+                {
+                    ["name"] = p.Name,
+                    ["from"] = p.From ?? "",
+                    ["to"] = p.To,
+                    ["action"] = p.Action,
+                    ["bytes"] = p.Bytes
+                });
+            }
+
+            var missing = new JsonArray();
+            foreach (var p in pieces.Where(p => p.Action == "missing")) missing.Add(p.Name);
+
+            return new JsonObject
+            {
+                ["ok"] = errors.Count == 0,
+                ["dry_run"] = dryRun,
+                ["game_bin"] = bin,
+                ["config_dir"] = cfgDir,
+                ["data_dir"] = data,
+                ["ini"] = ini,
+                ["package_dir"] = PackageDir,
+                ["package_ok"] = Directory.Exists(PackageDir),
+                ["files"] = files,
+                ["missing"] = missing,
+                ["errors"] = new JsonArray(errors.Select(e => (JsonNode)e).ToArray()),
+                ["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)w).ToArray()),
+                ["counts"] = new JsonObject
+                {
+                    ["create"] = write.Count(p => p.Action == "create"),
+                    ["replace"] = write.Count(p => p.Action == "replace"),
+                    ["same"] = pieces.Count(p => p.Action == "same"),
+                    ["keep"] = pieces.Count(p => p.Action == "keep"),
+                    ["skip"] = pieces.Count(p => p.Action == "skip")
+                },
+                ["restart"] = "重开游戏生效"
+            };
+        }
+    }
+}

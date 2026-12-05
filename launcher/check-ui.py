@@ -147,6 +147,12 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     elif probe and probe.get("skipped"):
         ok("有锁定项可测点击", False, "没有 .locked .sw（该场景本应存在）")
     elif probe:
+        # 断言拦在「guard 挡下了这一次点击」上，而不是只看 class 有没有变：
+        # 轮询里的 repaintFromIni 会在审计与点击之间重算锁定态，只看 class 会偶发假失败。
+        ok("锁定项点击被拦下", (probe.get("blocked") or 0) >= 1,
+           "%s blocked=%s allowed=%s before=%s after=%s" % (
+               probe.get("sel"), probe.get("blocked"), probe.get("allowed"),
+               probe.get("before"), probe.get("after")))
         ok("锁定项点击不翻转", probe.get("before") == probe.get("after"),
            "%s before=%s after=%s" % (probe.get("sel"), probe.get("before"), probe.get("after")))
     else:
@@ -157,7 +163,12 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     elif not master.get("inLocked"):
         ok("总闸未被锁（无需探针）", True)
     else:
-        ok("总闸在被锁容器里仍可点", master.get("before") != master.get("after"),
+        # 同样看 guard：总闸必须走 allowed 通道（没被拦），且这次点击不能被记成 blocked
+        ok("总闸没被 lock 拦住", (master.get("allowed") or 0) >= 1 and (master.get("blocked") or 0) == 0,
+           "allowed=%s blocked=%s before=%s after=%s" % (
+               master.get("allowed"), master.get("blocked"),
+               master.get("before"), master.get("after")))
+        ok("总闸点得动", master.get("before") != master.get("after"),
            "before=%s after=%s" % (master.get("before"), master.get("after")))
 
 
@@ -185,6 +196,12 @@ def main():
     print("exe  %s" % exe)
     print("ini  %s" % INI)
     backup = INI + ".ui-check-backup"
+    # 上一次要是被强杀（工具超时 / 关窗口），备份还在而 ini 停在 B、C 场景的临时值：
+    # 先把残留备份盖回去再重新备份，别让自检把用户的 ini 留在「总闸关闭」。
+    if os.path.isfile(backup):
+        shutil.copy2(backup, INI)
+        os.remove(backup)
+        print("(上次自检没跑完，已按残留备份还原 ini)")
     shutil.copy2(INI, backup)
     try:
         print("")

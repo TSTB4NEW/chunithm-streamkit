@@ -169,6 +169,37 @@ def main():
         ok("/api/plugin/profiles ok", prof.get("ok") is True)
         ok("profiles 有 items 数组", isinstance(prof.get("items"), list))
 
+        # ---- 安装器：只测计划与 dry run，绝不往游戏目录写东西 ----
+        plan = get(port, "/api/plugin/install")
+        ok("/api/plugin/install 出得了计划", plan.get("dry_run") is True, json.dumps(plan.get("errors"), ensure_ascii=False)[:140])
+        files = plan.get("files") or []
+        names = [f.get("name") for f in files]
+        ok("计划里有 asi", "chunithm_streamkit.asi" in names)
+        ok("计划里有 ini 与 web", "chunithm_streamkit.ini" in names and any(n.startswith("web/") for n in names))
+        asi_row = [f for f in files if f.get("name") == "chunithm_streamkit.asi"]
+        ok("asi 源找得到（发布包或 build_zig）", bool(asi_row) and asi_row[0].get("action") != "missing",
+           str(asi_row[0].get("from")) if asi_row else "no row")
+        ok("asi 目标在 bin 根，不往子目录装",
+           bool(asi_row) and os.path.basename(os.path.dirname(asi_row[0]["to"])).lower() != "chunithm_streamkit",
+           str(asi_row[0].get("to")) if asi_row else "")
+        ok("数据目录在启动器侧", "data" in (plan.get("data_dir") or "").replace("\\", "/").split("/"),
+           str(plan.get("data_dir")))
+
+        data_dir = plan.get("data_dir") or ""
+        had_dir = os.path.isdir(data_dir)
+        before_mtime = os.path.getmtime(data_dir) if had_dir else 0
+        code, dry = post(port, "/api/plugin/install", {"dry_run": True})
+        ok("POST dry_run 也回计划", code == 200 and dry.get("dry_run") is True and not dry.get("errors"),
+           "code=%s %s" % (code, json.dumps(dry.get("errors"), ensure_ascii=False)[:120]))
+        after_dir = os.path.isdir(data_dir)
+        ok("dry run 没动磁盘", had_dir == after_dir and (not had_dir or os.path.getmtime(data_dir) == before_mtime),
+           "%s -> %s" % (had_dir, after_dir))
+
+        doc = get(port, "/api/plugin/doctor")
+        ok("/api/plugin/doctor 有 verdict", doc.get("verdict") in
+           ("not_installed", "not_loaded", "hooks_missing", "ok"), str(doc.get("verdict")))
+        ok("doctor 带上发布包信息", "package_ok" in doc and "launcher_data" in doc)
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 
