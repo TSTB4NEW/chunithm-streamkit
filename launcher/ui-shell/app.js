@@ -2822,7 +2822,9 @@
     box.id = 'dataCards';
     box.innerHTML =
       '<div class="card"><div class="card-h">歌曲信息</div><div id="dcSong"></div>' +
-        '<div class="hint" id="dcWhere"></div></div>' +
+        '<div class="hint" id="dcWhere"></div>' +
+        '<div id="dcSearch" hidden><input id="dcSearchIn" placeholder="搜歌名 / 曲师 / 歌曲 ID">' +
+        '<div id="dcSearchOut"></div></div></div>' +
       '<div class="card"><div class="card-h">个人成绩</div><div id="dcScore"></div></div>' +
       '<div class="card"><div class="card-h">直播与点歌</div><div id="dcLive"></div>' +
         '<div class="hint">凭据只显示"有没有"，不显示内容；清空类操作要确认。</div></div>';
@@ -2855,6 +2857,16 @@
         });
         return;
       }
+      if (act.search) {
+        var box = document.getElementById('dcSearch');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        if (!box.hidden) {
+          var inp = document.getElementById('dcSearchIn');
+          if (inp) inp.focus();
+        }
+        return;
+      }
       if (act.sync) {
         cskConfirm({
           title: '从游戏目录重建曲库',
@@ -2881,6 +2893,47 @@
           });
         });
       }
+    });
+  }
+
+  var _songTimer = 0;
+  var DIFF_NAME = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', 'WE'];
+
+  function wireSongSearch() {
+    var i = document.getElementById('dcSearchIn');
+    if (!i || i.getAttribute('data-wired')) return;
+    i.setAttribute('data-wired', '1');
+    i.addEventListener('input', function () {
+      clearTimeout(_songTimer);
+      var v = i.value.trim();
+      var out = document.getElementById('dcSearchOut');
+      if (!v) { if (out) out.innerHTML = ''; return; }
+      if (out) out.innerHTML = '<div class="dd">查询中…</div>';
+      _songTimer = setTimeout(function () {
+        getJson('/api/songdb/search?q=' + encodeURIComponent(v) + '&limit=20').then(function (d) {
+          var box = document.getElementById('dcSearchOut');
+          if (!box) return;
+          if (!d || !d.ok) { box.innerHTML = '<div class="dd">查询失败</div>'; return; }
+          if (!d.exists) { box.innerHTML = '<div class="dd">还没有曲库，先点「同步」</div>'; return; }
+          if (!d.items || !d.items.length) {
+            box.innerHTML = '<div class="dd">没有匹配（曲库共 ' + d.total + ' 首）</div>';
+            return;
+          }
+          box.innerHTML = d.items.map(function (s) {
+            var diffs = (s.diffs || []).map(function (v, k) {
+              return v > 0 ? (DIFF_NAME[k] + ' ' + v) : '';
+            }).filter(Boolean).join(' · ');
+            return '<div class="ditem"><div class="dtop">' +
+              '<span class="dn">' + esc(s.title) + '</span>' +
+              '<span class="ds">' + esc(s.artist) + '</span>' +
+              '<span class="dact"><span class="ds">#' + s.id + '</span></span>' +
+              '</div><div class="dd">' + esc(diffs) + '</div></div>';
+          }).join('');
+        }).catch(function () {
+          var box2 = document.getElementById('dcSearchOut');
+          if (box2) box2.innerHTML = '<div class="dd">查询失败</div>';
+        });
+      }, 250);
     });
   }
 
@@ -2945,7 +2998,8 @@
           dbF.exists === true,
           '游戏里所有歌曲的名册，曲名 / 难度 / 分类都在这。' +
             '来源：游戏目录里每首歌的 Music.xml 解析出来的。' + dbSyncNote(),
-          dataAct('同步', { sync: true }) +
+          dataAct('查询', { search: true }) +
+            dataAct('同步', { sync: true }) +
             (dbF.exists ? dataAct('打开位置', { open: dbF.path }) : '')) +
         drow('别名表',
           (alF.exists ? (alN != null ? alN : '?') : '0') + ' 条本地' +
@@ -3012,6 +3066,7 @@
             '来源：改过就自动存。' + when(flagF));
     }
     wireDataActions();
+    wireSongSearch();
   }
 
   function paintSettings() {

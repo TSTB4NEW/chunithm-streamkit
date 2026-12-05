@@ -2880,16 +2880,15 @@ namespace StreamKit.Launcher
         private static int _songTsvSongs = -1;
 
         /// <summary>
-        /// 曲库「完整度」检查：只数文件、只数行，**不解析**，也不重建。
-        /// 启动后第一次访问时算一次，5 分钟内复用 —— 每次轮询都去数 600 多个目录是浪费。
-        /// 重建只在用户点「同步」时发生。
+        /// 曲库「完整度」检查：每个启动器进程只算一次，之后一直复用。
+        /// 不做定时刷新 —— 曲库只在「游戏被更新过」或「用户点同步」时才会变，
+        /// 后台每隔几分钟重扫 640 个 XML 纯属浪费。要重算就带 force（点同步后）。
         /// </summary>
         private static volatile bool _songCheckRunning;
 
         private static void EnsureSongCheck(bool force = false)
         {
-            long now = Environment.TickCount64;
-            if (!force && _songXmlFiles >= 0 && now - _songCheckAt < 300000) return;
+            if (!force && _songXmlFiles >= 0) return;
             if (_songCheckRunning) return;
             _songCheckRunning = true;
             // 后台算：要读 600 多个小 XML（约 0.5s），不能挂在页面请求上。
