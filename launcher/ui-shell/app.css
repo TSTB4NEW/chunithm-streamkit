@@ -382,13 +382,14 @@ html.app .win{width:100vw !important;height:100vh !important;margin:0 !important
 
 /* 插件页「插件数据」三张卡：一行 = 名称 / 现在的状态 / 它是从哪来的。
    不复用 .kv —— 那是设计稿给"标签 + 值"的两列网格，塞第三个元素会掉到下一行。 */
-html.app #dataCards .drow{
-  display:grid;grid-template-columns:104px 170px minmax(0,1fr);gap:2px 14px;align-items:baseline;
-  padding:8px 2px;border-top:1px solid #eef0f4;font-size:12.5px;color:var(--ink3,#8a8d95)}
-html.app #dataCards .drow:first-child{border-top:0;padding-top:4px}
-html.app #dataCards .dn{color:var(--ink,#1f2328);font-weight:600}
-html.app #dataCards .ds{color:var(--ink,#1f2328);font-variant-numeric:tabular-nums;white-space:nowrap}
+html.app #dataCards .ditem{padding:9px 2px;border-top:1px solid #eef0f4}
+html.app #dataCards .ditem:first-child{border-top:0;padding-top:4px}
+html.app #dataCards .dtop{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+html.app #dataCards .dn{color:var(--ink,#1f2328);font-weight:600;font-size:13px;min-width:76px}
+html.app #dataCards .ds{color:var(--ink,#1f2328);font-size:12.5px;font-variant-numeric:tabular-nums}
 html.app #dataCards .ds.ok{color:#0d7a55}
 html.app #dataCards .ds.bad{color:#8a6d3b}
-html.app #dataCards .dd{color:var(--ink3,#8a8d95);line-height:1.55}
+/* 将来的按钮放这里：靠右、不参与说明行的宽度竞争 */
+html.app #dataCards .dact{margin-left:auto;display:flex;gap:6px}
+html.app #dataCards .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
 

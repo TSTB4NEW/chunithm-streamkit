@@ -2844,9 +2844,13 @@
     // 不摆文件名和字节数：那些用户看不懂，也没法据此做决定。
     function drow(name, state, ok, desc) {
       var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
-      return '<div class="drow"><span class="dn">' + esc(name) + '</span>' +
+      // 每项占两行：上排"名字 · 状态 ·（右侧留给按钮）"，下排整行给来源说明。
+      // 说明独占一行，将来加按钮也不会把说明挤成两三个字。
+      return '<div class="ditem"><div class="dtop">' +
+             '<span class="dn">' + esc(name) + '</span>' +
              '<span class="ds' + cls + '">' + esc(state) + '</span>' +
-             '<span class="dd">' + esc(desc || '') + '</span></div>';
+             '<span class="dact"></span>' +
+             '</div><div class="dd">' + esc(desc || '') + '</div></div>';
     }
 
     function entries(f) {
@@ -2868,15 +2872,11 @@
             ? ('来源：游戏目录里的 music.xml 解析出来的 · ' + fmtTime(dbF.mtime))
             : '来源：游戏目录的 music.xml（tools/build_music_db.py 生成），或游戏跑一次自己写出来') +
         drow('别名表',
-          alF.exists ? (alN != null ? (alN + ' 条') : '已载入') : '未载入',
-          alF.exists === true,
-          '来源：落雪 lxns 的别名列表（maimai.lxns.net），随发布包铺一份本地副本') +
-        drow('在线别名缓存',
-          acF.exists ? (acN != null ? (acN + ' 条') : '有缓存') : '还没有缓存',
-          acF.exists === true,
-          acF.exists
-            ? ('游戏运行时自动同步，每 6 小时一次 · 上次 ' + fmtTime(acF.mtime))
-            : '游戏跑起来后会从落雪拉一次，结果落在这里') +
+          (alF.exists ? (alN != null ? alN : '?') : '0') + ' 条本地' +
+            (acF.exists ? (' + ' + (acN != null ? acN : '?') + ' 条在线') : ''),
+          alF.exists === true || acF.exists === true,
+          '来源：落雪 lxns（maimai.lxns.net）；本地那份随发布包铺，在线那份在游戏运行时每 6 小时同步一次' +
+            (acF.exists ? (' · 上次同步 ' + fmtTime(acF.mtime)) : ' · 还没同步过')) +
         drow('封面缓存',
           cache.exists ? ((cache.count | 0) + ' 个文件') : '没有缓存',
           cache.exists === true,
