@@ -282,18 +282,39 @@ html.app .sendbar.attach .send-in,
 html.app .sendbar.attach .sendto-btn,
 html.app .sendbar.attach .send-go { height: 32px; }
 html.app .sendbar.attach .send-in { border-radius: 9px; }
-/* 必要配置指示器：只报「能不能正常跑」，未就绪的那一项本身就是入口（点了跳过去）。
-   额外功能（计分板/弹幕/点歌/小人）在右下那张卡里，靠 .csk-opt 标签和这边分开。 */
-html.app .csk-ready{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-  margin:0 0 12px;padding:7px 10px;background:#fff;border:1px solid #e9eaf0;border-radius:10px;
-  box-shadow:0 1px 2px rgba(20,20,30,.04);font-size:12px;color:#5e5f68}
-html.app .csk-ready .csk-rd-lab{font-size:11px;font-weight:800;letter-spacing:.4px;color:#a0a2ad;
-  border-right:1px solid #eceef4;padding-right:8px;margin-right:2px}
-html.app .csk-ready .csk-rd{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;
-  background:#fdf1f1;color:#b23b3b;font-weight:700;cursor:pointer;border:1px solid #f2dcdc}
-html.app .csk-ready .csk-rd.ok{background:#f1f7f3;color:#0d7a55;border-color:#e0efe6;cursor:default}
-html.app .csk-ready .csk-rd:not(.ok):hover{background:#fbe4e4}
-html.app .csk-ready .csk-rd-sum{margin-left:auto;font-size:11.5px;color:#b23b3b;font-weight:800}
-html.app .csk-ready .csk-rd-sum.ok{color:#0d7a55}
+/* 标题栏「必要配置」指示灯 + 展开面板 ---------------------------------- */
+html.app .titlebar .tb-ready{margin-right:6px;display:inline-flex;align-items:center;justify-content:center;
+  min-width:24px;height:24px;padding:0 7px;border-radius:999px;cursor:pointer;font-size:12px;font-weight:800;
+  user-select:none;background:#eef7f1;color:#0d7a55;border:1px solid #d8ece1}
+html.app .titlebar .tb-ready.bad{background:#fdf0f0;color:#b23b3b;border-color:#f2d8d8}
+html.app .titlebar .tb-ready:hover{filter:brightness(.97)}
+html.app .csk-rp{position:fixed;top:38px;right:12px;width:300px;z-index:120;background:#fff;
+  border:1px solid #e6e7ee;border-radius:12px;box-shadow:0 14px 34px rgba(20,20,30,.16);
+  padding:8px 10px 10px;font-size:12.5px;color:#2f2f38}
+html.app .csk-rp[hidden]{display:none}
+html.app .csk-rp .rp-h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;
+  padding:4px 2px 8px;border-bottom:1px solid #f0f1f5}
+html.app .csk-rp .rp-n{margin-left:auto;font-size:11.5px;font-weight:800;color:#8b8b95;
+  background:#f4f5f8;border-radius:999px;padding:1px 7px}
+html.app .csk-rp .rp-row{display:flex;align-items:center;gap:8px;padding:7px 4px;border-radius:8px}
+html.app .csk-rp .rp-row:not(.ok){cursor:pointer}
+html.app .csk-rp .rp-row:not(.ok):hover{background:#fdf4f4}
+html.app .csk-rp .rp-i{width:16px;text-align:center;font-weight:800;color:#b23b3b}
+html.app .csk-rp .rp-row.ok .rp-i{color:#0d7a55}
+html.app .csk-rp .rp-t{flex:1 1 auto}
+html.app .csk-rp .rp-row.ok .rp-t{color:#8b8b95}
+html.app .csk-rp .rp-a{font-size:11.5px;font-weight:800;color:#b23b3b}
+html.app .csk-rp .rp-row.ok .rp-a{color:#a4a7b0;font-weight:600}
+html.app .csk-rp .rp-f{margin-top:8px;padding-top:8px;border-top:1px solid #f0f1f5;
+  font-size:11px;color:#a0a2ad;line-height:1.6}
+
+/* 游戏设置页：配置顺序（①..⑦）的序号 + 一行说明 */
+html.app #pg-settings .card-h .cstep{display:inline-flex;align-items:center;justify-content:center;
+  width:18px;height:18px;border-radius:50%;background:var(--y,#ffd200);color:#3a3200;
+  font-size:11px;font-weight:800;margin-right:7px;vertical-align:1px}
+html.app #pg-settings .card-h .r.bad{color:#b23b3b}
+html.app #pg-settings .csnote{font-size:11.5px;color:#8b8b95;line-height:1.6;margin-top:8px}
+html.app #pg-settings #stGamePath{font-family:inherit}
+html.app #pg-settings .chk2 .chk .v{color:#5e5f68;font-weight:600}
 html.app .csk-opt{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.3px;
   color:#a0a2ad;background:#f4f5f8;border-radius:999px;padding:1px 7px;margin-left:8px}

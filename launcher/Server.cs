@@ -1228,6 +1228,7 @@ namespace StreamKit.Launcher
                 case "plugin/install": PluginInstallEndpoint(ctx, method); return;
                 case "plugin/uninstall": PluginUninstallEndpoint(ctx, method); return;
                 case "state/migrate": StateMigrateEndpoint(ctx); return;
+                case "gamebin": GameBinEndpoint(ctx); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1417,6 +1418,35 @@ namespace StreamKit.Launcher
             obj["update_available"] = PluginInstall.UpdateAvailable();
             obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 改游戏目录：body { path }。必须含 chusanApp.exe，改完立刻生效（Paths.GameBin 落 state）。
+        /// 界面上「① 游戏目录」那张卡用它，省得让人去找状态文件。
+        /// </summary>
+        private void GameBinEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var raw = (body["path"]?.ToString() ?? "").Trim().Trim('"');
+                if (string.IsNullOrEmpty(raw) || !Directory.Exists(raw))
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "目录不存在：" + raw });
+                    return;
+                }
+                if (!File.Exists(System.IO.Path.Combine(raw, "chusanApp.exe")))
+                {
+                    TryJson(ctx, 400, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["error"] = "这个目录里没有 chusanApp.exe，选到游戏的 bin 目录"
+                    });
+                    return;
+                }
+                Paths.GameBin = raw;
+                Log.Write("gamebin: " + raw);
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["game_bin"] = Paths.GameBin });
+            });
         }
 
         /// <summary>

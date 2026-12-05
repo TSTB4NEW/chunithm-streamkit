@@ -221,31 +221,59 @@
 
       <!-- ① 游戏设置：本体参数 ---------- -->
       <section id="pg-settings">
+        <!-- ① 游戏目录 -->
         <div class="card">
-          <div class="card-h">游戏目录</div>
+          <div class="card-h"><span class="cstep">1</span>游戏目录<span class="r" id="stGameState">读取中…</span></div>
           <div class="row">
-            <input type="text" readonly value="X:\Game\Chunithm\SDHD - MATE\bin">
-            <button class="sm">选择目录</button>
+            <input type="text" id="stGamePath" placeholder="…\Chunithm\SDHD - MATE\bin" style="flex:1 1 auto">
+            <button class="sm" id="stPickDir" title="填好路径后点这里应用">使用这个目录</button>
             <button class="sm ghost" id="stOpenDir">打开目录</button>
           </div>
-          <div class="row" id="stChips" style="margin-top:12px;gap:7px;flex-wrap:wrap">
-            <span class="chip ok">asi 1.0.7</span>
-            <span class="chip ok">web 同步</span>
-            <span class="chip ok">ini</span>
-            <span class="chip ok">曲库 1699</span>
-            <span class="chip ok">别名表</span>
-            <span class="chip">游戏未运行</span>
-          </div>
+          <div class="csnote" id="stGameNote">检测中…</div>
+        </div>
+
+        <!-- ② 插件文件 -->
+        <div class="card">
+          <div class="card-h"><span class="cstep">2</span>插件文件<span class="r" id="stPlugState">读取中…</span></div>
+          <div class="row" id="stChips" style="gap:7px;flex-wrap:wrap"></div>
           <div class="row" style="margin-top:12px">
             <button class="pri sm" id="stInstall">安装 · 更新插件</button>
             <button class="sm ghost" id="stUninstall">卸载插件</button>
             <button class="sm" id="stIniBackup" title="把当前 ini 另存一份 .bak-时间戳">备份 ini</button>
             <span class="hint" style="margin-left:auto">安装前自动检测 chusanApp</span>
           </div>
+          <div class="chk2" id="stFiles" style="margin-top:10px"></div>
         </div>
 
+        <!-- ③ 数据目录 -->
         <div class="card">
-          <div class="card-h">Segatools 设置</div>
+          <div class="card-h"><span class="cstep">3</span>数据目录<span class="r" id="stDataState">读取中…</span></div>
+          <div class="row">
+            <label class="k">位置</label>
+            <span class="fname" id="stDataPath">读取中…</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="stDataOpen">打开数据目录</button>
+          </div>
+          <div class="csnote" id="stDataNote">日志、封面缓存、登录凭据、点歌队列都在这里；卸载插件不会删。</div>
+          <div class="row" id="stMigrateRow" style="margin-top:10px" hidden>
+            <button class="sm" id="stMigrate">迁移旧配置</button>
+            <span class="hint" id="stMigratePath"></span>
+          </div>
+        </div>
+
+        <!-- ④ 曲库与别名 -->
+        <div class="card">
+          <div class="card-h"><span class="cstep">4</span>曲库与别名<span class="r" id="stDbState">读取中…</span></div>
+          <div class="chk2" id="stDbInfo"></div>
+          <div class="row" style="margin-top:10px">
+            <button class="sm" id="stDbRebuild">重拉曲库</button>
+            <span class="hint">从游戏目录重读 music_db.tsv 与别名表，不用重启游戏</span>
+          </div>
+        </div>
+
+        <!-- ⑤ Segatools 设置 -->
+        <div class="card">
+          <div class="card-h"><span class="cstep">5</span>Segatools 设置</div>
           <div class="row">
             <label class="k">配置文件</label>
             <span class="fname" id="stFile">segatools.ini</span>
@@ -267,8 +295,9 @@
           <div class="stmsg" id="stMsg"></div>
         </div>
 
+        <!-- ⑥ 显示模式 -->
         <div class="card">
-          <div class="card-h">显示模式</div>
+          <div class="card-h"><span class="cstep">6</span>显示模式</div>
           <div class="row">
             <label class="k">当前</label>
             <span class="fname" id="dmCur">读取中…</span>
@@ -288,8 +317,9 @@
             <div class="sw on" id="dmAuto"></div></div>
         </div>
 
+        <!-- ⑦ 游戏本体补丁 -->
         <div class="card">
-          <div class="card-h">游戏本体补丁</div>
+          <div class="card-h"><span class="cstep">7</span>游戏本体补丁</div>
           <div class="row">
             <label class="k">目标</label>
             <span class="fname" id="ptExe">chusanApp.exe</span>
@@ -300,26 +330,6 @@
             <code>chusanApp.exe.bak_chunipatch</code>，出问题点「补丁面板 → 还原备份」。</div>
           <div class="stgrid" id="ptList"><div class="hint">检测中…</div></div>
           <div class="stmsg" id="ptMsg"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-h">启动前体检</div>
-          <div class="chk2">
-            <div class="chk"><span style="color:var(--ok)">✓</span><span>端口 8770 空闲</span><span class="v">无占用</span></div>
-            <div class="chk"><span style="color:var(--ok)">✓</span><span>asi 与启动器版本一致</span><span class="v">1.0.7</span></div>
-            <div class="chk"><span style="color:var(--ok)">✓</span><span>web 资源同步</span><span class="v">mtime 差 2 分</span></div>
-            <div class="chk"><span style="color:var(--ok)">✓</span><span>日志目录可写</span><span class="v">可写</span></div>
-            <div class="chk"><span style="color:var(--warn)">!</span><span>游戏进程</span><span class="v">未运行</span></div>
-            <div class="chk"><span style="color:var(--ok)">✓</span><span>曲库 / 别名</span><span class="v">1699 / 2.1k</span></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-h">插件文件</div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>chunithm_streamkit.asi</span><span class="v">128 KB · 1.0.7</span></div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>web\</span><span class="v">41 个文件</span></div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>chunithm_streamkit.ini</span><span class="v">3.1 KB</span></div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>music_db.tsv / 别名表</span><span class="v">1699 / 2.1k</span></div>
         </div>
       </section>
       <!-- ①½ 皮肤与主题 ---------- -->

@@ -2195,14 +2195,21 @@
     }
 
     // 必要配置指示器：自检只关心「在不在、几项、几项没就绪」，文案不测
-    // 注意别叫 out.ready —— 那个名字已经被「ini 加载完了没」占用了，会把它覆盖掉
-    var readyEl = document.getElementById('cskReady');
-    out.indicator = readyEl ? {
-      present: true,
-      total: readyEl.querySelectorAll('.csk-rd').length,
-      bad: readyEl.querySelectorAll('.csk-rd:not(.ok)').length,
-      summary: ((readyEl.querySelector('.csk-rd-sum') || {}).textContent || '').trim()
-    } : null;
+    // 必要配置指示灯（标题栏）：自检只关心「在不在、几项没就绪、点开能不能列出条目」
+    var tb = document.getElementById('tbReady');
+    out.indicator = null;
+    if (tb) {
+      if (!document.getElementById('readyPanel')) tb.click();      // 点开面板再读，否则文案还是占位符
+      var panel = document.getElementById('readyPanel');
+      out.indicator = {
+        present: true,
+        text: (tb.textContent || '').trim(),
+        items: panel ? panel.querySelectorAll('.rp-row').length : 0,
+        bad: panel ? panel.querySelectorAll('.rp-row:not(.ok)').length : -1
+      };
+      if (panel) panel.hidden = true;
+      out.ready = out.ready;   // 保留原来的「ini 加载完」布尔，不动
+    }
 
     var TABS = [
       ['#masterSw', ['general.enabled']],
@@ -2284,42 +2291,7 @@
 
   function paintDoctor(d) {
     if (!d || !d.ok) return;
-    var host = document.getElementById('stChips');
-    if (host) {
-      var inst = d.installed || null;
-      var chips = [
-        chipHtml(!!d.asi, d.asi ? 'asi 已装' : 'asi 未装'),
-        chipHtml(!!d.loader, d.loader ? 'loader 就绪' : 'loader 未见'),
-        chipHtml(!!d.plugin_up, d.plugin_up ? '插件在线' : '插件未加载'),
-        chipHtml(!!d.package_ok, d.package_ok ? '发布包就绪' : '缺发布包'),
-        chipHtml(!d.data_in_game_dir, d.data_in_game_dir ? '数据在游戏目录' : '数据在启动器')
-      ];
-      // 安装台账：装的是哪一份、发布包有没有更新（台账是安装时记下的 asi 哈希）
-      if (d.update_available === true) {
-        chips.push(chipHtml(false, '发布包有更新'));
-      } else if (inst) {
-        chips.push(chipHtml(true, '已装 v' + (inst.launcher_version || '?')));
-      } else if (d.asi) {
-        // 没有台账（比如用 deploy.cmd 铺的）：doctor 已经现场比过哈希，直接给结论
-        chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
-      }
-      // 旧品牌配置目录还在：问一次要不要搬（不自动搬用户数据）
-      if (d.legacy_state) {
-        chips.push('<span class="chip" id="cgMigrate" style="cursor:pointer" title="' + esc(d.legacy_state) +
-                   '">发现旧配置 · 点此迁移</span>');
-      }
-      host.innerHTML = chips.join('');
-      var mig = document.getElementById('cgMigrate');
-      if (mig) mig.addEventListener('click', function () {
-        if (!window.confirm('把改名前的旧配置搬到新目录吗？\n\n' + (d.legacy_state || '') + '\n→ ' + (d.data_dir || '') +
-                            '\n\n里面有游戏路径记忆和登录凭据。搬完旧目录就不存在了。')) return;
-        postJson('/api/state/migrate', {}).then(function (r) {
-          toastMessage(r && r.ok ? '已迁移旧配置' : ('没搬：' + ((r && r.error) || '未知')));
-          refreshDoctor();
-        });
-      });
-      host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
-    }
+    // 设置页四张卡的详细状态由 paintSettings() 统一填；这里只管首页轮播第一张的现状摘要
     // 首页轮播第一张换成现状摘要（其余几张是固定提示，不动）
     var slide = document.querySelector('#adTrack .ad-slide');
     if (!slide) return;
@@ -2404,7 +2376,62 @@
       un.dataset.csk = '1';
       un.addEventListener('click', uninstallPlugin);
     }
-    paintReady();   // 先按「全部就绪」画一版骨架，接口回来再校正（不闪红）
+
+    // ① 游戏目录：填路径 → 应用
+    var pick = document.getElementById('stPickDir');
+    if (pick && !pick.dataset.csk) {
+      pick.dataset.csk = '1';
+      pick.addEventListener('click', function () {
+        var inp = document.getElementById('stGamePath');
+        var v = ((inp && inp.value) || '').trim();
+        if (!v) { toastMessage('先把游戏 bin 目录粘进去'); return; }
+        postJson('/api/gamebin', { path: v }).then(function (d) {
+          toastMessage(d && d.ok ? ('游戏目录已改成 ' + d.game_bin) : ('没改：' + ((d && d.error) || '未知')));
+          if (d && d.ok) { loadPluginConfig(); refreshDoctor(); refreshReady(); }
+        });
+      });
+    }
+
+    // ③ 数据目录：打开 + 迁移旧配置
+    var dop = document.getElementById('stDataOpen');
+    if (dop && !dop.dataset.csk) {
+      dop.dataset.csk = '1';
+      dop.addEventListener('click', function () {
+        var d = READY_ST.doctor || {};
+        postJson('/api/open', { path: d.data_dir || '' }).then(function (r) {
+          toastMessage(r && r.ok ? '已打开数据目录' : ((r && r.error) || '打开失败'));
+        });
+      });
+    }
+    var mig = document.getElementById('stMigrate');
+    if (mig && !mig.dataset.csk) {
+      mig.dataset.csk = '1';
+      mig.addEventListener('click', function () {
+        var d = READY_ST.doctor || {};
+        if (!window.confirm('把改名前的旧配置搬到新目录吗？\n\n' + (d.legacy_state || '') + '\n→ ' + (d.data_dir || '') +
+                            '\n\n里面有游戏路径记忆和登录凭据。搬完旧目录就不存在了。')) return;
+        postJson('/api/state/migrate', {}).then(function (r) {
+          toastMessage(r && r.ok ? '已迁移旧配置' : ('没搬：' + ((r && r.error) || '未知')));
+          refreshDoctor();
+        });
+      });
+    }
+
+    // ④ 曲库：重拉（overwrite=true 让曲库/别名按发布包或游戏目录那份覆盖）
+    var db = document.getElementById('stDbRebuild');
+    if (db && !db.dataset.csk) {
+      db.dataset.csk = '1';
+      db.addEventListener('click', function () {
+        if (!window.confirm('重拉曲库？\n\n会把 music_db.tsv / 别名表按发布包或游戏目录里的那份覆盖，然后重开游戏生效。')) return;
+        toastMessage('正在重拉…');
+        postJson('/api/plugin/install', { dry_run: false, overwrite: true }).then(function (d) {
+          toastMessage(d && d.ok ? '曲库已更新 · 重开游戏生效' : ('失败：' + (((d && d.errors) || []).join('；') || '未知')));
+          refreshDoctor();
+          refreshReady();
+        });
+      });
+    }
+    tbReadyEl();    // 先把指示灯画出来（灰勾），数据回来再校正
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
     setInterval(refreshDoctor, 15000);
@@ -2412,10 +2439,11 @@
     setInterval(refreshReady, 15000);
   }
 
-  /* ---------------- 必要配置指示器 ----------------
+  /* ---------------- 必要配置：标题栏指示灯 + 展开面板 ----------------
      只回答「现在能不能正常跑」：游戏目录 / 插件文件 / ASI loader / 插件在跑 / 曲库。
-     没就绪的那一项本身就是入口 —— 点一下跳到能修它的页面，不再单独弹卡片。
-     额外功能（计分板 / 弹幕 / 点歌 / 小人）留在右下那张卡里，两边不混。 */
+     断在哪一项，面板里那一行本身就是入口（点了跳到能修它的页面）。
+     详细状态都在「游戏设置」页按 ①..⑦ 的配置顺序分卡片摆着，这里只做提醒。
+     额外功能（计分板 / 弹幕 / 点歌 / 小人）留在右下那张卡，和这边不混。 */
   var READY_ST = { doctor: null, status: null, plan: null };
 
   function readyItems() {
@@ -2426,56 +2454,94 @@
     var files = plan.files || [];
     var db = null;
     for (var i = 0; i < files.length; ++i) if (files[i].name === 'music_db.tsv') db = files[i];
-    // 曲库：安装计划里 music_db.tsv 有来源且能落地才算就绪；计划都拿不到就不下判断
     var dbOk = db ? (db.action !== 'missing') : null;
 
-    function go(page) { if (typeof window.gotoPage === 'function') window.gotoPage(page); }
     return [
       { id: 'game', label: '游戏目录', ok: unknown || hints.indexOf('chusanApp.exe') >= 0,
-        fix: '在「游戏设置」里选到 chusanApp.exe 所在目录', page: 1 },
+        fix: '去「游戏设置 · ① 游戏目录」选到 chusanApp.exe 所在目录', page: 1 },
       { id: 'asi', label: '插件文件', ok: unknown || !!d.asi,
-        fix: '在「游戏设置」点「安装 · 更新插件」', page: 1 },
+        fix: '去「游戏设置 · ② 插件文件」点「安装 · 更新插件」', page: 1 },
       { id: 'loader', label: 'ASI loader', ok: unknown || !!d.loader,
-        fix: '游戏目录里缺 chusanhook.dll / segatools.ini，装一个 loader', page: 1 },
+        fix: '游戏目录缺 chusanhook.dll / segatools.ini，先装一个 loader', page: 1 },
       { id: 'live', label: '插件在跑', ok: unknown || !!d.plugin_up,
-        fix: '点仪表盘右侧那颗 ▶ 启动游戏，起来后这项会变绿', page: 0 },
+        fix: '点仪表盘右侧那颗 ▶ 启动游戏，起来后这项自动变绿', page: 0 },
       { id: 'db', label: '曲库', ok: dbOk !== false,
-        fix: '在「游戏设置」点「安装 · 更新插件」重拉一次曲库', page: 1 }
+        fix: '去「游戏设置 · ④ 曲库与别名」点「重拉曲库」', page: 1 }
     ];
   }
 
-  function paintReady() {
-    var host = document.getElementById('cskReady');
-    if (!host) {
-      var home = document.getElementById('pg-home');
-      if (!home) return;
-      host = document.createElement('div');
-      host.className = 'csk-ready';
-      host.id = 'cskReady';
-      home.insertBefore(host, home.querySelector('.hgrid'));
+  function tbReadyEl() {
+    var right = document.querySelector('.titlebar .tb-right');
+    if (!right) return null;
+    var el = document.getElementById('tbReady');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'tb-ready';
+      el.id = 'tbReady';
+      el.textContent = '\u00b7';   // 数据回来之前先占位，别是个空格子
+      right.insertBefore(el, right.firstChild);
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var panel = document.getElementById('readyPanel');
+        if (panel) { panel.hidden = !panel.hidden; paintReadyPanel(); return; }
+        buildReadyPanel();
+      });
     }
+    return el;
+  }
+
+  function buildReadyPanel() {
+    var panel = document.createElement('div');
+    panel.className = 'csk-rp';
+    panel.id = 'readyPanel';
+    document.body.appendChild(panel);
+    paintReadyPanel();
+    setTimeout(function () {
+      document.addEventListener('click', closeReadyPanel, { once: true });
+    }, 0);
+    document.addEventListener('keydown', function esc(e) {
+      if (e.key === 'Escape') { closeReadyPanel(); document.removeEventListener('keydown', esc); }
+    });
+  }
+
+  function closeReadyPanel() {
+    var panel = document.getElementById('readyPanel');
+    if (panel) panel.hidden = true;
+  }
+
+  function paintReadyPanel() {
     var items = readyItems();
     var bad = items.filter(function (it) { return !it.ok; });
-    var html = '<span class="csk-rd-lab">必要配置</span>';
+    var tb = tbReadyEl();
+    if (tb) {
+      tb.className = 'tb-ready' + (bad.length ? ' bad' : ' ok');
+      tb.textContent = bad.length ? String(bad.length) : '\u2713';   // 红底数字 = 几项没就绪
+      tb.title = bad.length ? (bad.length + ' 项必要配置没就绪，点开看') : '必要配置全部就绪';
+    }
+    var panel = document.getElementById('readyPanel');
+    if (!panel) return;
+    var html = '<div class="rp-h">必要配置<span class="rp-n">' + (items.length - bad.length) + '/' + items.length +
+               '</span></div>';
     items.forEach(function (it) {
-      html += '<span class="csk-rd' + (it.ok ? ' ok' : '') + '" data-id="' + it.id + '" title="' +
-              esc(it.ok ? it.label + '：就绪' : it.fix) + '">' + (it.ok ? '\u2713 ' : '! ') + esc(it.label) + '</span>';
+      html += '<div class="rp-row' + (it.ok ? ' ok' : '') + '" data-id="' + it.id + '">' +
+              '<span class="rp-i">' + (it.ok ? '\u2713' : '!') + '</span>' +
+              '<span class="rp-t">' + esc(it.label) + '</span>' +
+              '<span class="rp-a">' + (it.ok ? '就绪' : '去处理') + '</span></div>';
     });
-    html += '<span class="csk-rd-sum' + (bad.length ? '' : ' ok') + '">' +
-            (bad.length ? (bad.length + ' 项待处理 · 点它去处理') : '全部就绪') + '</span>';
-    host.innerHTML = html;
-    [].slice.call(host.querySelectorAll('.csk-rd')).forEach(function (el) {
-      var id = el.getAttribute('data-id');
-      var it = items.filter(function (x) { return x.id === id; })[0];
+    html += '<div class="rp-f">详细状态在「游戏设置」页：① 游戏目录 → ② 插件文件 → ③ 数据目录 → ④ 曲库与别名</div>';
+    panel.innerHTML = html;
+    [].slice.call(panel.querySelectorAll('.rp-row')).forEach(function (row) {
+      var it = items.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
       if (!it || it.ok) return;
-      el.addEventListener('click', function () {
+      row.addEventListener('click', function () {
+        closeReadyPanel();
         if (typeof window.gotoPage === 'function') window.gotoPage(it.page);
         toastMessage(it.fix);
       });
     });
   }
 
-  /// 右下那张卡放的是「额外功能」，标题挂个标签，跟上面的必要配置分开
+  /// 右下那张卡放的是「额外功能」，标题挂个标签，跟必要配置分开
   function paintOptionalTag() {
     var cap = document.querySelector('#featCard .fmaster .cap');
     if (!cap || cap.querySelector('.csk-opt')) return;
@@ -2483,6 +2549,108 @@
     tag.className = 'csk-opt';
     tag.textContent = '额外功能 · 可选';
     cap.appendChild(tag);
+  }
+
+  /* ---------------- 游戏设置页：按配置顺序填四张卡 ----------------
+     ① 游戏目录 ② 插件文件 ③ 数据目录 ④ 曲库与别名（⑤⑥⑦ 是 Segatools / 显示 / 补丁） */
+  function chk(ok, label, value) {
+    var mark = ok === null ? '·' : (ok ? '\u2713' : '!');
+    var color = ok === null ? 'var(--ink3)' : (ok ? 'var(--ok)' : 'var(--warn)');
+    return '<div class="chk"><span style="color:' + color + '">' + mark + '</span><span>' + esc(label) +
+           '</span><span class="v">' + esc(value == null ? '' : value) + '</span></div>';
+  }
+
+  function paintSettings() {
+    var d = READY_ST.doctor || {};
+    var plan = READY_ST.plan || {};
+    var st = READY_ST.status || {};
+    if (!READY_ST.doctor) return;
+    var hints = d.loader_hints || [];
+    var hasGame = hints.indexOf('chusanApp.exe') >= 0;
+    var inst = d.installed || null;
+
+    // ① 游戏目录
+    var gp = document.getElementById('stGamePath');
+    if (gp && document.activeElement !== gp) gp.value = d.game_bin || '';
+    var gs = document.getElementById('stGameState');
+    if (gs) { gs.textContent = hasGame ? '✓ 已定位' : '! 没有 chusanApp.exe'; gs.className = 'r' + (hasGame ? '' : ' bad'); }
+    var gn = document.getElementById('stGameNote');
+    if (gn) gn.textContent = hasGame
+      ? '检测到 chusanApp.exe；改目录后点右边「使用这个目录」立即生效。'
+      : '这个目录里没有 chusanApp.exe，选到游戏的 bin 目录。';
+
+    // ② 插件文件
+    var host = document.getElementById('stChips');
+    if (host) {
+      var chips = [
+        chipHtml(!!d.asi, d.asi ? 'asi 已装' : 'asi 未装'),
+        chipHtml(!!d.loader, d.loader ? 'loader 就绪' : 'loader 未见'),
+        chipHtml(!!d.package_ok, d.package_ok ? '发布包就绪' : '缺发布包')
+      ];
+      if (d.update_available === true) chips.push(chipHtml(false, '发布包有更新'));
+      else if (inst) chips.push(chipHtml(true, '已装 v' + (inst.launcher_version || '?')));
+      else if (d.asi) chips.push(chipHtml(d.update_available === false,
+        d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
+      host.innerHTML = chips.join('');
+      host.title = '游戏目录 ' + (d.game_bin || '');
+    }
+    var psk = document.getElementById('stPlugState');
+    if (psk) {
+      var plugOk = !!d.asi;
+      psk.textContent = plugOk ? (d.update_available === true ? '! 发布包有更新' : '✓ 已装') : '! 未安装';
+      psk.className = 'r' + (plugOk && d.update_available !== true ? '' : ' bad');
+    }
+    var files = document.getElementById('stFiles');
+    if (files) {
+      var rows = [];
+      rows.push(chk(!!d.asi, 'chunithm_streamkit.asi', d.asi ? '在 bin 根目录' : '缺失'));
+      rows.push(chk(!d.asi_stray, 'chunithm_streamkit\ 里的同名副本', d.asi_stray ? '有（历史误放，不影响加载）' : '没有'));
+      var web = (plan.files || []).filter(function (x) { return (x.name || '').indexOf('web/') === 0; }).length;
+      rows.push(chk(web > 0, 'web\（叠层页面）', web ? (web + ' 个文件') : '未检测'));
+      rows.push(chk(!!inst, '安装台账', inst ? ('v' + (inst.launcher_version || '?') + ' · ' + inst.files + ' 个文件')
+        : (d.asi ? '没有（用 deploy.cmd 铺的）' : '—')));
+      files.innerHTML = rows.join('');
+    }
+
+    // ③ 数据目录
+    var dp = document.getElementById('stDataPath');
+    if (dp) dp.textContent = d.data_dir || '—';
+    var dsk = document.getElementById('stDataState');
+    if (dsk) {
+      dsk.textContent = d.data_in_game_dir ? '! 在游戏目录（旧布局）' : '✓ 在启动器目录';
+      dsk.className = 'r' + (d.data_in_game_dir ? ' bad' : '');
+    }
+    var dn = document.getElementById('stDataNote');
+    if (dn) dn.textContent = d.data_in_game_dir
+      ? '日志、缓存、凭据都写在游戏目录里；点「② 插件文件 → 安装 · 更新插件」可以搬到启动器目录。'
+      : '日志、封面缓存、登录凭据、点歌队列都在这里；卸载插件不会删。';
+    var mrow = document.getElementById('stMigrateRow');
+    if (mrow) mrow.hidden = !d.legacy_state;
+    var mp = document.getElementById('stMigratePath');
+    if (mp) mp.textContent = d.legacy_state || '';
+
+    // ④ 曲库与别名
+    var dbi = document.getElementById('stDbInfo');
+    if (dbi) {
+      var dbRow = null;
+      (plan.files || []).forEach(function (x) { if (x.name === 'music_db.tsv') dbRow = x; });
+      var aliasRow = null;
+      (plan.files || []).forEach(function (x) { if (x.name === 'music_alias.tsv') aliasRow = x; });
+      var dbOk = dbRow ? dbRow.action !== 'missing' : null;
+      var rows2 = [];
+      rows2.push(chk(dbOk, 'music_db.tsv', dbRow ? (dbRow.action === 'missing' ? '找不到' : (dbRow.from || '已就位')) : '未检测'));
+      rows2.push(chk(aliasRow ? aliasRow.action !== 'missing' : null, 'music_alias.tsv',
+        aliasRow ? (aliasRow.from || '已就位') : '未检测'));
+      rows2.push(chk(st.best_mtime ? true : null, '成绩缓存 best.json',
+        st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
+      dbi.innerHTML = rows2.join('');
+    }
+    var dbs = document.getElementById('stDbState');
+    if (dbs) {
+      var dbMissing = (plan.files || []).some(function (x) { return x.name === 'music_db.tsv' && x.action === 'missing'; });
+      dbs.textContent = dbMissing ? '! 曲库缺失' : '✓ 曲库就位';
+      dbs.className = 'r' + (dbMissing ? ' bad' : '');
+    }
   }
 
   function refreshReady() {
@@ -2494,7 +2662,9 @@
       READY_ST.doctor = r[0];
       READY_ST.status = r[1];
       READY_ST.plan = r[2];
-      paintReady();
+      tbReadyEl();
+      paintReadyPanel();
+      paintSettings();
       paintOptionalTag();
     }).catch(function () {});
   }

@@ -139,10 +139,9 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
        "; ".join("%s DOM=%s ini=%s" % (m["sel"], m["dom"], m["want"]) for m in bad))
 
     ind = audit.get("indicator")
-    ok("有「必要配置」指示器", isinstance(ind, dict) and ind.get("total") == 5, str(ind))
+    ok("标题栏有「必要配置」指示灯", isinstance(ind, dict) and bool(ind.get("text")), str(ind))
     if isinstance(ind, dict):
-        ok("指示器能说清几项没就绪", isinstance(ind.get("bad"), int) and 0 <= ind.get("bad") <= 5
-           and bool(ind.get("summary")), str(ind))
+        ok("点开能列出五项配置", ind.get("items") == 5, str(ind))
 
     badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
     ok("锁定态符合规则", not badl,
