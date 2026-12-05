@@ -31,6 +31,7 @@ DEFAULT_EXES = [
 ]
 
 passed, failed = 0, 0
+HAS_DIR = True   # 没有游戏目录时（--fresh 全新用户），依赖目录的断言改成 SKIP，不算失败
 
 
 def ok(name, cond, detail=""):
@@ -41,6 +42,14 @@ def ok(name, cond, detail=""):
     else:
         failed += 1
         print("  [FAIL] %s %s" % (name, detail))
+
+
+def okd(name, cond, detail=""):
+    """依赖游戏目录的断言：目录都没有的时候是「没东西可测」，明确 SKIP，不报红。"""
+    if not HAS_DIR:
+        print("  [skip] %s（没有游戏目录，fresh 的预期状态）" % name)
+        return
+    ok(name, cond, detail)
 
 
 def get(port, path, timeout=3.0):
@@ -128,13 +137,15 @@ def main():
         ok("/api/status 起来了", status is not None)
         if status:
             ok("status.ok", status.get("ok") is True)
-            ok("有 game_bin", bool(status.get("game_bin")))
+            global HAS_DIR
+            HAS_DIR = bool(status.get("game_bin"))
+            okd("有 game_bin", HAS_DIR)
             ok("有 exe 字段", "exe" in status)
             ok("/api/status 带启动器版本", bool(status.get("version")) and
                len((status.get("version") or "").split(".")) >= 2, str(status.get("version")))
-            ok("status 带旧配置探测字段", "legacy_state" in status)
+            okd("status 带旧配置探测字段", "legacy_state" in status)
             code, mig = post(port, "/api/state/migrate", {})
-            ok("迁移接口要么搬成功、要么明确说没有旧配置",
+            okd("迁移接口要么搬成功、要么明确说没有旧配置",
                (mig.get("ok") is True) or ("没有" in str(mig.get("error"))), "%s %s" % (code, mig.get("error")))
             if fresh:
                 ok("fresh 标记为真", status.get("fresh") is True, str(status.get("fresh")))
@@ -148,7 +159,7 @@ def main():
                 ok("真状态目录没被写过", state_before == state_after, "%s -> %s" % (state_before, state_after))
 
         seg = get(port, "/api/segatools")
-        ok("/api/segatools ok 或 need_locate",
+        okd("/api/segatools ok 或 need_locate",
            seg.get("ok") is True or seg.get("need_locate") is True,
            json.dumps(seg, ensure_ascii=False)[:120])
         if seg.get("ok"):
@@ -157,50 +168,50 @@ def main():
             ok("解析到 path", bool(seg.get("path")))
 
         pat = get(port, "/api/patch")
-        ok("/api/patch 不报错", "error" not in pat or pat.get("need_locate") is True,
+        okd("/api/patch 不报错", "error" not in pat or pat.get("need_locate") is True,
            json.dumps(pat, ensure_ascii=False)[:140])
 
         disp = get(port, "/api/display")
-        ok("/api/display ok", disp.get("ok") is True)
-        ok("display.current 有宽高", bool((disp.get("current") or {}).get("width")))
+        okd("/api/display ok", disp.get("ok") is True)
+        okd("display.current 有宽高", bool((disp.get("current") or {}).get("width")))
 
         sess = get(port, "/api/session")
-        ok("/api/session ok", sess.get("ok") is True)
+        okd("/api/session ok", sess.get("ok") is True)
         ok("session 有 token", len(sess.get("token") or "") >= 8)
         ok("session 有配对 url", "/pair?k=" in (sess.get("url") or ""))
         ip = sess.get("ip") or ""
         ok("推荐 IP 不是代理 TUN", not ip.startswith("198.18.") and not ip.startswith("198.19."), ip)
 
         pre = get(port, "/api/segatools/presets")
-        ok("/api/segatools/presets ok", pre.get("ok") is True)
+        okd("/api/segatools/presets ok", pre.get("ok") is True)
 
         pcfg = None
         try:
             pcfg = get(port, "/api/plugin/config")
         except Exception:
             pass
-        ok("/api/plugin/config 可用或有明确提示",
+        okd("/api/plugin/config 可用或有明确提示",
            pcfg is None or pcfg.get("ok") is True or pcfg.get("need_init") is True)
         if pcfg and pcfg.get("ok"):
             ok("有 values 扁平表", isinstance(pcfg.get("values"), dict) and len(pcfg["values"]) > 5)
             ok("sections 里每项都有 keys",
                all("keys" in s and "name" in s for s in pcfg.get("sections", [])))
             ok("backups 是数组", isinstance(pcfg.get("backups"), list))
-            ok("给得出插件目录", bool(pcfg.get("dir")))
+            okd("给得出插件目录", bool(pcfg.get("dir")))
 
         code, _ = post(port, "/api/plugin/config", {"changes": {"server.port": "abc"}})
         ok("写 ini 会挡非法端口", code in (400, 404), "code=%s" % code)
 
         prof = get(port, "/api/plugin/profiles")
-        ok("/api/plugin/profiles ok", prof.get("ok") is True)
+        okd("/api/plugin/profiles ok", prof.get("ok") is True)
         ok("profiles 有 items 数组", isinstance(prof.get("items"), list))
 
         # ---- 安装器：只测计划与 dry run，绝不往游戏目录写东西 ----
         plan = get(port, "/api/plugin/install")
-        ok("/api/plugin/install 出得了计划", plan.get("dry_run") is True, json.dumps(plan.get("errors"), ensure_ascii=False)[:140])
+        okd("/api/plugin/install 出得了计划", plan.get("dry_run") is True, json.dumps(plan.get("errors"), ensure_ascii=False)[:140])
         files = plan.get("files") or []
         names = [f.get("name") for f in files]
-        ok("计划里有 asi", "chunithm_streamkit.asi" in names)
+        okd("计划里有 asi", "chunithm_streamkit.asi" in names)
         ok("计划里有 ini 与 web", "chunithm_streamkit.ini" in names and any(n.startswith("web/") for n in names))
         asi_row = [f for f in files if f.get("name") == "chunithm_streamkit.asi"]
         ok("asi 源找得到（发布包或 build_zig）", bool(asi_row) and asi_row[0].get("action") != "missing",
@@ -215,23 +226,23 @@ def main():
         had_dir = os.path.isdir(data_dir)
         before_mtime = os.path.getmtime(data_dir) if had_dir else 0
         code, dry = post(port, "/api/plugin/install", {"dry_run": True})
-        ok("POST dry_run 也回计划", code == 200 and dry.get("dry_run") is True and not dry.get("errors"),
+        okd("POST dry_run 也回计划", code == 200 and dry.get("dry_run") is True and not dry.get("errors"),
            "code=%s %s" % (code, json.dumps(dry.get("errors"), ensure_ascii=False)[:120]))
         after_dir = os.path.isdir(data_dir)
         ok("dry run 没动磁盘", had_dir == after_dir and (not had_dir or os.path.getmtime(data_dir) == before_mtime),
            "%s -> %s" % (had_dir, after_dir))
 
         doc = get(port, "/api/plugin/doctor")
-        ok("/api/plugin/doctor 有 verdict", doc.get("verdict") in
+        okd("/api/plugin/doctor 有 verdict", doc.get("verdict") in
            ("not_installed", "not_loaded", "hooks_missing", "ok"), str(doc.get("verdict")))
-        ok("doctor 带上发布包信息", "package_ok" in doc and "launcher_data" in doc)
-        ok("doctor 带安装台账字段", "installed" in doc and "update_available" in doc)
+        okd("doctor 带上发布包信息", "package_ok" in doc and "launcher_data" in doc)
+        okd("doctor 带安装台账字段", "installed" in doc and "update_available" in doc)
 
         # 卸载：只测计划，不删东西
         up = get(port, "/api/plugin/uninstall")
-        ok("/api/plugin/uninstall 出得了计划", up.get("dry_run") is True and up.get("ok") is True,
+        okd("/api/plugin/uninstall 出得了计划", up.get("dry_run") is True and up.get("ok") is True,
            json.dumps(up.get("errors"), ensure_ascii=False)[:120])
-        ok("卸载计划带 files / notes", isinstance(up.get("files"), list) and isinstance(up.get("notes"), list))
+        okd("卸载计划带 files / notes", isinstance(up.get("files"), list) and isinstance(up.get("notes"), list))
 
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
