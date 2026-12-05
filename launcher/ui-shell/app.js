@@ -2478,6 +2478,22 @@
       });
     }
 
+    // ③ 数据与曲库：搬到启动器（显式触发，启动器自己不会往游戏目录写东西）
+    var mv = document.getElementById('stDataMigrate');
+    if (mv && !mv.dataset.csk) {
+      mv.dataset.csk = '1';
+      mv.addEventListener('click', function () {
+        var d = READY_ST.doctor || {};
+        if (!window.confirm('把插件数据从游戏目录搬到启动器？\n\n' + (d.data_dir || '') + '\n→ ' + '（启动器 data 目录）' +
+                            '\n\n会往游戏目录的 ini 里写一行 data_dir；日志、缓存、凭据、点歌队列随之搬走，只复制不删原件。')) return;
+        postJson('/api/data/migrate', {}).then(function (r) {
+          toastMessage(r && r.ok ? ('已搬：' + (r.result || '')) : ('没搬：' + ((r && r.error) || '未知')));
+          refreshDoctor();
+          refreshReady();
+        });
+      });
+    }
+
     // ③ 数据与曲库：重新检查（曲库本体只能游戏生成，这里只重读状态，不是"重拉"）
     var dbr = document.getElementById('stDbRefresh');
     if (dbr && !dbr.dataset.csk) {
@@ -2689,6 +2705,8 @@
     if (dp) dp.textContent = (!d.game_bin || !d.data_dir) ? '—（先选游戏目录）' : d.data_dir;
     var mrow = document.getElementById('stMigrateRow');
     if (mrow) mrow.hidden = !d.legacy_state;
+    var mvb = document.getElementById('stDataMigrate');
+    if (mvb) mvb.hidden = !d.data_in_game_dir;
     var mp = document.getElementById('stMigratePath');
     if (mp) mp.textContent = d.legacy_state || '';
 

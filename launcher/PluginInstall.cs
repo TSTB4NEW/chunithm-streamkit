@@ -196,7 +196,7 @@ namespace StreamKit.Launcher
             {
                 foreach (var it in del)
                 {
-                    try { File.Delete(it.To); }
+                    try { File.Delete(it.To); GameDir.Deleted(it.To, "卸载插件"); }
                     catch (Exception e) { errors.Add(it.Name + " 删不掉：" + e.Message); }
                 }
                 if (removeIni && errors.Count == 0)
@@ -243,7 +243,7 @@ namespace StreamKit.Launcher
         /// 插件是"只读内存 + 写自己的日志/缓存"，这些东西不该堆在游戏目录里：
         /// 卸载时要能只删两处，多开时也要能各用各的数据。改造只在启动时做一次，且只复制不删原件。
         /// </summary>
-        public static string MigrateDataDirOnce()
+        public static string MigrateDataDirOnce(bool force = false)
         {
             try
             {
@@ -254,10 +254,18 @@ namespace StreamKit.Launcher
                 // 只在「插件确实装着」的前提下搬数据。
                 // 用户把 asi 和 chunithm_streamkit 删掉了，就是不想装 —— 启动时不许再把它建回来。
                 // （ini 的首次生成也挪进安装流程了：见 Run() 里的 ini 一项。）
-                if (!File.Exists(System.IO.Path.Combine(bin, "chunithm_streamkit.asi"))) return null;
+                if (!force && !File.Exists(System.IO.Path.Combine(bin, "chunithm_streamkit.asi"))) return null;
 
                 var ini = Paths.PluginIni;
-                if (!File.Exists(ini)) return null;               // 没有 ini 说明还没走过安装，别猜
+                if (!File.Exists(ini) && !force) return null;     // 没有 ini 说明还没走过安装，别猜
+                if (!File.Exists(ini))                            // 用户主动点了「搬到启动器」：这时才允许生成 ini
+                {
+                    var tpl = System.IO.Path.Combine(PackageDir, "chunithm_streamkit.ini.example");
+                    if (!File.Exists(tpl)) return null;
+                    Directory.CreateDirectory(Paths.PluginConfigDir);
+                    File.Copy(tpl, ini);
+                    GameDir.Wrote(ini, "迁移：生成 ini（用户点了搬到启动器）");
+                }
                 var data = LauncherDataDir;
                 if (Directory.Exists(data) &&
                     Directory.EnumerateFileSystemEntries(data).Any()) return null;   // 已经搬过了
@@ -445,6 +453,7 @@ namespace StreamKit.Launcher
                         var s = Path.Combine(newDir, i.ToString("D4"));
                         File.Copy(write[i].From, s, true);
                         staged[write[i].To] = s;
+                        GameDir.Wrote(write[i].To, "安装插件：" + write[i].Name);
                     }
                     txn["staged"] = staged.Count;
 

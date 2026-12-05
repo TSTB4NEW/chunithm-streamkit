@@ -157,10 +157,8 @@ namespace StreamKit.Launcher
 
         public void Start()
         {
-            // 首次把日志/缓存/凭据从游戏目录搬回启动器（只搬一次，写 ini 的 data_dir）。
-            // 这些是插件的产物，塞在游戏目录里既不好备份也不好多开，先搬再读配置。
-            var migrated = PluginInstall.MigrateDataDirOnce();
-            if (migrated != null) Log.Write(migrated);
+            // 这里不再自动搬数据：用户没点「搬到启动器」之前，启动器不往游戏目录写任何东西。
+            // （迁移由 POST /api/data/migrate 显式触发，见 DataMigrateEndpoint。）
 
             ApplySongReqConfig();    // 先读 ini（含 Max），再加载队列
             _req.EnsureLoaded();     // 曲库/别名先加载，点歌不依赖游戏是否开着
@@ -1243,6 +1241,7 @@ namespace StreamKit.Launcher
                 case "state/migrate": StateMigrateEndpoint(ctx); return;
                 case "gamebin": GameBinEndpoint(ctx); return;
                 case "pick-folder": PickFolderEndpoint(ctx); return;
+                case "data/migrate": DataMigrateEndpoint(ctx); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1483,6 +1482,22 @@ namespace StreamKit.Launcher
                 return;
             }
             TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = picked });
+        }
+
+        /// <summary>
+        /// 把插件数据从游戏目录搬到 &lt;启动器&gt;\data（写 ini 的 data_dir）。
+        /// 只在用户点按钮时调 —— 启动器自己不会往游戏目录写东西。
+        /// </summary>
+        private void DataMigrateEndpoint(HttpListenerContext ctx)
+        {
+            var res = PluginInstall.MigrateDataDirOnce(force: true);
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = res != null,
+                ["result"] = res ?? "",
+                ["data_dir"] = Paths.PluginDataDir,
+                ["error"] = res == null ? "没有可搬的东西（缺 ini 或 asi）" : null
+            });
         }
 
         /// <summary>
@@ -2623,8 +2638,29 @@ namespace StreamKit.Launcher
                     TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = p });
                     return;
                 }
+                // 改的是 chusanApp.exe 本体，必须先让用户看到"改哪个文件、改哪几处、怎么还原"
+                var confirm = body["confirm"]?.GetValue<bool>() ?? false;
+                if (!confirm)
+                {
+                    var st = PatchEngine.Status();
+                    var exe = st["exe"]?.ToString();
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["exe"] = exe ?? "",
+                        ["backup"] = (exe ?? "") + ".bak_chunipatch",
+                        ["action"] = act ?? "",
+                        ["sel"] = body["sel"] == null ? null : JsonNode.Parse(body["sel"].ToJsonString()),
+                        ["revert"] = "点「还原备份」会用 chusanApp.exe.bak_chunipatch 覆盖回来",
+                        ["error"] = "这会改写 chusanApp.exe 本体，需要显式确认"
+                    });
+                    return;
+                }
                 var sel = body["sel"] as JsonObject;
-                TryJson(ctx, 200, PatchEngine.Apply(sel, act == "revert"));
+                var res = PatchEngine.Apply(sel, act == "revert");
+                GameDir.Note(Paths.FindChusan() ?? "", act == "revert" ? "补丁：还原备份" : "补丁：改写 chusanApp.exe");
+                TryJson(ctx, 200, res);
             });
         }
 

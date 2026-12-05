@@ -255,6 +255,7 @@
             <button class="sm" id="stMigrate">迁移过来</button></div>
           <div class="row" style="margin-top:12px">
             <button class="sm" id="stDbRefresh">重新检查</button>
+            <button class="sm" id="stDataMigrate" hidden>搬到启动器</button>
             <span class="hint" id="stDbHint">曲库由游戏写出来，没有就进一次游戏</span>
           </div>
         </div>
@@ -1776,15 +1777,20 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
       var n=document.querySelector('#ptItems .ptnum');
       s.tracks_value=n?+n.value:6;
     }
-    if(!confirm('修改 chusanApp.exe？（会先自动备份）请确认游戏已关闭。')) return;
-    postPatch({action:'apply',sel:s}).then(function(d){
+    var keys=Object.keys(s).map(function(k){ return k + (k==='tracks' ? '=' + (s.tracks_value||6) : ''); }).join('、');
+    if(!confirm('要改写游戏本体：\n\n文件  ' + (lastPatch && lastPatch.exe ? lastPatch.exe : 'chusanApp.exe') + '\n' +
+                '补丁  ' + keys + '\n' +
+                '备份  ' + ((lastPatch && lastPatch.exe ? lastPatch.exe : 'chusanApp.exe') + '.bak_chunipatch') + '\n\n' +
+                '影响：直接改 chusanApp.exe 的字节（上限/曲数等），游戏更新后要重打；' +
+                '出问题可点「还原备份」覆盖回去。\n请先确认游戏已关闭。继续？')) return;
+    postPatch({action:'apply',sel:s,confirm:true}).then(function(d){
       if(d.ok){ ptMsg.textContent='已应用 '+(d.changed||0)+' 处'; loadPatch(); }
       else alert('失败：'+(d.error||''));
     });
   };
   document.getElementById('ptRevert').onclick=function(){
-    if(!confirm('从备份还原 chusanApp.exe？')) return;
-    postPatch({action:'revert'}).then(function(d){
+    if(!confirm('用 chusanApp.exe.bak_chunipatch 覆盖回 chusanApp.exe？\n\n当前的补丁会全部失效，游戏回到打补丁前的本体。')) return;
+    postPatch({action:'revert',confirm:true}).then(function(d){
       if(d.ok){ ptMsg.textContent='已还原备份'; loadPatch(); }
       else alert('失败：'+(d.error||''));
     });
