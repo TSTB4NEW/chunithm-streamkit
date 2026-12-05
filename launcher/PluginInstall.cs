@@ -333,8 +333,19 @@ namespace StreamKit.Launcher
             }
 
             var write = pieces.Where(p => p.Action == "create" || p.Action == "replace").ToList();
+            // 事务：staged → 备份旧目标 → 就位；失败就整体回滚，不留半套
+            var txn = new JsonObject
+            {
+                ["staged"] = 0, ["placed"] = 0, ["backed_up"] = 0, ["created"] = 0, ["rolled_back"] = false
+            };
             if (!dryRun && errors.Count == 0)
             {
+                var stage = Path.Combine(data, ".staging", DateTime.UtcNow.Ticks.ToString());
+                var newDir = Path.Combine(stage, "new");
+                var oldDir = Path.Combine(stage, "old");
+                var placed = new List<KeyValuePair<string, bool>>();
+                bool keepStage = false;
+
                 try
                 {
                     Directory.CreateDirectory(cfgDir);
@@ -342,23 +353,85 @@ namespace StreamKit.Launcher
                     foreach (var sub in new[] { "logs", "cache" })
                         Directory.CreateDirectory(Path.Combine(data, sub));
 
-                    foreach (var p in write)
+                    // 1) 全部先拷进 staging：这一步失败时目标一个都没动
+                    var staged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    Directory.CreateDirectory(newDir);
+                    for (int i = 0; i < write.Count; ++i)
                     {
+                        var s = Path.Combine(newDir, i.ToString("D4"));
+                        File.Copy(write[i].From, s, true);
+                        staged[write[i].To] = s;
+                    }
+                    txn["staged"] = staged.Count;
+
+                    // 2) 逐个就位：先把旧目标挪进 old（同盘是改名，几乎不耗时），再挪新的进来
+                    for (int i = 0; i < write.Count; ++i)
+                    {
+                        var p = write[i];
+                        string s = staged[p.To];
+                        bool wasNew = !File.Exists(p.To);
                         Directory.CreateDirectory(Path.GetDirectoryName(p.To) ?? data);
-                        File.Copy(p.From, p.To, true);
+                        if (!wasNew)
+                        {
+                            Directory.CreateDirectory(oldDir);
+                            File.Move(p.To, Path.Combine(oldDir, i.ToString("D4")), true);
+                            txn["backed_up"] = (txn["backed_up"]?.GetValue<int>() ?? 0) + 1;
+                        }
+                        File.Move(s, p.To, true);
+                        placed.Add(new KeyValuePair<string, bool>(p.To, wasNew));
+                        txn["placed"] = placed.Count;
+                        if (wasNew) txn["created"] = (txn["created"]?.GetValue<int>() ?? 0) + 1;
                     }
 
+                    // 3) ini 最后写（IniFile.Save 自带 .bak）；失败就回滚文件
                     // data_dir 用绝对路径：相对路径是按游戏 bin 解析的，装到启动器目录必须绝对
                     var applied = IniFile.Save(ini, new Dictionary<string, string>(StringComparer.Ordinal)
                     {
                         ["general.data_dir"] = data
                     }, out _);
-                    if (applied == null) errors.Add("写 ini 失败：" + ini);
-                    else WriteLedger(write.Count);
+                    if (applied == null) throw new IOException("写 ini 失败：" + ini);
+                    WriteLedger(write.Count);
                 }
                 catch (Exception e)
                 {
                     errors.Add(e.Message);
+                    // 回滚：新建的删掉，被覆盖的从 old 挪回去
+                    foreach (var kv in placed)
+                    {
+                        try { if (File.Exists(kv.Key)) File.Delete(kv.Key); } catch { }
+                    }
+                    for (int i = 0; i < write.Count; ++i)
+                    {
+                        var bak = Path.Combine(oldDir, i.ToString("D4"));
+                        if (!File.Exists(bak)) continue;
+                        try
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(write[i].To) ?? data);
+                            File.Move(bak, write[i].To, true);
+                        }
+                        catch (Exception re)
+                        {
+                            keepStage = true;
+                            errors.Add("回滚失败（手工补一下）：" + write[i].Name + " · " + re.Message);
+                        }
+                    }
+                    txn["rolled_back"] = true;
+                    if (keepStage) warnings.Add("回滚没做完，旧文件留在：" + oldDir);
+                }
+                finally
+                {
+                    if (!keepStage)
+                    {
+                        try
+                        {
+                            if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                            // 时间戳那层删掉后，父目录 .staging 会剩个空壳，一起收掉
+                            var root = Path.Combine(data, ".staging");
+                            if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
+                                Directory.Delete(root);
+                        }
+                        catch { }
+                    }
                 }
             }
 
@@ -400,6 +473,7 @@ namespace StreamKit.Launcher
                     ["keep"] = pieces.Count(p => p.Action == "keep"),
                     ["skip"] = pieces.Count(p => p.Action == "skip")
                 },
+                ["transaction"] = txn,
                 ["restart"] = "重开游戏生效"
             };
         }

@@ -45,12 +45,23 @@ def ok(name, cond, detail=""):
 
 
 def req(port, path, body=None, timeout=40):
+    """取 JSON。400/500 也要把 body 解出来 —— 安装失败的回执（errors / transaction）就在里面。"""
     url = "http://127.0.0.1:%d%s" % (port, path)
     data = None if body is None else json.dumps(body).encode("utf-8")
     r = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"},
                                method="GET" if body is None else "POST")
-    with urllib.request.urlopen(r, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            body = {}
+        body["_status"] = e.code
+        return body
+    except Exception as e:
+        return {"ok": False, "error": str(e), "_status": 0}
 
 
 def main():
@@ -155,6 +166,39 @@ def main():
         ok("重装成功", res3.get("ok") is True, str(res3.get("errors"))[:120])
         ok("asi 回来了", os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
         ok("重装不碰 ini", True if os.path.isfile(ini_dst) else False)
+
+        print("")
+        print("== 装到一半失败要回滚 ==")
+        # 让「写 ini」这一步必然失败（把 ini 设成只读）：此时 web/ 已经挪到位了，
+        # 事务必须把它们退回去，并清掉 staging。先把一个 web 文件改脏，逼它进 replace 列表。
+        web_index = os.path.join(data, "web", "index.html")
+        good_len = os.path.getsize(web_index)
+        with open(web_index, "ab") as f:
+            f.write(b"\n<!--tamper-->")
+        import stat as _stat
+        os.chmod(ini_dst, _stat.S_IREAD)
+        try:
+            resr = req(port, "/api/plugin/install", {"game_bin": fake, "dry_run": False})
+        finally:
+            os.chmod(ini_dst, _stat.S_IWRITE)
+        tx = resr.get("transaction") or {}
+        ok("失败被如实报出来", resr.get("ok") is False, str(resr.get("errors"))[:140])
+        ok("事务标记已回滚", tx.get("rolled_back") is True, str(tx))
+        ok("确实挪过文件才谈得上回滚", (tx.get("placed") or 0) >= 1, str(tx))
+        ok("回滚把改脏的 web 文件还回来了", os.path.getsize(web_index) == good_len + len(b"\n<!--tamper-->"),
+           "%s vs %s" % (os.path.getsize(web_index), good_len))
+        stage_dir = os.path.join(data, ".staging")
+        left = os.listdir(stage_dir) if os.path.isdir(stage_dir) else []
+        ok("回滚后 staging 清掉了", not os.path.isdir(stage_dir),
+           "tx=%s warnings=%s left=%s" % (tx, resr.get("warnings"), left))
+        ok("asi 没被动过", os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
+
+        print("")
+        print("== 修好再装一次 ==")
+        again = req(port, "/api/plugin/install", {"game_bin": fake, "dry_run": False})
+        ok("重试成功", again.get("ok") is True, str(again.get("errors"))[:120])
+        ok("web 文件回到发布包版本", os.path.getsize(web_index) == good_len,
+           "%s vs %s" % (os.path.getsize(web_index), good_len))
 
         print("")
         print("== 连数据一起卸 ==")
