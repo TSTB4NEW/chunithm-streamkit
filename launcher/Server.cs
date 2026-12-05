@@ -1406,8 +1406,10 @@ namespace StreamKit.Launcher
             obj["package_ok"] = Directory.Exists(PluginInstall.PackageDir);
             obj["launcher_data"] = PluginInstall.LauncherDataDir;
             // 安装台账：装的是哪一份 asi、什么时候装的；对不上发布包就是有新版本
-            obj["installed"] = PluginInstall.ReadLedger();
+            var ledgerObj = PluginInstall.ReadLedger();
+            obj["installed"] = ledgerObj;
             obj["update_available"] = PluginInstall.UpdateAvailable();
+            obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);
         }
 

@@ -150,10 +150,17 @@ def main():
 
         print("")
         print("== 卸载后重装 ==")
+        ok("卸载默认不删数据目录", os.path.isdir(data))
         res3 = req(port, "/api/plugin/install", {"game_bin": fake, "dry_run": False})
         ok("重装成功", res3.get("ok") is True, str(res3.get("errors"))[:120])
         ok("asi 回来了", os.path.isfile(os.path.join(fake, "chunithm_streamkit.asi")))
         ok("重装不碰 ini", True if os.path.isfile(ini_dst) else False)
+
+        print("")
+        print("== 连数据一起卸 ==")
+        un2 = req(port, "/api/plugin/uninstall", {"dry_run": False, "game_bin": fake, "remove_data": True})
+        ok("remove_data 生效", un2.get("ok") is True and not os.path.isdir(data), str(un2.get("errors"))[:120])
+        ok("ini 仍然保留", os.path.isfile(ini_dst))
     finally:
         proc.terminate()
         try:

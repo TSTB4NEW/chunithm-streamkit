@@ -106,16 +106,27 @@ namespace StreamKit.Launcher
             catch { return null; }
         }
 
-        /// <summary>发布包的 asi 和台账里记的不是同一份 → 有新版本。null = 判断不了。</summary>
-        public static bool? UpdateAvailable()
+        /// <summary>
+        /// 已装的 asi 和发布包是不是同一份（true = 发布包更新）。
+        /// 正常走台账里的哈希；台账缺失也没关系——现场算一遍 <游戏>\bin\chunithm_streamkit.asi，
+        /// 这样用 deploy.cmd 铺插件的人同样能看到「是不是最新」，而不是只看到「没有安装台账」。
+        /// </summary>
+        public static bool? UpdateAvailable(string gameBin = null)
         {
-            var ledger = ReadLedger();
             var src = AsiSource;
-            if (ledger == null || src == null) return null;
-            var have = ledger["asi_sha256"]?.ToString();
-            if (string.IsNullOrEmpty(have)) return null;
+            if (src == null) return null;
             var now = Sha256(src);
             if (string.IsNullOrEmpty(now)) return null;
+
+            var have = ReadLedger()?["asi_sha256"]?.ToString();
+            if (string.IsNullOrEmpty(have))
+            {
+                var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
+                var installed = Path.Combine(bin, "chunithm_streamkit.asi");
+                if (!File.Exists(installed)) return null;      // 没装过，谈不上更新
+                have = Sha256(installed);
+            }
+            if (string.IsNullOrEmpty(have)) return null;
             return have != now;
         }
 

@@ -38,17 +38,41 @@ if dups:
 idset = set(ids)
 
 # 2. JS 引用但 HTML 没有
+# 只有 document.getElementById / document.querySelector('#x') 读的是启动器自己的 DOM。
+# 其它接收者（doc / d / fr.contentDocument）读的是 iframe 里的页面 —— 那边的 id 这里看不见，
+# 不能算错（#stack 就在 web/index.html 里，从前这条一直是假红线）。
 refs = set()
-refs |= set(re.findall(r"getElementById\(\s*['\"]([^'\"]+)['\"]", script))
-refs |= set(re.findall(r"querySelector\(\s*['\"]#([\w-]+)['\"]", script))
+frame_refs = set()
+for acc, rid in re.findall(r"([\w$.]*?)\s*\.\s*getElementById\(\s*['\"]([^'\"]+)['\"]", script):
+    (refs if acc == "document" else frame_refs).add(rid)
+for acc, rid in re.findall(r"([\w$.]*?)\s*\.\s*querySelector\(\s*['\"]#([\w-]+)['\"]", script):
+    (refs if acc == "document" else frame_refs).add(rid)
+
 # 脚本里内联生成的 id 也算存在（如 toast、动态面板）
 dynamic = set(re.findall(r'id=["\']([\w-]+)["\']', script))
 prefixes = {r[:-1] for r in refs if r.endswith("-")}   # 'pane-' 这种拼接前缀
+
+# 「查了但没用也没判断」才是坑；取回来先 if(x) / !x / x && 再用的，是删元素后留下的安全死代码
+assigned = {}
+for var, rid in re.findall(r"(\w+)\s*=\s*document\s*\.\s*getElementById\(\s*['\"]([\w-]+)['\"]", script):
+    assigned.setdefault(rid, []).append(var)
+guarded = set()
+for rid, names in assigned.items():
+    for var in names:
+        v = re.escape(var)
+        if re.search(r"if\s*\(\s*!?\s*" + v + r"\b", script) or re.search(r"!\s*" + v + r"\b", script):
+            guarded.add(rid)
+            break
+
 missing = sorted(r for r in refs
-                 if r not in idset and r not in dynamic
+                 if r not in idset and r not in dynamic and r not in guarded
                  and not any(r.startswith(p) for p in prefixes))
 if missing:
     problems.append(("JS 引用了不存在的 id", missing))
+if frame_refs - idset:
+    warns.append(("JS 从 iframe 文档里取的 id（不算错）", sorted(frame_refs - idset)))
+if guarded - idset:
+    warns.append(("查了但有 null 守卫的死引用", sorted(guarded - idset)))
 
 # 3. 定义了但没人用的 id（只报，不当错误）
 used = set(refs) | set(re.findall(r"href=\"#([\w-]+)\"", markup))

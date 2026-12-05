@@ -2288,11 +2288,13 @@
         chipHtml(!d.data_in_game_dir, d.data_in_game_dir ? '数据在游戏目录' : '数据在启动器')
       ];
       // 安装台账：装的是哪一份、发布包有没有更新（台账是安装时记下的 asi 哈希）
-      if (inst) {
-        chips.push(chipHtml(d.update_available !== true,
-          d.update_available === true ? '发布包有更新' : ('已装 v' + (inst.launcher_version || '?'))));
+      if (d.update_available === true) {
+        chips.push(chipHtml(false, '发布包有更新'));
+      } else if (inst) {
+        chips.push(chipHtml(true, '已装 v' + (inst.launcher_version || '?')));
       } else if (d.asi) {
-        chips.push(chipHtml(false, '没有安装台账'));
+        // 没有台账（比如用 deploy.cmd 铺的）：doctor 已经现场比过哈希，直接给结论
+        chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
       }
       host.innerHTML = chips.join('');
       host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
@@ -2353,12 +2355,17 @@
       var del = (plan.files || []).filter(function (f) { return f.action === 'delete'; });
       if (!del.length) { toastMessage('没装插件：游戏目录里没有 asi'); return; }
       var msg = '要从游戏目录删掉这些吗？\n\n' + del.map(function (f) { return '  ' + f.path; }).join('\n') +
-                '\n\nini、登录凭据、曲库、点歌队列都会保留（要一起删得走命令行传参）。';
+                '\n\nini 会保留（先「备份 ini」更稳）。';
       if (!window.confirm(msg)) return;
-      postJson('/api/plugin/uninstall', { dry_run: false }).then(function (d) {
+      // 第二问：数据目录要不要连根删。默认保留 —— 里面有登录凭据、点歌队列、曲库
+      var withData = window.confirm('数据目录也一起删吗？\n\n' + (plan.data_dir || '') +
+        '\n\n里面有 B 站登录凭据、点歌队列、曲库（music_db.tsv）。\n' +
+        '删除后要重新扫码、重新拉曲库。\n\n确定 = 一起删；取消 = 保留（推荐）');
+      postJson('/api/plugin/uninstall', { dry_run: false, remove_data: withData }).then(function (d) {
         if (!d) { toastMessage('卸载失败：没有响应'); return; }
         if (!d.ok) { toastMessage('卸载失败：' + ((d.errors || []).join('；') || '未知错误')); return; }
-        toastMessage('已卸载 · 删了 ' + (d.deleted | 0) + ' 个文件（配置与数据保留）· ' + (d.restart || '重开游戏生效'));
+        toastMessage('已卸载 · 删了 ' + (d.deleted | 0) + ' 个文件' +
+                     (withData ? '，数据目录已清空' : '（ini 与数据保留）') + ' · ' + (d.restart || '重开游戏生效'));
         refreshDoctor();
         refreshGuide();
       });
