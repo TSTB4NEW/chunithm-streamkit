@@ -331,6 +331,12 @@
         }
         paintCard();
       }
+      // 测试模式（--fresh）：标题栏直接标出来，别让人以为这是正常版本
+      if (d.fresh) {
+        var tbTitle = document.querySelector('.tb-title');
+        if (tbTitle && tbTitle.textContent.indexOf('测试模式') < 0)
+          tbTitle.textContent += ' · 测试模式（不保存）';
+      }
       // 标题栏版本 = 启动器自己的版本（csproj 的 <Version>），和插件版本是两回事
       var tbVer = document.getElementById('tbVer');
       if (tbVer && d.version) tbVer.textContent = 'v' + d.version;
@@ -2297,10 +2303,24 @@
         chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
       }
       // 引导已经看完 / 被 × 掉时，给一条回去的路
+      // 旧品牌配置目录还在：问一次要不要搬（不自动搬用户数据）
+      if (d.legacy_state) {
+        chips.push('<span class="chip" id="cgMigrate" style="cursor:pointer" title="' + esc(d.legacy_state) +
+                   '">发现旧配置 · 点此迁移</span>');
+      }
       if (guideDismissed() || lsGet(GUIDE_DONE_KEY)) {
         chips.push('<span class="chip" id="cgReopen" style="cursor:pointer" title="重新显示右下角的四步引导">重看引导</span>');
       }
       host.innerHTML = chips.join('');
+      var mig = document.getElementById('cgMigrate');
+      if (mig) mig.addEventListener('click', function () {
+        if (!window.confirm('把改名前的旧配置搬到新目录吗？\n\n' + (d.legacy_state || '') + '\n→ ' + (d.data_dir || '') +
+                            '\n\n里面有游戏路径记忆和登录凭据。搬完旧目录就不存在了。')) return;
+        postJson('/api/state/migrate', {}).then(function (r) {
+          toastMessage(r && r.ok ? '已迁移旧配置' : ('没搬：' + ((r && r.error) || '未知')));
+          refreshDoctor();
+        });
+      });
       var reopen = document.getElementById('cgReopen');
       if (reopen) reopen.addEventListener('click', function () {
         lsSet(GUIDE_KEY, false);

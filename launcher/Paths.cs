@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -17,8 +18,16 @@ namespace StreamKit.Launcher
         public static string ExeDir => AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         public static string ShellDir => Path.Combine(ExeDir, "ui-shell");
 
-        public static string StateDir =>
+        /// <summary>--fresh 时指向临时目录，用来模拟「全新用户、什么都不保存」。</summary>
+        private static string _stateOverride;
+        public static bool Fresh => Options != null && Options.Fresh;
+
+        public static string StateDir => _stateOverride ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+        /// <summary>WebView2 的用户数据（localStorage / 缓存）。必须跟着 StateDir 走：
+        /// --fresh 时要换成一个空档案，否则「新用户」只新了一半（开关记忆、引导卡还留着）。</summary>
+        public static string WebViewDataDir => Path.Combine(StateDir, "WebView2");
+
         private static string StateFile => Path.Combine(StateDir, "launcher-state.json");
         /// <summary>登录凭据存启动器自己的数据目录（新分支，不再读游戏目录）</summary>
         public static string AuthFile => Path.Combine(StateDir, "auth.txt");
@@ -50,12 +59,56 @@ namespace StreamKit.Launcher
         /// Log.LogPath 用的是 Paths.AppName 这个 const（编译期内联），读它不会触发 Paths 的
         /// 静态构造，等静态构造兜底时日志目录早被建出来了，迁移再判「新目录已存在」就永远不搬（踩过两次）。
         /// </summary>
-        public static void PrepareStateDir()
+        public static void PrepareStateDir(LaunchOptions o = null)
         {
             if (_stateReady) return;
             _stateReady = true;
-            MigrateLegacyStateDir();
+            if (o != null) Options = o;      // Fresh 要在建目录之前就知道
+
+            // 测试模式：状态目录换成临时目录，每次启动先清空。
+            // 效果就是「每次都是新用户」——没有 game_bin 记忆、没有 auth.txt、没有点歌队列、
+            // WebView2 的 localStorage 也跟着换（引导卡、开关记忆全是初始态）。
+            if (Fresh)
+            {
+                _stateOverride = Path.Combine(Path.GetTempPath(), "ChunithmStreamkit-fresh");
+                try { if (Directory.Exists(_stateOverride)) Directory.Delete(_stateOverride, true); }
+                catch { }
+                try { Directory.CreateDirectory(_stateOverride); } catch { }
+                StateMigrateNote = "state: fresh 模式（临时目录，不读也不写 " +
+                                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName) + "）";
+                return;   // 测试模式绝不搬旧配置
+            }
+
+            // 不再自动搬旧配置：那是用户的数据，得他自己点一下。
+            // 这里只把「发现有旧目录」记下来，界面上给一个「迁移」按钮（POST /api/state/migrate）。
             try { Directory.CreateDirectory(StateDir); } catch { }
+            if (LegacyStateFound)
+                StateMigrateNote = "state: 发现改名前的旧配置目录（未自动搬）：" + LegacyStateDir;
+        }
+
+        /// <summary>改名前的状态目录。</summary>
+        public static string LegacyStateDir =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LegacyAppName);
+
+        /// <summary>旧目录在、而新目录还没有自己的状态文件 → 值得问一次要不要搬。</summary>
+        public static bool LegacyStateFound =>
+            !Fresh && _stateOverride == null
+            && Directory.Exists(LegacyStateDir)
+            && !File.Exists(StateFile);
+
+        /// <summary>把旧状态目录整体搬到新目录（用户点了「迁移」才走这里）。</summary>
+        public static string MigrateLegacyState()
+        {
+            try
+            {
+                if (!LegacyStateFound) return "没有可迁移的旧配置（可能已经搬过）";
+                if (Directory.Exists(StateDir) && Directory.EnumerateFileSystemEntries(StateDir).Any())
+                    return "新目录已经有内容，先自己确认要不要合并（未搬迁）";
+                Directory.Move(LegacyStateDir, StateDir);
+                Log.Write("state: migrated (user confirmed) " + LegacyStateDir + " -> " + StateDir);
+                return null;
+            }
+            catch (Exception e) { return "迁移失败：" + e.Message; }
         }
 
         /// <summary>
@@ -63,7 +116,7 @@ namespace StreamKit.Launcher
         /// 里面是 game_bin / chusan_path / auth.txt / launcher-state.json，
         /// 不搬等于让老用户重新选一遍目录、重新扫一次码。
         /// </summary>
-        private static void MigrateLegacyStateDir()
+        private static void MigrateLegacyStateDir_Unused()
         {
             try
             {

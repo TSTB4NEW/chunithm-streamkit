@@ -863,6 +863,8 @@ namespace StreamKit.Launcher
         private void DmStatus(HttpListenerContext ctx)
         {
             var cookie = Danmaku.BiliSender.LoadCookie();
+            // 测试模式（--fresh）：哪怕磁盘上真有凭据，也当没登录 —— 否则「新用户」是假的
+            if (Paths.Fresh) cookie = "";
             string uid = "";
             foreach (var part in cookie.Split(';'))
             {
@@ -1225,6 +1227,7 @@ namespace StreamKit.Launcher
                 case "plugin/doctor": PluginDoctor(ctx); return;
                 case "plugin/install": PluginInstallEndpoint(ctx, method); return;
                 case "plugin/uninstall": PluginUninstallEndpoint(ctx, method); return;
+                case "state/migrate": StateMigrateEndpoint(ctx); return;
                 case "plugin/config": PluginConfig(ctx, method); return;
                 case "plugin/profiles": PluginProfiles(ctx, method); return;
                 case "best": BestScores(ctx); return;
@@ -1336,6 +1339,9 @@ namespace StreamKit.Launcher
                 ["launch_note"] = LaunchCommand().note,
                 ["port"] = _port,
                 ["version"] = AppVersion,
+                ["fresh"] = Paths.Fresh,
+                // 旧品牌状态目录还在、新目录还没状态文件 → 界面上问一句要不要搬（不再自动搬）
+                ["legacy_state"] = Paths.LegacyStateFound ? Paths.LegacyStateDir : null,
                 ["game_bin_ok"] = Paths.GameBinExists,
                 ["ini_mtime"] = MTimeMs(Paths.PluginIni),
                 // 真正读的是数据目录下的 web\best.json（见 BestScores），以前取的是游戏目录那份，永远是 0
@@ -1411,6 +1417,22 @@ namespace StreamKit.Launcher
             obj["update_available"] = PluginInstall.UpdateAvailable();
             obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 把改名前的旧状态目录（%LOCALAPPDATA%\ChunithmBililiveKit）搬到新目录。
+        /// 只在用户点「迁移」时调 —— 用户数据不该被启动器擅自搬动。
+        /// </summary>
+        private void StateMigrateEndpoint(HttpListenerContext ctx)
+        {
+            var err = Paths.MigrateLegacyState();
+            TryJson(ctx, err == null ? 200 : 400, new JsonObject
+            {
+                ["ok"] = err == null,
+                ["error"] = err,
+                ["from"] = Paths.LegacyStateDir,
+                ["to"] = Paths.StateDir
+            });
         }
 
         /// <summary>

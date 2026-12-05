@@ -9,11 +9,12 @@ namespace StreamKit.Launcher
         [STAThread]
         private static void Main(string[] args)
         {
-            // 先建状态目录（并搬旧品牌目录），再写第一行日志：Log 里的路径用的是 const，不触发静态构造
-            Paths.PrepareStateDir();
+            // 先解析参数：--fresh 决定状态目录用哪个，必须在建目录之前就知道
+            var options = LaunchOptions.Parse(args);
+            // 再建状态目录（并搬旧品牌目录），最后才写第一行日志（Log 的路径用的是 const，不触发静态构造）
+            Paths.PrepareStateDir(options);
             // 单实例：重复双击就把已有窗口叫到前面
             Log.T("process start");
-            var options = LaunchOptions.Parse(args);
             Paths.Init(options);
             Log.T("paths ready");
 
@@ -82,6 +83,7 @@ namespace StreamKit.Launcher
         public int Port = 8899;
         public bool Dev;         // 直接指向仓库 design/，方便边改边看
         public bool Multi;       // 跳过单实例锁
+        public bool Fresh;       // --fresh：测试模式，状态目录用临时目录、每次启动清空（模拟新用户，不保存账户）
         public string Shot;      // --shot=文件：渲染完截一张就退出（自查用）
         public string Js;        // --js=脚本：截图前先跑一段 JS（切页、展开面板）
         public int ShotDelay = 1400;   // --shotdelay=ms：截图前等多久
@@ -102,6 +104,8 @@ namespace StreamKit.Launcher
                 }
                 else if (a.Equals("--dev", StringComparison.OrdinalIgnoreCase))
                     o.Dev = true;
+                else if (a.Equals("--fresh", StringComparison.OrdinalIgnoreCase))
+                    o.Fresh = true;
                 else if (a.Equals("--multi", StringComparison.OrdinalIgnoreCase))
                     o.Multi = true;
                 else if (a.StartsWith("--shot=", StringComparison.OrdinalIgnoreCase))

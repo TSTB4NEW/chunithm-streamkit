@@ -80,9 +80,8 @@ namespace StreamKit.Launcher
             ApplyRoundCorners();
             try
             {
-                var dataDir = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    Paths.AppName, "WebView2");
+                // 别再用 Paths.AppName 拼：那是个 const，--fresh 换了 StateDir 它会跟着错
+                var dataDir = Paths.WebViewDataDir;
                 var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
                 Log.T("webview env ready");
                 await _web.EnsureCoreWebView2Async(env);

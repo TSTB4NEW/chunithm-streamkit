@@ -101,9 +101,16 @@ def main():
         print("[ERROR] 没找到启动器可执行文件，先跑 build-launcher.cmd")
         return 2
 
-    print("exe  %s" % exe)
+    fresh = "--fresh" in args
+    state_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmStreamkit")
+    state_before = os.path.getmtime(state_dir) if os.path.isdir(state_dir) else None
+
+    print("exe  %s%s" % (exe, "   [--fresh 测试模式]" if fresh else ""))
     # --multi：并行跑多个套件时别被单实例锁挡掉
-    proc = subprocess.Popen([exe, "--multi", "--dev", "--port=%d" % port])
+    cmd = [exe, "--multi", "--dev", "--port=%d" % port]
+    if fresh:
+        cmd.append("--fresh")
+    proc = subprocess.Popen(cmd)
     try:
         deadline = time.time() + 25
         status = None
@@ -122,6 +129,17 @@ def main():
             ok("有 exe 字段", "exe" in status)
             ok("/api/status 带启动器版本", bool(status.get("version")) and
                len((status.get("version") or "").split(".")) >= 2, str(status.get("version")))
+            ok("status 带旧配置探测字段", "legacy_state" in status)
+            code, mig = post(port, "/api/state/migrate", {})
+            ok("迁移接口要么搬成功、要么明确说没有旧配置",
+               (mig.get("ok") is True) or ("没有" in str(mig.get("error"))), "%s %s" % (code, mig.get("error")))
+            if fresh:
+                ok("fresh 标记为真", status.get("fresh") is True, str(status.get("fresh")))
+                _dm = get(port, "/api/dm/status")
+                ok("fresh 模式下不算已登录 B 站",
+                   not ((_dm.get("bili") or {}).get("logged_in")), json.dumps(_dm.get("bili"), ensure_ascii=False)[:90])
+                state_after = os.path.getmtime(state_dir) if os.path.isdir(state_dir) else None
+                ok("真状态目录没被写过", state_before == state_after, "%s -> %s" % (state_before, state_after))
 
         seg = get(port, "/api/segatools")
         ok("/api/segatools ok 或 need_locate",
