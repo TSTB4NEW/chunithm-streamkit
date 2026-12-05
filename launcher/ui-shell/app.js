@@ -2206,8 +2206,8 @@
       out.indicator = {
         present: true,
         text: (tb.textContent || '').trim(),
-        items: panel ? panel.querySelectorAll('.rp-row').length : 0,
-        bad: panel ? panel.querySelectorAll('.rp-row:not(.ok)').length : -1
+        items: panel ? panel.querySelectorAll('.rc-node').length : 0,
+        bad: panel ? panel.querySelectorAll('.rc-node.off').length : -1
       };
       if (panel) panel.hidden = true;
       out.ready = out.ready;   // 保留原来的「ini 加载完」布尔，不动
@@ -2433,7 +2433,7 @@
         });
       });
     }
-    tbFlowEl();     // 先把标题栏的流程节点/指示灯画出来，数据回来再校正
+    tbReadyEl();    // 先把标题栏那颗灯画出来，数据回来再校正
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
     setInterval(refreshDoctor, 15000);
@@ -2470,64 +2470,25 @@
     ];
   }
 
-  /* 标题栏里的配置流程：▣ ── ⚙ ── ♫ （游戏目录 → 插件文件 → 曲库）
-     节点本身就是状态：绿=就绪、红=断了；点红点直接跳到「游戏设置」对应卡片。
-     最右边那颗 ✓/数字 才是面板开关（点开看文字详情）。 */
-  var TB_FLOW = [
-    { id: 'game', icon: '\u25A3', label: '游戏目录', anchor: 'stGamePath' },
-    { id: 'asi', icon: '\u2699', label: '插件文件', anchor: 'stInstall' },
-    { id: 'db', icon: '\u266B', label: '曲库', anchor: 'stDbInfo' }
-  ];
-
-  function tbFlowEl() {
+  /* 标题栏那颗灯：全绿打勾、有未就绪显示红底数字；点开是一张卡片，流程图就画在卡片里 */
+  function tbReadyEl() {
     var right = document.querySelector('.titlebar .tb-right');
     if (!right) return null;
-    var box = document.getElementById('tbFlow');
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'tb-flow';
-      box.id = 'tbFlow';
-      right.insertBefore(box, right.firstChild);
-      var pill = document.createElement('div');
+    var pill = document.getElementById('tbReady');
+    if (!pill) {
+      pill = document.createElement('div');
       pill.className = 'tb-ready';
       pill.id = 'tbReady';
       pill.textContent = '\u00b7';
+      right.insertBefore(pill, right.firstChild);
       pill.addEventListener('click', function (e) {
         e.stopPropagation();
         var panel = document.getElementById('readyPanel');
         if (panel) { panel.hidden = !panel.hidden; paintReadyPanel(); return; }
         buildReadyPanel();
       });
-      right.insertBefore(pill, box.nextSibling);
     }
-    return box;
-  }
-
-  function paintTbFlow() {
-    var box = tbFlowEl();
-    if (!box) return;   // 数据还没回来也先画（unknown 当就绪），别让标题栏空一块
-    var items = readyItems();
-    var bad = {};
-    items.forEach(function (it) { bad[it.id] = !it.ok; });
-    var html = '';
-    TB_FLOW.forEach(function (n, i) {
-      if (i) html += '<span class="tbf-line' + (bad[TB_FLOW[i - 1].id] || bad[n.id] ? ' off' : '') + '"></span>';
-      html += '<span class="tbf-node' + (bad[n.id] ? ' off' : '') + '" data-anchor="' + n.anchor +
-              '" title="' + esc(n.label + (bad[n.id] ? '：没就绪，点这里去处理' : '：就绪')) + '">' +
-              n.icon + '</span>';
-    });
-    box.innerHTML = html;
-    [].slice.call(box.querySelectorAll('.tbf-node')).forEach(function (el) {
-      el.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (typeof window.gotoPage === 'function') window.gotoPage(1);
-        var t = document.getElementById(el.getAttribute('data-anchor'));
-        var card = t && t.closest ? t.closest('.card') : null;
-        if (card && card.scrollIntoView) setTimeout(function () {
-          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 120);
-      });
-    });
+    return pill;
   }
 
   function buildReadyPanel() {
@@ -2560,24 +2521,50 @@
     }
     var panel = document.getElementById('readyPanel');
     if (!panel) return;
-    var html = '<div class="rp-h">必要配置<span class="rp-n">' + (items.length - bad.length) + '/' + items.length +
-               '</span></div>';
-    items.forEach(function (it) {
-      html += '<div class="rp-row' + (it.ok ? ' ok' : '') + '" data-id="' + it.id + '">' +
-              '<span class="rp-i">' + (it.ok ? '\u2713' : '!') + '</span>' +
-              '<span class="rp-t">' + esc(it.label) + '</span>' +
-              '<span class="rp-a">' + (it.ok ? '就绪' : '去处理') + '</span></div>';
+    // 卡片里画一条流程：游戏目录 —— 插件文件 —— 曲库（插件文件含 asi 与 loader）
+    var byId = {};
+    items.forEach(function (it) { byId[it.id] = it; });
+    var steps = [
+      { icon: '\u25A3', label: '游戏目录', ids: ['game'], anchor: 'stGamePath' },
+      { icon: '\u2699', label: '插件文件', ids: ['asi', 'loader'], anchor: 'stInstall' },
+      { icon: '\u266B', label: '曲库', ids: ['db'], anchor: 'stDbInfo' }
+    ];
+    steps.forEach(function (s2) {
+      s2.ok = s2.ids.every(function (id) { return !byId[id] || byId[id].ok; });
     });
-    html += '<div class="rp-f">详细状态在「游戏设置」页：① 游戏目录 → ② 插件文件 → ③ 数据目录 → ④ 曲库与别名</div>';
+    var html = '<div class="rc-diag">';
+    steps.forEach(function (s2, i) {
+      if (i) html += '<span class="rc-link' + (steps[i - 1].ok && s2.ok ? '' : ' off') + '"></span>';
+      html += '<div class="rc-node' + (s2.ok ? '' : ' off') + '" data-anchor="' + s2.anchor + '">' +
+              '<span class="rc-ic">' + s2.icon + '</span>' +
+              '<span class="rc-lb">' + esc(s2.label) + '</span></div>';
+    });
+    html += '</div>';
+    var broken = steps.filter(function (s2) { return !s2.ok; });
+    html += '<div class="rc-body"><div class="rc-t">' +
+            (broken.length ? (esc(broken[0].label) + ' 还没配好') : '配置就绪') + '</div>' +
+            '<div class="rc-d">' + (broken.length
+              ? esc(broken.map(function (s2) { return s2.label; }).join('、') + ' 需要处理，点方块或下面的按钮')
+              : '游戏目录、插件文件与曲库都已就位，直接启动游戏即可') +
+            '</div></div>';
+    html += '<button class="rc-btn" type="button">' + (broken.length ? '去处理' : '打开游戏设置') + '</button>';
     panel.innerHTML = html;
-    [].slice.call(panel.querySelectorAll('.rp-row')).forEach(function (row) {
-      var it = items.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
-      if (!it || it.ok) return;
-      row.addEventListener('click', function () {
+
+    [].slice.call(panel.querySelectorAll('.rc-node')).forEach(function (el) {
+      el.addEventListener('click', function () {
         closeReadyPanel();
-        if (typeof window.gotoPage === 'function') window.gotoPage(it.page);
-        toastMessage(it.fix);
+        if (typeof window.gotoPage === 'function') window.gotoPage(1);
+        var t = document.getElementById(el.getAttribute('data-anchor'));
+        var c = t && t.closest ? t.closest('.card') : null;
+        if (c && c.scrollIntoView) setTimeout(function () {
+          c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
       });
+    });
+    var goBtn = panel.querySelector('.rc-btn');
+    if (goBtn) goBtn.addEventListener('click', function () {
+      closeReadyPanel();
+      if (typeof window.gotoPage === 'function') window.gotoPage(1);
     });
   }
 
@@ -2685,10 +2672,9 @@
       READY_ST.doctor = r[0];
       READY_ST.status = r[1];
       READY_ST.plan = r[2];
-      tbFlowEl();
+      tbReadyEl();
       paintReadyPanel();
       try {
-        paintTbFlow();
         paintSettings();
         paintOptionalTag();
       } catch (err) {

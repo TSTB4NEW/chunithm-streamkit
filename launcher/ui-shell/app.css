@@ -288,57 +288,36 @@ html.app .titlebar .tb-ready{margin-right:6px;display:inline-flex;align-items:ce
   user-select:none;background:#eef7f1;color:#0d7a55;border:1px solid #d8ece1}
 html.app .titlebar .tb-ready.bad{background:#fdf0f0;color:#b23b3b;border-color:#f2d8d8}
 html.app .titlebar .tb-ready:hover{filter:brightness(.97)}
-/* 从指示灯下面浮出来的一张卡片：离标题栏有间距、有箭头指向灯、投影够重才像浮窗 */
-html.app .csk-rp{position:fixed;top:52px;right:18px;width:326px;z-index:120;background:#fff;
-  border:1px solid #e9eaf0;border-radius:16px;padding:12px 14px;
-  box-shadow:0 18px 42px rgba(20,20,30,.18),0 2px 6px rgba(20,20,30,.06);
-  font-size:12.5px;color:#2f2f38;transform-origin:top right;
+/* 指示灯点开的那张卡片：上半是流程方块，下半标题/说明，底部一条整宽按钮
+   （参考图那种：白卡 + 轻灰流程块 + 绿色当前节点） */
+html.app .csk-rp{position:fixed;top:50px;right:16px;width:328px;z-index:120;background:#fff;
+  border:1px solid #eceef3;border-radius:20px;padding:14px;font-size:12.5px;color:#2f2f38;
+  box-shadow:0 20px 46px rgba(20,20,30,.20),0 2px 8px rgba(20,20,30,.06);
   animation:rpIn .12s ease-out}
 @keyframes rpIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
-html.app .csk-rp::before{content:"";position:absolute;top:-6px;right:22px;width:10px;height:10px;
-  background:#fff;border-left:1px solid #e9eaf0;border-top:1px solid #e9eaf0;transform:rotate(45deg)}
 html.app .csk-rp[hidden]{display:none}
-html.app .csk-rp .rp-h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;
-  padding:4px 2px 8px;border-bottom:1px solid #f0f1f5}
-html.app .csk-rp .rp-n{margin-left:auto;font-size:11.5px;font-weight:800;color:#8b8b95;
-  background:#f4f5f8;border-radius:999px;padding:1px 7px}
-html.app .csk-rp .rp-row{display:flex;align-items:center;gap:8px;padding:7px 4px;border-radius:8px}
-html.app .csk-rp .rp-row:not(.ok){cursor:pointer}
-html.app .csk-rp .rp-row:not(.ok):hover{background:#fdf4f4}
-html.app .csk-rp .rp-i{width:16px;text-align:center;font-weight:800;color:#b23b3b}
-html.app .csk-rp .rp-row.ok .rp-i{color:#0d7a55}
-html.app .csk-rp .rp-t{flex:1 1 auto}
-html.app .csk-rp .rp-row.ok .rp-t{color:#8b8b95}
-html.app .csk-rp .rp-a{font-size:11.5px;font-weight:800;color:#b23b3b}
-html.app .csk-rp .rp-row.ok .rp-a{color:#a4a7b0;font-weight:600}
-html.app .csk-rp .rp-f{margin-top:8px;padding-top:8px;border-top:1px solid #f0f1f5;
-  font-size:11px;color:#a0a2ad;line-height:1.6}
+html.app .csk-rp::before{content:"";position:absolute;top:-6px;right:24px;width:10px;height:10px;
+  background:#fff;border-left:1px solid #eceef3;border-top:1px solid #eceef3;transform:rotate(45deg)}
 
-/* 游戏设置页：参考那种大圆角卡片 + 轻灰底，卡头只留标题（状态统一在标题栏指示灯） */
-/* 卡片保持设计稿的白底 + 边框（别自己改成灰底，那样会看着像把卡片删了） */
-html.app #pg-settings .card{border-radius:16px;padding:18px 20px}
-html.app #pg-settings .card-h{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;
-  letter-spacing:.2px;color:#2f2f38;margin-bottom:14px}
-html.app #pg-settings .card-h::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--y,#ffd200)}
-html.app #pg-settings .row{gap:9px}
-html.app #pg-settings .csnote{font-size:11.5px;color:#8b8b95;line-height:1.65;margin-top:10px}
-html.app #pg-settings .chk2{margin-top:6px;background:#f7f8fb;border-radius:12px;padding:4px 12px}
-html.app #pg-settings .chk2 .chk{padding:7px 0;border-bottom:1px solid #f2f3f7}
-html.app #pg-settings .chk2 .chk:last-child{border-bottom:0}
-html.app #pg-settings .chk2 .chk .v{color:#5e5f68;font-weight:600}
-html.app #pg-settings input[type=text]{height:36px;border-radius:12px;border:1px solid #e6e7ee;
-  background:#fff;padding:0 12px;font-size:12.5px;color:#2f2f38}
-html.app #pg-settings .pri.sm,html.app #pg-settings button.sm{height:36px;border-radius:12px;font-weight:700}
-html.app #pg-settings .pri.sm{background:var(--y,#ffd200);border-color:var(--y2,#f0c400);color:#3a3200}
+html.app .csk-rp .rc-diag{background:#f4f5f8;border-radius:16px;padding:16px 10px 12px;
+  display:flex;align-items:flex-start;justify-content:center}
+html.app .csk-rp .rc-node{display:flex;flex-direction:column;align-items:center;gap:6px;
+  cursor:pointer;min-width:74px}
+html.app .csk-rp .rc-ic{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:17px;background:#fff;color:#0d7a55;border:1px solid #dcefe4;transition:.12s}
+html.app .csk-rp .rc-node:hover .rc-ic{transform:translateY(-1px)}
+html.app .csk-rp .rc-node.off .rc-ic{background:#fff;color:#b23b3b;border-color:#f0d4d4}
+html.app .csk-rp .rc-node:not(.off) .rc-ic{background:#0d7a55;color:#fff;border-color:#0d7a55}
+html.app .csk-rp .rc-lb{font-size:12px;font-weight:700;color:#5e5f68}
+html.app .csk-rp .rc-node.off .rc-lb{color:#b23b3b}
+html.app .csk-rp .rc-link{flex:0 0 34px;height:2px;background:#0d7a55;border-radius:2px;margin-top:20px;opacity:.55}
+html.app .csk-rp .rc-link.off{background:#e6b7b7;opacity:1}
 
-/* 标题栏里的配置流程：▣ ── ⚙ ── ♫（游戏目录 → 插件文件 → 曲库） */
-html.app .titlebar .tb-flow{display:inline-flex;align-items:center;gap:0;margin-right:8px}
-html.app .titlebar .tbf-node{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;
-  justify-content:center;font-size:11px;cursor:pointer;user-select:none;
-  background:#eef7f1;color:#0d7a55;border:1px solid #dcefe4;transition:.12s}
-html.app .titlebar .tbf-node:hover{filter:brightness(.96);transform:translateY(-1px)}
-html.app .titlebar .tbf-node.off{background:#fdf0f0;color:#b23b3b;border-color:#f2d8d8}
-html.app .titlebar .tbf-line{display:inline-block;width:12px;height:2px;background:#dcefe4;margin:0 2px}
-html.app .titlebar .tbf-line.off{background:#f2d8d8}
+html.app .csk-rp .rc-body{padding:12px 4px 10px}
+html.app .csk-rp .rc-t{font-size:15px;font-weight:800;letter-spacing:.2px}
+html.app .csk-rp .rc-d{margin-top:5px;font-size:11.5px;line-height:1.6;color:#8b8b95}
+html.app .csk-rp .rc-btn{display:block;width:100%;height:38px;border:0;border-radius:12px;
+  background:#f1f2f6;color:#3a3a42;font-size:13px;font-weight:800;cursor:pointer}
+html.app .csk-rp .rc-btn:hover{background:#e9ebf1}
 html.app .csk-opt{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.3px;
   color:#a0a2ad;background:#f4f5f8;border-radius:999px;padding:1px 7px;margin-left:8px}
