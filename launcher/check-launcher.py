@@ -279,6 +279,15 @@ def main():
             and (st.get("segatools") or {}).get("sections", 0) > 0,
             json.dumps(st.get("segatools"), ensure_ascii=False))
 
+        # ---- 曲库：查询能回，同步不确认就不动盘 ----
+        sdb = get(port, "/api/songdb/search?q=test&limit=3")
+        ok("/api/songdb/search 回得来", sdb.get("ok") is True and isinstance(sdb.get("items"), list))
+        okd("search 带 exists/total", isinstance(sdb.get("exists"), bool) and isinstance(sdb.get("total"), int))
+        code, splan = post(port, "/api/songdb/sync", {})
+        okd("同步不带 confirm 会被挡住",
+            (code == 409 and splan.get("needs_confirm") is True) or code == 404,
+            "code=%s %s" % (code, json.dumps(splan, ensure_ascii=False)[:120]))
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

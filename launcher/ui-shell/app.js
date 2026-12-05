@@ -2853,6 +2853,33 @@
         postJson('/api/open', { path: act.open }).then(function (d) {
           toastMessage(d && d.ok ? '已打开' : ((d && d.error) || '打不开这个位置'));
         });
+        return;
+      }
+      if (act.sync) {
+        cskConfirm({
+          title: '从游戏目录重建曲库',
+          okLabel: '开始同步',
+          sections: [
+            { t: '会做什么',
+              html: '读游戏目录里每首歌的 <code>Music.xml</code>，解析成一份 <code>music_db.tsv</code>。' },
+            { t: '会碰什么',
+              html: '游戏目录<b>只读</b>，不写任何游戏文件。结果写进启动器自己的数据目录；' +
+                    '如果那里已经有一份，会先留成 <code>.bak-时间戳</code> 再覆盖。' },
+            { t: '什么时候用',
+              html: '游戏更新过、或者曲库显示「未载入」时。平时不用点。' }
+          ]
+        }).then(function (go) {
+          if (!go) return;
+          toastMessage('正在解析游戏里的 Music.xml…');
+          postJson('/api/songdb/sync', { confirm: true }).then(function (d) {
+            if (d && d.ok) {
+              toastMessage('曲库已重建：' + d.songs + ' 首（读了 ' + d.files + ' 个文件）');
+              refreshReady();
+            } else {
+              toastMessage('同步失败：' + ((d && d.error) || '没有响应'));
+            }
+          });
+        });
       }
     });
   }
@@ -2886,6 +2913,25 @@
       return t ? (' · ' + t + ' 更新') : '';
     }
 
+    // 曲库状态 = 本地有多少首 + 和游戏目录对不对得上（只数文件，不解析）
+    var sdb = S.songdb || {};
+    function dbState() {
+      if (!dbF.exists) return '未载入';
+      var mine = (dbN != null ? dbN : (sdb.tsv_songs | 0));
+      if (sdb.game_songs < 0 || sdb.tsv_songs < 0) return '已载入 ' + mine + ' 首';
+      if (sdb.in_sync) return '已载入 ' + mine + ' 首 · 与游戏一致';
+      if (sdb.diff > 0) return '已载入 ' + mine + ' 首 · 少 ' + sdb.diff + ' 首';
+      return '已载入 ' + mine + ' 首 · 多 ' + (0 - sdb.diff) + ' 首';
+    }
+    function dbSyncNote() {
+      if (sdb.game_songs < 0 || sdb.tsv_songs < 0) return '';
+      if (!dbF.exists) return ' · 游戏目录里有 ' + sdb.game_songs + ' 首，点「同步」收录进来';
+      if (sdb.in_sync) return ' · 和游戏目录里的 ' + sdb.game_songs + ' 首对得上';
+      if (sdb.diff > 0) return ' · 游戏目录现在有 ' + sdb.game_songs + ' 首，本地少了 ' +
+        sdb.diff + ' 首，点「同步」补齐';
+      return ' · 本地比游戏目录多 ' + (0 - sdb.diff) + ' 首（游戏那边可能删过）';
+    }
+
     var song = document.getElementById('dcSong');
     if (song) {
       var dbF = byName['music_db.tsv'] || {};
@@ -2895,11 +2941,12 @@
       var dbN = entries(dbF), alN = entries(alF), acN = entries(acF);
       song.innerHTML =
         drow('曲库',
-          dbF.exists ? (dbN != null ? ('已载入 ' + dbN + ' 首') : '已载入') : '未载入',
+          dbState(),
           dbF.exists === true,
           '游戏里所有歌曲的名册，曲名 / 难度 / 分类都在这。' +
-            '来源：游戏目录的 music.xml 解析出来的。' + when(dbF),
-          dbF.exists ? dataAct('打开位置', { open: dbF.path }) : '') +
+            '来源：游戏目录里每首歌的 Music.xml 解析出来的。' + dbSyncNote(),
+          dataAct('同步', { sync: true }) +
+            (dbF.exists ? dataAct('打开位置', { open: dbF.path }) : '')) +
         drow('别名表',
           (alF.exists ? (alN != null ? alN : '?') : '0') + ' 条本地' +
             (acF.exists ? (' + ' + (acN != null ? acN : '?') + ' 条在线') : ''),

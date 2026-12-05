@@ -1227,6 +1227,8 @@ namespace StreamKit.Launcher
             {
                 case "status": Status(ctx); return;
                 case "settings": Settings(ctx); return;
+                case "songdb/sync": SongdbSync(ctx, method); return;
+                case "songdb/search": SongdbSearch(ctx); return;
                 case "launch": Launch(ctx, method); return;
                 case "session": Session(ctx); return;
                 case "open": Open(ctx, method); return;
@@ -1566,6 +1568,8 @@ namespace StreamKit.Launcher
                 },
                 ["files"] = files,
                 ["dirs"] = dirs,
+                // 完整度：游戏目录里有多少首 vs 本地曲库有多少首。只数不解析。
+                ["songdb"] = SongdbBlock(),
                 ["segatools"] = seg,
                 ["display"] = new JsonObject
                 {
@@ -1574,6 +1578,21 @@ namespace StreamKit.Launcher
                 },
                 ["legacy_state"] = Paths.LegacyStateFound ? Paths.LegacyStateDir : null
             });
+        }
+
+        private static JsonObject SongdbBlock()
+        {
+            EnsureSongCheck();
+            int xml = _songXmlFiles;
+            int mine = _songTsvSongs;
+            return new JsonObject
+            {
+                ["game_songs"] = xml,         // 游戏目录里有多少首歌（按 musicNNNN 目录去重，不解析）
+                ["tsv_songs"] = mine,         // 本地 music_db.tsv 里的首数
+                ["in_sync"] = (xml >= 0 && mine >= 0 && xml == mine),
+                ["diff"] = (xml >= 0 && mine >= 0) ? xml - mine : 0,
+                ["checked_ms"] = _songCheckAt == long.MinValue ? 0 : _songCheckAt
+            };
         }
 
         /// <summary>数据目录里的单个文件：存在 / 大小 / 修改时间。不存在时 size 与 mtime 都是 0，别当成"空文件"。</summary>
@@ -2853,6 +2872,170 @@ namespace StreamKit.Launcher
                     return;
                 }
                 TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "未知动作" });
+            });
+        }
+
+        private static long _songCheckAt = long.MinValue;
+        private static int _songXmlFiles = -1;
+        private static int _songTsvSongs = -1;
+
+        /// <summary>
+        /// 曲库「完整度」检查：只数文件、只数行，**不解析**，也不重建。
+        /// 启动后第一次访问时算一次，5 分钟内复用 —— 每次轮询都去数 600 多个目录是浪费。
+        /// 重建只在用户点「同步」时发生。
+        /// </summary>
+        private static volatile bool _songCheckRunning;
+
+        private static void EnsureSongCheck(bool force = false)
+        {
+            long now = Environment.TickCount64;
+            if (!force && _songXmlFiles >= 0 && now - _songCheckAt < 300000) return;
+            if (_songCheckRunning) return;
+            _songCheckRunning = true;
+            // 后台算：要读 600 多个小 XML（约 0.5s），不能挂在页面请求上。
+            Task.Run(() =>
+            {
+                try
+                {
+                    var songs = SongDb.Scan(Paths.GameBin, out _);
+                    var tsv = System.IO.Path.Combine(Paths.PluginDataDir, "music_db.tsv");
+                    _songTsvSongs = File.Exists(tsv) ? SongDb.LoadTsv(tsv).Count : 0;
+                    _songXmlFiles = songs.Count;
+                    _songCheckAt = Environment.TickCount64;
+                }
+                catch { _songXmlFiles = -1; _songTsvSongs = -1; }
+                finally { _songCheckRunning = false; }
+            });
+        }
+
+        /// <summary>
+        /// 曲库同步：把游戏目录里「一首歌一个」的 Music.xml 解析成 music_db.tsv。
+        /// 只读游戏目录；只写启动器自己的数据目录；写之前把旧的留成 .bak。
+        /// 不确认不动磁盘 —— 先回一份计划（有多少个 Music.xml、要写到哪）。
+        /// </summary>
+        private void SongdbSync(HttpListenerContext ctx, string method)
+        {
+            if (method != "POST")
+            {
+                TryJson(ctx, 405, new JsonObject { ["ok"] = false, ["error"] = "只接受 POST" });
+                return;
+            }
+            var dataDir = Paths.PluginDataDir;
+            var tsv = System.IO.Path.Combine(dataDir, "music_db.tsv");
+
+            ReadBody(ctx, body =>
+            {
+                bool confirm = false;
+                try { if (body["confirm"] != null) confirm = body["confirm"].GetValue<bool>(); } catch { }
+
+                if (!confirm)
+                {
+                    int files = SongDb.Scan(Paths.GameBin, out _).Count;
+                    if (files == 0)
+                    {
+                        TryJson(ctx, 404, new JsonObject
+                        {
+                            ["ok"] = false,
+                            ["error"] = "游戏目录里没找到 Music.xml",
+                            ["expect"] = "bin\\option\\*\\music\\music*\\Music.xml 或 bin\\data\\*\\music\\music*\\Music.xml",
+                            ["game_bin"] = Paths.GameBinExists ? Paths.GameBin : ""
+                        });
+                        return;
+                    }
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["files"] = files,
+                        ["from"] = Paths.GameBinExists ? Paths.GameBin : "",
+                        ["to"] = tsv
+                    });
+                    return;
+                }
+
+                var songs = SongDb.Scan(Paths.GameBin, out var scanned);
+                if (songs.Count == 0)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "解析出来 0 首，没写入" });
+                    return;
+                }
+                string backup = null;
+                try
+                {
+                    Directory.CreateDirectory(dataDir);
+                    if (File.Exists(tsv))
+                    {
+                        backup = tsv + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        File.Copy(tsv, backup, true);
+                    }
+                    int n = SongDb.WriteTsv(songs, tsv);
+                    EnsureSongCheck(true);
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["songs"] = n,
+                        ["files"] = scanned,
+                        ["path"] = tsv,
+                        ["backup"] = backup
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        /// <summary>曲库查询：按 id / 曲名 / 曲师 / 分类做包含匹配，忽略大小写。</summary>
+        private void SongdbSearch(HttpListenerContext ctx)
+        {
+            var q = (ctx.Request.QueryString["q"] ?? "").Trim();
+            int limit = 30;
+            try
+            {
+                var ls = ctx.Request.QueryString["limit"];
+                if (!string.IsNullOrEmpty(ls)) int.TryParse(ls, out limit);
+            }
+            catch { }
+            if (limit < 1) limit = 30;
+            if (limit > 200) limit = 200;
+
+            var tsv = System.IO.Path.Combine(Paths.PluginDataDir, "music_db.tsv");
+            bool exists = File.Exists(tsv);
+            var list = exists ? SongDb.LoadTsv(tsv) : new List<SongDb.Song>();
+            var hits = new JsonArray();
+
+            if (q.Length > 0)
+            {
+                foreach (var s in list)
+                {
+                    if (hits.Count >= limit) break;
+                    bool hit = s.Id.ToString().Contains(q)
+                        || (s.Title ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+                        || (s.Artist ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+                        || (s.Genre ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!hit) continue;
+                    var diffs = new JsonArray();
+                    foreach (var d in s.Diff) diffs.Add(d);
+                    hits.Add(new JsonObject
+                    {
+                        ["id"] = s.Id,
+                        ["title"] = s.Title ?? "",
+                        ["artist"] = s.Artist ?? "",
+                        ["genre"] = s.Genre ?? "",
+                        ["version"] = s.Version ?? "",
+                        ["diffs"] = diffs
+                    });
+                }
+            }
+
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["exists"] = exists,
+                ["total"] = list.Count,
+                ["q"] = q,
+                ["items"] = hits
             });
         }
 

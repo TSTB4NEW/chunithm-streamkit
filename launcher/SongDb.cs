@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Xml.Linq;
+
+namespace StreamKit.Launcher
+{
+    /// <summary>
+    /// 曲库（music_db.tsv）的离线生成与查询。
+    ///
+    /// 关键事实：游戏的歌曲信息**不是一个大文件**，而是「一首歌一个 Music.xml」：
+    ///   bin\option\&lt;版本&gt;\music\music&lt;id&gt;\Music.xml
+    ///   bin\data\&lt;A000&gt;\music\music&lt;id&gt;\Music.xml
+    /// 插件是进游戏时在内存里读一遍；启动器这边要做同一件事但离线，产物落成 music_db.tsv。
+    /// </summary>
+    internal static class SongDb
+    {
+        internal sealed class Song
+        {
+            public int Id;
+            public string Title = "";
+            public string Artist = "";
+            public string Genre = "";
+            public string Version = "";
+            public string WeTag = "";
+            public double Bpm;
+            public readonly double[] Diff = new double[6];
+        }
+
+        internal static readonly string[] DiffOrder =
+            { "BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA", "WORLD'S END" };
+
+        /// <summary>游戏里所有可能放 music\musicNNNN\Music.xml 的目录。</summary>
+        internal static List<string> MusicRoots(string gameBin)
+        {
+            var roots = new List<string>();
+            if (string.IsNullOrEmpty(gameBin) || !Directory.Exists(gameBin)) return roots;
+            foreach (var parent in new[] { "option", "data" })
+            {
+                var p = Path.Combine(gameBin, parent);
+                if (!Directory.Exists(p)) continue;
+                string[] subs;
+                try { subs = Directory.GetDirectories(p); } catch { continue; }
+                foreach (var d in subs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    var m = Path.Combine(d, "music");
+                    if (Directory.Exists(m)) roots.Add(m);
+                }
+            }
+            return roots;
+        }
+
+        /// <summary>
+        /// 数游戏目录里到底有多少首歌：按 musicNNNN 目录名去重，不读文件内容。
+        /// 用去重后的"首数"跟曲库比，而不是比文件个数 —— 同一首歌在 option\ 和 data\ 各有一份，
+        /// 比文件数会得出"少 1 首"这种假差异。
+        /// </summary>
+        internal static int CountSongs(string gameBin)
+        {
+            var ids = new HashSet<int>();
+            int unnamed = 0;
+            foreach (var root in MusicRoots(gameBin))
+            {
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root, "music*"); } catch { continue; }
+                foreach (var d in dirs)
+                {
+                    if (!File.Exists(Path.Combine(d, "Music.xml")) && !File.Exists(Path.Combine(d, "music.xml")))
+                        continue;
+                    var digits = new string(System.IO.Path.GetFileName(d).Where(char.IsDigit).ToArray());
+                    if (int.TryParse(digits, out var id) && id > 0) ids.Add(id);
+                    else ids.Add(-1 - unnamed++);
+                }
+            }
+            return ids.Count;
+        }
+
+        internal static Song ParseFile(string path)
+        {
+            try
+            {
+                var root = XDocument.Load(path).Root;
+                if (root == null) return null;
+
+                string Str(string tag)
+                {
+                    var el = root.Element(tag);
+                    if (el == null) return "";
+                    var s = el.Element("str");
+                    return (s != null ? s.Value : el.Value).Trim();
+                }
+
+                int id = 0;
+                var nameEl = root.Element("name");
+                if (nameEl != null)
+                {
+                    var idEl = nameEl.Element("id");
+                    if (idEl != null) int.TryParse(idEl.Value.Trim(), out id);
+                }
+                if (id <= 0) return null;
+
+                var song = new Song { Id = id, Title = Str("name"), Artist = Str("artistName") };
+
+                var genre = root.Element("genreNames");
+                if (genre != null)
+                {
+                    var sid = genre.Descendants("StringID").FirstOrDefault();
+                    var st = sid != null ? sid.Element("str") : null;
+                    if (st != null) song.Genre = st.Value.Trim();
+                }
+                var ver = root.Element("releaseTagName");
+                if (ver != null) { var st = ver.Element("str"); if (st != null) song.Version = st.Value.Trim(); }
+                var we = root.Element("worldsEndTagName");
+                if (we != null)
+                {
+                    var st = we.Element("str");
+                    var tag = st != null ? st.Value.Trim() : "";
+                    if (!string.Equals(tag, "Invalid", StringComparison.OrdinalIgnoreCase)) song.WeTag = tag;
+                }
+                var bpmEl = root.Element("bpm");
+                if (bpmEl != null)
+                {
+                    var st = bpmEl.Element("str");
+                    double.TryParse((st != null ? st.Value : bpmEl.Value).Trim(),
+                        NumberStyles.Float, CultureInfo.InvariantCulture, out song.Bpm);
+                }
+
+                var fumens = root.Element("fumens");
+                if (fumens != null)
+                {
+                    foreach (var f in fumens.Elements("MusicFumenData"))
+                    {
+                        var typeEl = f.Element("type");
+                        if (typeEl == null) continue;
+                        var dataEl = typeEl.Element("data") ?? typeEl.Element("str");
+                        var label = dataEl != null ? dataEl.Value.Trim().ToUpperInvariant() : "";
+                        int idx = Array.IndexOf(DiffOrder, label);
+                        if (idx < 0 && typeEl.Element("id") != null)
+                            int.TryParse(typeEl.Element("id").Value.Trim(), out idx);
+                        if (idx < 0 || idx > 5) continue;
+
+                        double lvl = 0;
+                        var lv = f.Element("level");
+                        if (lv != null)
+                            double.TryParse(lv.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out lvl);
+                        var dec = f.Element("levelDecimal");
+                        if (dec != null && double.TryParse(dec.Value.Trim(), NumberStyles.Float,
+                                CultureInfo.InvariantCulture, out var dv))
+                            lvl += dv / 100.0;
+                        if (lvl > 0) song.Diff[idx] = lvl;
+                    }
+                }
+                return song;
+            }
+            catch { return null; }
+        }
+
+        internal static List<Song> Scan(string gameBin, out int files)
+        {
+            var map = new Dictionary<int, Song>();
+            files = 0;
+            foreach (var root in MusicRoots(gameBin))
+            {
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root, "music*"); } catch { continue; }
+                foreach (var d in dirs)
+                {
+                    var f = Path.Combine(d, "Music.xml");
+                    if (!File.Exists(f)) f = Path.Combine(d, "music.xml");
+                    if (!File.Exists(f)) continue;
+                    files++;
+                    var s = ParseFile(f);
+                    if (s != null) map[s.Id] = s;
+                }
+            }
+            return map.Values.OrderBy(x => x.Id).ToList();
+        }
+
+        /// <summary>写成插件认的 TSV：id title artist bpm 6×定数 weTag genre version，UTF-8 带 BOM。</summary>
+        internal static int WriteTsv(IEnumerable<Song> songs, string path)
+        {
+            var sb = new StringBuilder();
+            int n = 0;
+            foreach (var s in songs)
+            {
+                sb.Append(s.Id).Append('\t').Append(s.Title).Append('\t').Append(s.Artist).Append('\t')
+                  .Append(s.Bpm.ToString("0.##", CultureInfo.InvariantCulture));
+                for (int i = 0; i < 6; i++)
+                    sb.Append('\t').Append(s.Diff[i] > 0 ? s.Diff[i].ToString("0.00", CultureInfo.InvariantCulture) : "");
+                sb.Append('\t').Append(s.WeTag).Append('\t').Append(s.Genre).Append('\t').Append(s.Version);
+                sb.Append("\r\n");
+                n++;
+            }
+            File.WriteAllText(path, "\uFEFF" + sb, new UTF8Encoding(false));
+            return n;
+        }
+
+        internal static List<Song> LoadTsv(string path)
+        {
+            var list = new List<Song>();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return list;
+            try
+            {
+                foreach (var raw in File.ReadLines(path))
+                {
+                    var line = raw.TrimEnd('\r');
+                    if (line.Length == 0) continue;
+                    if (line[0] == '\uFEFF') line = line.Substring(1);
+                    if (line.StartsWith("#", StringComparison.Ordinal)) continue;
+                    var c = line.Split('\t');
+                    if (c.Length < 3) continue;
+                    if (!int.TryParse(c[0].Trim(), out var id) || id <= 0) continue;
+                    var s = new Song { Id = id, Title = c[1], Artist = c[2] };
+                    if (c.Length > 3)
+                        double.TryParse(c[3].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out s.Bpm);
+                    for (int i = 0; i < 6; i++)
+                        if (c.Length > 4 + i)
+                            double.TryParse(c[4 + i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out s.Diff[i]);
+                    if (c.Length > 10) s.WeTag = c[10];
+                    if (c.Length > 11) s.Genre = c[11];
+                    if (c.Length > 12) s.Version = c[12];
+                    list.Add(s);
+                }
+            }
+            catch { }
+            return list;
+        }
+    }
+}
