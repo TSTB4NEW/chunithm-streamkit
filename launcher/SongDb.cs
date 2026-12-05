@@ -31,14 +31,14 @@ namespace StreamKit.Launcher
         }
 
         /// <summary>
-        /// 定数 → 玩家看到的等级：13.0~13.4 是「13」，13.5~13.9 是「13+」。
-        /// 用在筛选下拉和结果里，跟游戏里的写法一致。
+        /// 定数 → 玩家看到的等级。规则：小数 .0~.5 就是整数，.6~.9 才带「+」。
+        ///   13.0 → 13   13.5 → 13   13.6 → 13+   13.9 → 13+
         /// </summary>
         internal static string LevelLabel(double v)
         {
             if (v <= 0) return "";
             int i = (int)Math.Floor(v);
-            return (v - i >= 0.5 ? i + "+" : i.ToString());
+            return (v - i >= 0.6 - 1e-9 ? i + "+" : i.ToString());
         }
 
         internal static readonly string[] DiffOrder =

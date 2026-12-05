@@ -414,5 +414,6 @@ html.app #cskSongs .dd{margin-top:4px;display:flex;flex-wrap:wrap;align-items:ce
 html.app #cskSongs .lv{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;
   background:#f4f5f8;color:var(--ink,#1f2328);font-size:11.5px;font-variant-numeric:tabular-nums}
 html.app #cskSongs .lv b{font-weight:600;color:var(--ink3,#8a8d95)}
+html.app #cskSongs .lv em{margin-left:4px;font-style:normal;font-size:10.5px;color:#a3a7b0}
 html.app #cskSongs .smeta{margin-left:auto;font-size:11.5px;color:var(--ink3,#8a8d95)}
 

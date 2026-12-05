@@ -2891,10 +2891,11 @@
   var SONG_DIFF_SHORT = ['B', 'A', 'E', 'M', 'U', 'WE'];
   var _sbTimer = 0;
 
+  // 与后端同一条规则：定数小数 .6~.9 才带「+」
   function lvLabel(v) {
     if (!v || v <= 0) return '';
     var i = Math.floor(v);
-    return (v - i >= 0.5 ? i + '+' : String(i));
+    return (v - i >= 0.6 - 1e-9 ? i + '+' : String(i));
   }
 
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
@@ -2956,7 +2957,8 @@
       var out = [];
       (s.diffs || []).forEach(function (v, k) {
         var lab = lvLabel(v);
-        if (lab) out.push('<span class="lv"><b>' + SONG_DIFF_SHORT[k] + '</b>' + lab + '</span>');
+        if (lab) out.push('<span class="lv"><b>' + SONG_DIFF_SHORT[k] + '</b>' + lab +
+          '<em>' + v.toFixed(1) + '</em></span>');
       });
       return out.join('');
     }
