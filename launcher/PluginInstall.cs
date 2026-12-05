@@ -251,16 +251,13 @@ namespace StreamKit.Launcher
                 var bin = Paths.GameBin;
                 if (!Paths.GameBinExists) return null;            // 还不知道游戏在哪
 
+                // 只在「插件确实装着」的前提下搬数据。
+                // 用户把 asi 和 chunithm_streamkit 删掉了，就是不想装 —— 启动时不许再把它建回来。
+                // （ini 的首次生成也挪进安装流程了：见 Run() 里的 ini 一项。）
+                if (!File.Exists(System.IO.Path.Combine(bin, "chunithm_streamkit.asi"))) return null;
+
                 var ini = Paths.PluginIni;
-                if (!File.Exists(ini))
-                {
-                    // 只有 asi、没有 ini：deploy.cmd 只铺 asi 和 web，配置得由启动器补。
-                    // 没有 ini 的话插件拿的是默认值，日志/缓存全散在 bin 里，data_dir 也没人写。
-                    var tpl = System.IO.Path.Combine(PackageDir, "chunithm_streamkit.ini.example");
-                    if (!File.Exists(tpl)) return null;
-                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ini) ?? bin);
-                    File.Copy(tpl, ini);
-                }
+                if (!File.Exists(ini)) return null;               // 没有 ini 说明还没走过安装，别猜
                 var data = LauncherDataDir;
                 if (Directory.Exists(data) &&
                     Directory.EnumerateFileSystemEntries(data).Any()) return null;   // 已经搬过了
@@ -296,6 +293,8 @@ namespace StreamKit.Launcher
                 var aliasDst = System.IO.Path.Combine(data, "music_alias.tsv");
                 if (File.Exists(aliasSrc) && !File.Exists(aliasDst)) { File.Copy(aliasSrc, aliasDst); ++copied; }
 
+                // 别在这里建 ini：ini 只由「安装」这一步生成（见 Run 里的 ini 一项），
+                // 否则用户删掉配置、重启一次就又长出来。
                 var webSrc = System.IO.Path.Combine(cfgDir, "web");
                 if (!Directory.Exists(webSrc))
                     webSrc = System.IO.Path.Combine(PackageDir, "web");   // 发布包里也带一份叠层页面
