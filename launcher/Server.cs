@@ -1344,7 +1344,8 @@ namespace StreamKit.Launcher
                     ["end"] = running ? 0 : lastEnd,
                     ["ready_ms"] = _lastReadyMs > 0 ? _lastReadyMs : lastReady
                 },
-                ["game_bin"] = Paths.GameBin,
+                // 目录还不存在（测试模式 / 老用户没设）就别回一条假路径，前端据此显示「未选择」
+                ["game_bin"] = Paths.GameBinExists ? Paths.GameBin : "",
                 ["exe"] = Paths.FindChusan(),
                 ["launch_target"] = LaunchCommand().file,
                 ["launch_note"] = LaunchCommand().note,
@@ -1381,7 +1382,7 @@ namespace StreamKit.Launcher
             var obj = new JsonObject
             {
                 ["ok"] = true,
-                ["game_bin"] = bin,
+                ["game_bin"] = Paths.GameBinExists ? bin : "",
                 ["config_dir"] = cfgDir,
                 ["data_dir"] = dataDir,
                 ["data_in_game_dir"] = dataDir.StartsWith(bin, StringComparison.OrdinalIgnoreCase),

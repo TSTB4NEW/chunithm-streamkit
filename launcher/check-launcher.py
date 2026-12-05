@@ -138,6 +138,9 @@ def main():
                (mig.get("ok") is True) or ("没有" in str(mig.get("error"))), "%s %s" % (code, mig.get("error")))
             if fresh:
                 ok("fresh 标记为真", status.get("fresh") is True, str(status.get("fresh")))
+                # 全新用户：没选过目录就是没有目录，不许自动猜默认路径
+                ok("fresh 模式不猜游戏目录", not status.get("game_bin"),
+                   "game_bin=[%s]" % status.get("game_bin"))
                 _dm = get(port, "/api/dm/status")
                 ok("fresh 模式下不算已登录 B 站",
                    not ((_dm.get("bili") or {}).get("logged_in")), json.dumps(_dm.get("bili"), ensure_ascii=False)[:90])

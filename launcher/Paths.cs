@@ -234,6 +234,11 @@ namespace StreamKit.Launcher
             {
                 var fromState = StateGet("game_bin");
                 if (!string.IsNullOrEmpty(fromState) && Directory.Exists(fromState)) return fromState;
+
+                // 测试模式（--fresh）就是「全新用户」：不读环境变量、不猜默认路径、不扫盘。
+                // 没见过用户选目录之前，就是没有目录 —— 否则第一步「选游戏目录」永远不会出现。
+                if (Fresh) return Path.Combine(Path.GetTempPath(), "ChunithmStreamkit-fresh", "(未选择游戏目录)");
+
                 var env = Environment.GetEnvironmentVariable("CSK_GAME_BIN");
                 if (!string.IsNullOrEmpty(env) && Directory.Exists(env)) return env;
                 if (Directory.Exists(DefaultGameBin)) return DefaultGameBin;
