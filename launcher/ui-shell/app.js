@@ -2450,7 +2450,12 @@
     var doneN = steps.filter(function (s) { return s.done; }).length;
     // 第 3 步是可选的：不登 B 站也能收弹幕，别让这张卡永远挂在那儿
     var allDone = steps.every(function (s) { return s.done || s.optional; });
-    if (allDone || guideDismissed()) {
+    // 已经在「游戏设置」页就别挡着：第 1、2 步的按钮本来就在那一页上
+    var onSettings = (function () {
+      var s = document.getElementById('pg-settings');
+      return !!(s && s.classList.contains('on'));
+    })();
+    if (allDone || guideDismissed() || onSettings) {
       if (host) host.hidden = true;
       return;
     }
