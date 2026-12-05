@@ -2296,13 +2296,15 @@
         // 没有台账（比如用 deploy.cmd 铺的）：doctor 已经现场比过哈希，直接给结论
         chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
       }
-      if (guideDismissed()) {
+      // 引导已经看完 / 被 × 掉时，给一条回去的路
+      if (guideDismissed() || lsGet(GUIDE_DONE_KEY)) {
         chips.push('<span class="chip" id="cgReopen" style="cursor:pointer" title="重新显示右下角的四步引导">重看引导</span>');
       }
       host.innerHTML = chips.join('');
       var reopen = document.getElementById('cgReopen');
       if (reopen) reopen.addEventListener('click', function () {
-        try { localStorage.removeItem(GUIDE_KEY); } catch (e) {}
+        lsSet(GUIDE_KEY, false);
+        lsSet(GUIDE_DONE_KEY, false);   // 「重看引导」要能把「已看完」也清掉
         refreshGuide();
       });
       host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
@@ -2403,10 +2405,29 @@
      四步状态全部来自后端（doctor / dm.status / status），不靠 localStorage 猜进度；
      任何一步没完成就浮一张小卡，全做完自动消失，× 之后不再提示。 */
   var GUIDE_KEY = 'csk-guide-dismissed';
+  var GUIDE_DONE_KEY = 'csk-guide-done';         // 四步都过一遍之后不再自动弹
+  var GUIDE_LAUNCHED_KEY = 'csk-guide-launched'; // 「启动过游戏」是持久事实，不是当前是否在跑
   var GUIDE_ST = { doctor: null, dm: null, status: null };
 
   function guideDismissed() {
     try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function lsGet(key) {
+    try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
+  }
+  function lsSet(key, on) {
+    try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch (e) {}
+  }
+
+  /// 启动过游戏没有：看 status.run.start（后端连上次运行都记着），本地也记一份。
+  /// 这一条以前看的是「此刻是否在跑」——所以每次开启动器都必然显示第 4 步没完成，引导卡就永远在。
+  function launchedOnce() {
+    var st = GUIDE_ST.status || {};
+    var run = st.run || {};
+    var ran = (run.start | 0) > 0 || run.running === true || st.game_running === true;
+    if (ran) lsSet(GUIDE_LAUNCHED_KEY, true);
+    return ran || lsGet(GUIDE_LAUNCHED_KEY);
   }
 
   function guideSteps() {
@@ -2452,8 +2473,8 @@
         }
       },
       {
-        n: 4, title: '启动游戏', done: !!st.game_running,
-        desc: st.game_running ? '游戏在跑，插件会自己挂上去' : '起来后看首页「插件」卡是不是绿的',
+        n: 4, title: '启动游戏', done: launchedOnce(),
+        desc: launchedOnce() ? '已经启动过了，插件会自己挂上去' : '起来后看首页「插件」卡是不是绿的',
         btn: '启动', act: function () { if (launchState.btn) launchState.btn.click(); }
       }
     ];
@@ -2470,7 +2491,8 @@
       var s = document.getElementById('pg-settings');
       return !!(s && s.classList.contains('on'));
     })();
-    if (allDone || guideDismissed() || onSettings) {
+    if (allDone) lsSet(GUIDE_DONE_KEY, true);   // 走完一遍就记下来，之后不再自动弹
+    if (allDone || lsGet(GUIDE_DONE_KEY) || guideDismissed() || onSettings) {
       if (host) host.hidden = true;
       return;
     }
