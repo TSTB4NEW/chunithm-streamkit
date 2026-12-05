@@ -2433,7 +2433,7 @@
         });
       });
     }
-    tbReadyEl();    // 先把指示灯画出来（灰勾），数据回来再校正
+    tbFlowEl();     // 先把标题栏的流程节点/指示灯画出来，数据回来再校正
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
     setInterval(refreshDoctor, 15000);
@@ -2470,24 +2470,64 @@
     ];
   }
 
-  function tbReadyEl() {
+  /* 标题栏里的配置流程：▣ ── ⚙ ── ♫ （游戏目录 → 插件文件 → 曲库）
+     节点本身就是状态：绿=就绪、红=断了；点红点直接跳到「游戏设置」对应卡片。
+     最右边那颗 ✓/数字 才是面板开关（点开看文字详情）。 */
+  var TB_FLOW = [
+    { id: 'game', icon: '\u25A3', label: '游戏目录', anchor: 'stGamePath' },
+    { id: 'asi', icon: '\u2699', label: '插件文件', anchor: 'stInstall' },
+    { id: 'db', icon: '\u266B', label: '曲库', anchor: 'stDbInfo' }
+  ];
+
+  function tbFlowEl() {
     var right = document.querySelector('.titlebar .tb-right');
     if (!right) return null;
-    var el = document.getElementById('tbReady');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'tb-ready';
-      el.id = 'tbReady';
-      el.textContent = '\u00b7';   // 数据回来之前先占位，别是个空格子
-      right.insertBefore(el, right.firstChild);
-      el.addEventListener('click', function (e) {
+    var box = document.getElementById('tbFlow');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'tb-flow';
+      box.id = 'tbFlow';
+      right.insertBefore(box, right.firstChild);
+      var pill = document.createElement('div');
+      pill.className = 'tb-ready';
+      pill.id = 'tbReady';
+      pill.textContent = '\u00b7';
+      pill.addEventListener('click', function (e) {
         e.stopPropagation();
         var panel = document.getElementById('readyPanel');
         if (panel) { panel.hidden = !panel.hidden; paintReadyPanel(); return; }
         buildReadyPanel();
       });
+      right.insertBefore(pill, box.nextSibling);
     }
-    return el;
+    return box;
+  }
+
+  function paintTbFlow() {
+    var box = tbFlowEl();
+    if (!box) return;   // 数据还没回来也先画（unknown 当就绪），别让标题栏空一块
+    var items = readyItems();
+    var bad = {};
+    items.forEach(function (it) { bad[it.id] = !it.ok; });
+    var html = '';
+    TB_FLOW.forEach(function (n, i) {
+      if (i) html += '<span class="tbf-line' + (bad[TB_FLOW[i - 1].id] || bad[n.id] ? ' off' : '') + '"></span>';
+      html += '<span class="tbf-node' + (bad[n.id] ? ' off' : '') + '" data-anchor="' + n.anchor +
+              '" title="' + esc(n.label + (bad[n.id] ? '：没就绪，点这里去处理' : '：就绪')) + '">' +
+              n.icon + '</span>';
+    });
+    box.innerHTML = html;
+    [].slice.call(box.querySelectorAll('.tbf-node')).forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (typeof window.gotoPage === 'function') window.gotoPage(1);
+        var t = document.getElementById(el.getAttribute('data-anchor'));
+        var card = t && t.closest ? t.closest('.card') : null;
+        if (card && card.scrollIntoView) setTimeout(function () {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      });
+    });
   }
 
   function buildReadyPanel() {
@@ -2512,7 +2552,7 @@
   function paintReadyPanel() {
     var items = readyItems();
     var bad = items.filter(function (it) { return !it.ok; });
-    var tb = tbReadyEl();
+    var tb = document.getElementById('tbReady');
     if (tb) {
       tb.className = 'tb-ready' + (bad.length ? ' bad' : ' ok');
       tb.textContent = bad.length ? String(bad.length) : '\u2713';   // 红底数字 = 几项没就绪
@@ -2634,41 +2674,7 @@
     }
   }
 
-  /// 配置流程示意图：游戏目录 → 插件文件 → 数据目录 → 曲库。
-  /// 节点状态和标题栏指示灯同源；断了的那一步红圈，点一下滚到对应卡片。
-  function paintFlow() {
-    var host = document.getElementById('stFlow');
-    if (!host || !READY_ST.doctor) return;
-    var items = readyItems();
-    var d = READY_ST.doctor || {};
-    var bad = {};
-    items.forEach(function (it) { bad[it.id] = !it.ok; });
-    var nodes = [
-      { id: 'game', icon: '\u25A3', label: '游戏目录', anchor: 'stGamePath' },
-      { id: 'asi', icon: '\u2699', label: '插件文件', anchor: 'stInstall' },
-      { id: 'db', icon: '\u266B', label: '曲库', anchor: 'stDbInfo' }
-    ];
-    var html = '<div class="fl-row">';
-    nodes.forEach(function (n, i) {
-      var off = bad[n.id];
-      html += '<div class="fl-node' + (off ? ' off' : '') + '" data-anchor="' + n.anchor + '">' +
-              '<span class="fl-ic">' + n.icon + '</span>' +
-              '<span class="fl-lb">' + esc(n.label) + '</span>' +
-              '<span class="fl-st">' + (off ? '待处理' : '就绪') + '</span></div>';
-      if (i < nodes.length - 1) html += '<span class="fl-line' + (off ? ' off' : '') + '"></span>';
-    });
-    html += '</div><div class="fl-note">' +
-            (bad.game || bad.asi || bad.db ? '红圈那一步点开对应的卡片处理；都绿了就能启动游戏。'
-                                           : '三步都通了，直接点仪表盘那颗 ▶ 启动游戏。') + '</div>';
-    host.innerHTML = html;
-    [].slice.call(host.querySelectorAll('.fl-node')).forEach(function (el) {
-      el.addEventListener('click', function () {
-        var t = document.getElementById(el.getAttribute('data-anchor'));
-        var card = t && t.closest ? t.closest('.card') : null;
-        if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
-    });
-  }
+
 
   function refreshReady() {
     return Promise.all([
@@ -2679,12 +2685,16 @@
       READY_ST.doctor = r[0];
       READY_ST.status = r[1];
       READY_ST.plan = r[2];
-      tbReadyEl();
+      tbFlowEl();
       paintReadyPanel();
-      paintFlow();
-      paintSettings();
-      paintOptionalTag();
-    }).catch(function () {});
+      try {
+        paintTbFlow();
+        paintSettings();
+        paintOptionalTag();
+      } catch (err) {
+        Log2('refreshReady paint failed: ' + (err && err.message));
+      }
+    }).catch(function (e) { Log2('refreshReady failed: ' + (e && e.message)); });
   }
 
   /* ---------------- 启动 ---------------- */

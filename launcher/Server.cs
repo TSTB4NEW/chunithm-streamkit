@@ -35,7 +35,15 @@ namespace StreamKit.Launcher
         public string Url => "http://127.0.0.1:" + _port + "/";
         public string EntryUrl => Url + Paths.LauncherRelPath + "?app";
 
-        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(1200) };
+        // 别让本机请求走系统代理：127.0.0.1:8770 插件没起时，
+        // 走代理会一路等到超时（实测 /api/status 要 1.3 秒），关掉代理就是立刻 ECONNREFUSED。
+        private static readonly HttpClient Http = new HttpClient(new HttpClientHandler
+        {
+            UseProxy = false,
+            Proxy = null,
+            AllowAutoRedirect = false
+        })
+        { Timeout = TimeSpan.FromMilliseconds(700) };
 
         private bool _dmWired;
 
@@ -1311,6 +1319,8 @@ namespace StreamKit.Launcher
         private void Status(HttpListenerContext ctx)
         {
             TrackRun();
+            // 进程扫描一次就够，别在对象里反复 GetProcessesByName
+            bool running = Paths.GameRunning;
             long lastStart, lastEnd, lastReady;
             long.TryParse(Paths.StateGet("last_run_start"), out lastStart);
             long.TryParse(Paths.StateGet("last_run_end"), out lastEnd);
@@ -1319,19 +1329,19 @@ namespace StreamKit.Launcher
             var obj = new JsonObject
             {
                 ["ok"] = true,
-                ["game_running"] = Paths.GameRunning,
+                ["game_running"] = running,
                 ["amdaemon_running"] = Paths.AmdaemonRunning,
                 ["plugin_up"] = false,
                 // 内存：当前 chusanApp 工作集（MB）+ 本次运行峰值
                 ["queue_enabled"] = _req.Enabled,
-                ["mem_mb"] = Paths.GameRunning ? MemMbOf("chusanApp") : 0,
+                ["mem_mb"] = running ? MemMbOf("chusanApp") : 0,
                 ["mem_peak_mb"] = _memPeak,
                 // 运行区间：本次（进行中）或上次（已结束）
                 ["run"] = new JsonObject
                 {
-                    ["running"] = Paths.GameRunning,
+                    ["running"] = running,
                     ["start"] = _wasRunning ? new DateTimeOffset(_runStart).ToUnixTimeMilliseconds() : lastStart,
-                    ["end"] = Paths.GameRunning ? 0 : lastEnd,
+                    ["end"] = running ? 0 : lastEnd,
                     ["ready_ms"] = _lastReadyMs > 0 ? _lastReadyMs : lastReady
                 },
                 ["game_bin"] = Paths.GameBin,
@@ -1349,7 +1359,7 @@ namespace StreamKit.Launcher
                 ["best_mtime"] = MTimeMs(System.IO.Path.Combine(Paths.PluginDataDir, "web", "best.json"))
             };
 
-            var health = FetchJson("http://127.0.0.1:8770/health");
+            var health = ProbePlugin();
             if (health != null)
             {
                 obj["plugin_up"] = true;
@@ -1396,7 +1406,7 @@ namespace StreamKit.Launcher
             obj["loader"] = loaderOk;
 
             // 3) 插件是否真的活着：能在游戏进程里应答 /diag，说明 loader 已生效
-            var diag = FetchJson("http://127.0.0.1:8770/diag");
+            var diag = ProbeDiag();
             obj["plugin_up"] = diag != null;
             if (diag != null)
             {
@@ -2916,6 +2926,40 @@ namespace StreamKit.Launcher
                 }
             }
             catch { return "127.0.0.1"; }
+        }
+
+        // 插件没起时，连 127.0.0.1:8770 在这台机器上要卡 ~1 秒（没有 RST，纯超时）。
+        // /api/status 每 2 秒被轮询一次，不能每次都去撞这堵墙：结果缓存 4 秒。
+        private static long _pluginProbeAt = long.MinValue;
+        private static JsonObject _pluginProbe;
+
+        private static JsonObject ProbePlugin(bool force = false)
+        {
+            long now = Environment.TickCount64;
+            if (!force && _pluginProbeAt != long.MinValue && now - _pluginProbeAt < 4000)
+                return _pluginProbe;
+            _pluginProbeAt = now;
+            _pluginProbe = FetchJson("http://127.0.0.1:8770/health");
+            return _pluginProbe;
+        }
+
+        // /diag 只在体检时问；和 /health 共用同一份 4 秒缓存，避免连续两次各卡 1 秒
+        private static JsonObject ProbeDiag()
+        {
+            var health = ProbePlugin();
+            if (health == null) return null;
+            return ProbeRaw("http://127.0.0.1:8770/diag");
+        }
+
+        private static long _rawProbeAt = long.MinValue;
+        private static JsonObject _rawProbe;
+        private static JsonObject ProbeRaw(string url)
+        {
+            long now = Environment.TickCount64;
+            if (_rawProbeAt != long.MinValue && now - _rawProbeAt < 4000) return _rawProbe;
+            _rawProbeAt = now;
+            _rawProbe = FetchJson(url);
+            return _rawProbe;
         }
 
         private static JsonObject FetchJson(string url)

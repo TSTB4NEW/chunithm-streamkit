@@ -331,21 +331,14 @@ html.app #pg-settings input[type=text]{height:36px;border-radius:12px;border:1px
 html.app #pg-settings .pri.sm,html.app #pg-settings button.sm{height:36px;border-radius:12px;font-weight:700}
 html.app #pg-settings .pri.sm{background:var(--y,#ffd200);border-color:var(--y2,#f0c400);color:#3a3200}
 
-/* 配置流程示意卡 */
-html.app #pg-settings .flowcard{background:#fff;border:1px solid #eef0f4;border-radius:18px;
-  padding:18px 20px 14px;margin-bottom:14px;box-shadow:0 1px 2px rgba(20,20,30,.04)}
-html.app #pg-settings .fl-row{display:flex;align-items:center;justify-content:center;gap:0}
-html.app #pg-settings .fl-node{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;
-  min-width:92px;padding:4px 2px;border-radius:12px;transition:.12s}
-html.app #pg-settings .fl-node:hover{background:#f7f8fb}
-html.app #pg-settings .fl-ic{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;font-size:18px;background:#eef7f1;color:#0d7a55;border:1px solid #dcefe4}
-html.app #pg-settings .fl-node.off .fl-ic{background:#fdf1f1;color:#b23b3b;border-color:#f2dcdc}
-html.app #pg-settings .fl-lb{font-size:12.5px;font-weight:800;color:#2f2f38}
-html.app #pg-settings .fl-st{font-size:11px;font-weight:700;color:#0d7a55}
-html.app #pg-settings .fl-node.off .fl-st{color:#b23b3b}
-html.app #pg-settings .fl-line{flex:0 0 46px;height:2px;background:#dcefe4;border-radius:2px;margin-bottom:20px}
-html.app #pg-settings .fl-line.off{background:#f2dcdc}
-html.app #pg-settings .fl-note{margin-top:8px;text-align:center;font-size:11.5px;color:#a0a2ad}
+/* 标题栏里的配置流程：▣ ── ⚙ ── ♫（游戏目录 → 插件文件 → 曲库） */
+html.app .titlebar .tb-flow{display:inline-flex;align-items:center;gap:0;margin-right:8px}
+html.app .titlebar .tbf-node{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;
+  justify-content:center;font-size:11px;cursor:pointer;user-select:none;
+  background:#eef7f1;color:#0d7a55;border:1px solid #dcefe4;transition:.12s}
+html.app .titlebar .tbf-node:hover{filter:brightness(.96);transform:translateY(-1px)}
+html.app .titlebar .tbf-node.off{background:#fdf0f0;color:#b23b3b;border-color:#f2d8d8}
+html.app .titlebar .tbf-line{display:inline-block;width:12px;height:2px;background:#dcefe4;margin:0 2px}
+html.app .titlebar .tbf-line.off{background:#f2d8d8}
 html.app .csk-opt{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.3px;
   color:#a0a2ad;background:#f4f5f8;border-radius:999px;padding:1px 7px;margin-left:8px}
