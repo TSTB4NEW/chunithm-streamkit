@@ -244,23 +244,18 @@
           </div>
         </div>
 
-        <!-- ③ 数据目录：一行路径 + 一行动作，别再堆说明 -->
+        <!-- ③ 数据与曲库：位置 + 曲库/别名/成绩 + 动作。原来分成两张，各自只有半张的料 -->
         <div class="card">
-          <div class="card-h">数据目录</div>
+          <div class="card-h">数据与曲库</div>
           <div class="kv"><span class="k">位置</span><span class="v" id="stDataPath">—</span>
             <button class="sm ghost" id="stDataOpen">打开</button></div>
-          <div class="kv"><span class="k">内容</span><span class="v" id="stDataNote">日志 / 封面缓存 / 登录凭据 / 点歌队列</span></div>
+          <div id="stDbInfo"></div>
           <div class="kv" id="stMigrateRow" hidden><span class="k">旧配置</span>
             <span class="v" id="stMigratePath"></span>
             <button class="sm" id="stMigrate">迁移过来</button></div>
-        </div>
-
-        <!-- ④ 曲库与别名：三行清单 + 一个动作 -->
-        <div class="card">
-          <div class="card-h">曲库与别名</div>
-          <div id="stDbInfo"></div>
           <div class="row" style="margin-top:12px">
-            <button class="sm" id="stDbRebuild">重拉曲库</button>
+            <button class="sm" id="stDbRefresh">重新检查</button>
+            <span class="hint" id="stDbHint">曲库由游戏写出来，没有就进一次游戏</span>
           </div>
         </div>
 

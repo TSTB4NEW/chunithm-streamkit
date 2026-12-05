@@ -2432,18 +2432,14 @@
       });
     }
 
-    // ④ 曲库：重拉（overwrite=true 让曲库/别名按发布包或游戏目录那份覆盖）
-    var db = document.getElementById('stDbRebuild');
-    if (db && !db.dataset.csk) {
-      db.dataset.csk = '1';
-      db.addEventListener('click', function () {
-        if (!window.confirm('重拉曲库？\n\n会把 music_db.tsv / 别名表按发布包或游戏目录里的那份覆盖，然后重开游戏生效。')) return;
-        toastMessage('正在重拉…');
-        postJson('/api/plugin/install', { dry_run: false, overwrite: true }).then(function (d) {
-          toastMessage(d && d.ok ? '曲库已更新 · 重开游戏生效' : ('失败：' + (((d && d.errors) || []).join('；') || '未知')));
-          refreshDoctor();
-          refreshReady();
-        });
+    // ③ 数据与曲库：重新检查（曲库本体只能游戏生成，这里只重读状态，不是"重拉"）
+    var dbr = document.getElementById('stDbRefresh');
+    if (dbr && !dbr.dataset.csk) {
+      dbr.dataset.csk = '1';
+      dbr.addEventListener('click', function () {
+        refreshDoctor();
+        refreshReady();
+        toastMessage('已重新检查');
       });
     }
     tbReadyEl();    // 先把标题栏那颗灯画出来，数据回来再校正
@@ -2639,13 +2635,9 @@
             new Date(inst.installed_at || 0).toLocaleString()) : (d.asi ? '没有（用 deploy.cmd 铺的）' : '—'));
     }
 
-    // ③ 数据目录
+    // ③ 数据与曲库
     var dp = document.getElementById('stDataPath');
     if (dp) dp.textContent = (!d.game_bin || !d.data_dir) ? '—（先选游戏目录）' : d.data_dir;
-    var dn = document.getElementById('stDataNote');
-    if (dn) dn.textContent = d.data_in_game_dir
-      ? '日志、缓存、凭据都写在游戏目录里；点「② 插件文件 → 安装 · 更新插件」可以搬到启动器目录。'
-      : '日志、封面缓存、登录凭据、点歌队列都在这里；卸载插件不会删。';
     var mrow = document.getElementById('stMigrateRow');
     if (mrow) mrow.hidden = !d.legacy_state;
     var mp = document.getElementById('stMigratePath');
@@ -2661,16 +2653,18 @@
       var dbOk = dbRow ? dbRow.exists === true : (typeof d.music_db === 'boolean' ? d.music_db : null);
       var aliasOk = aliasRow ? aliasRow.exists === true : (typeof d.music_alias === 'boolean' ? d.music_alias : null);
       var noDir = !d.game_bin;
-      var kvLine = kv;   // 复用统一的单行清单
+      var hint = document.getElementById('stDbHint');
+      if (hint) hint.textContent = noDir ? '选好游戏目录后才能检查'
+        : (d.data_in_game_dir ? '数据还在游戏目录里，点「安装 · 更新插件」会搬到启动器' : '曲库由游戏写出来，没有就进一次游戏');
       var rows2 = [];
       if (noDir) {
-        rows2.push('<div class="kv"><span class="k">曲库</span><span class="v">先在上面选好游戏目录</span></div>');
+        rows2.push('<div class="kv bad"><span class="k">数据</span><span class="v">选好游戏目录后才能检查</span><span class="mark">!</span></div>');
       } else {
-        rows2.push(kvLine(dbOk, 'music_db.tsv',
-          dbOk ? (d.music_db_path || '已就位') : '没有 · 跑一次游戏会生成'));
-        rows2.push(kvLine(aliasOk, 'music_alias.tsv',
-          aliasOk ? ((aliasRow && aliasRow.to) || '已就位') : '没有（发布包带一份，装插件会铺过去）'));
-        rows2.push(kvLine(st.best_mtime ? true : null, '成绩缓存 best.json',
+        rows2.push(kv(dbOk, 'music_db.tsv',
+          dbOk ? (d.music_db_path || '已就位') : '没有 · 进一次游戏自动生成'));
+        rows2.push(kv(aliasOk, 'music_alias.tsv',
+          aliasOk ? ((aliasRow && aliasRow.to) || '已就位') : '没有 · 点「安装 · 更新插件」会铺过去'));
+        rows2.push(kv(st.best_mtime ? true : null, '成绩缓存 best.json',
           st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
       }
       dbi.innerHTML = rows2.join('');
