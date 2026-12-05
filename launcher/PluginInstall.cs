@@ -96,6 +96,31 @@ namespace StreamKit.Launcher
             catch { return null; }
         }
 
+        // 哈希一次要读整个 asi（几 MB），而 doctor 和 settings 每 15 秒各问一次「有没有更新」。
+        // 按 (路径, 大小, 修改时间) 记住结果：文件没变就不重算。
+        private static readonly Dictionary<string, (long len, DateTime mtime, string hash)> HashCache =
+            new Dictionary<string, (long, DateTime, string)>();
+        private static readonly object HashGate = new object();
+
+        public static string Sha256Cached(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists) return null;
+                lock (HashGate)
+                {
+                    if (HashCache.TryGetValue(path, out var hit) &&
+                        hit.len == fi.Length && hit.mtime == fi.LastWriteTimeUtc)
+                        return hit.hash;
+                    var h = Sha256(path);
+                    HashCache[path] = (fi.Length, fi.LastWriteTimeUtc, h);
+                    return h;
+                }
+            }
+            catch { return null; }
+        }
+
         public static JsonObject ReadLedger()
         {
             try
@@ -115,7 +140,7 @@ namespace StreamKit.Launcher
         {
             var src = AsiSource;
             if (src == null) return null;
-            var now = Sha256(src);
+            var now = Sha256Cached(src);
             if (string.IsNullOrEmpty(now)) return null;
 
             var have = ReadLedger()?["asi_sha256"]?.ToString();
@@ -124,7 +149,7 @@ namespace StreamKit.Launcher
                 var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
                 var installed = Path.Combine(bin, "chunithm_streamkit.asi");
                 if (!File.Exists(installed)) return null;      // 没装过，谈不上更新
-                have = Sha256(installed);
+                have = Sha256Cached(installed);
             }
             if (string.IsNullOrEmpty(have)) return null;
             return have != now;

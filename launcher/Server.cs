@@ -1648,6 +1648,12 @@ namespace StreamKit.Launcher
             catch { return -1; }
         }
 
+        // 目录体积要遍历所有文件时才算得出来。启动器每 15 秒问一次设置，不能每次都去数
+        // （封面缓存可能上万）。同一个目录 30 秒内复用上次结果。
+        private static readonly Dictionary<string, (long at, long bytes, int count, bool capped)> DirCache =
+            new Dictionary<string, (long, long, int, bool)>();
+        private static readonly object DirGate = new object();
+
         /// <summary>目录：占用大小 + 文件数。扫到 4000 个就停（封面缓存可能上万），停下时 capped=true，别把数字当准数。</summary>
         private static void AddDirRow(JsonArray into, string name, string path)
         {
@@ -1657,15 +1663,31 @@ namespace StreamKit.Launcher
             bool capped = false;
             if (exists)
             {
-                try
+                long now = Environment.TickCount64;
+                bool cached = false;
+                lock (DirGate)
                 {
-                    foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                    if (DirCache.TryGetValue(path, out var hit) && now - hit.at < 30000)
                     {
-                        if (count >= 4000) { capped = true; break; }
-                        try { bytes += new FileInfo(f).Length; count++; } catch { }
+                        bytes = hit.bytes;
+                        count = hit.count;
+                        capped = hit.capped;
+                        cached = true;
                     }
                 }
-                catch { }
+                if (!cached)
+                {
+                    try
+                    {
+                        foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                        {
+                            if (count >= 4000) { capped = true; break; }
+                            try { bytes += new FileInfo(f).Length; count++; } catch { }
+                        }
+                    }
+                    catch { }
+                    lock (DirGate) DirCache[path] = (now, bytes, count, capped);
+                }
             }
             into.Add(new JsonObject
             {
