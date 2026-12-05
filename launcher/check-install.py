@@ -27,8 +27,8 @@ if os.name == "nt":
         pass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXE = os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe")
-DIST = os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe")
+EXE = os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe")
+DIST = os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe")
 ASI = os.path.join(os.path.dirname(HERE), "build_zig", "chunithm_streamkit.asi")
 
 passed, failed = 0, 0

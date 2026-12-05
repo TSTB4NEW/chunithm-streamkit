@@ -17,9 +17,9 @@
 
 ```
 launcher/
-├── ChunithmLauncher.csproj   目标 net6.0-windows，引用 Microsoft.Web.WebView2
+├── ChunithmStreamkit.Launcher.csproj   目标 net6.0-windows，引用 Microsoft.Web.WebView2
 ├── Program.cs                入口：单实例、解析 --root/--port/--dev/--shot
-├── Paths.cs                  路径与外部状态（%LOCALAPPDATA%\ChunithmBililiveKit\）
+├── Paths.cs                  路径与外部状态（%LOCALAPPDATA%\ChunithmStreamkit\）
 ├── Server.cs                 内建 HTTP：/api/* + 静态文件（契约同 design/serve.py）
 ├── IniFile.cs                ini 解析/回写（保留注释与顺序）
 ├── DisplayModes.cs           分辨率切换（Win32 DEVMODE）
@@ -39,8 +39,8 @@ deploy.cmd launcher           # 同上（deploy 里转调）
 ## 跑
 
 ```
-launcher\dist\ChunithmBililiveKit.Launcher.exe            # 正常启动
-launcher\dist\ChunithmBililiveKit.Launcher.exe --dev      # 静态根指回仓库（改 css 直接生效）
+launcher\dist\ChunithmStreamkit.Launcher.exe            # 正常启动
+launcher\dist\ChunithmStreamkit.Launcher.exe --dev      # 静态根指回仓库（改 css 直接生效）
 launcher\...exe --port=8900                               # 端口被占时换一个
 launcher\...exe --shot=D:\out.png                        # 渲染完截一张就退出（自查用）
 ```

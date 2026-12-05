@@ -26,8 +26,8 @@ if os.name == "nt":
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_EXES = [
-    os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe"),
-    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe"),
+    os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe"),
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe"),
 ]
 
 passed, failed = 0, 0
@@ -206,7 +206,7 @@ def main():
         print("== 首页 ==")
         with urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=5) as r:
             body = r.read().decode("utf-8", "replace")
-        ok("launcher.html 能取到", "Chunithm BililiveKit" in body)
+        ok("launcher.html 能取到", "Chunithm Streamkit" in body)
         ok("已摘掉 dev.js", "dev.js" not in body)
         ok("已摘掉 dev.css", "dev.css" not in body)
         ok("已注入 app.js", "/ui-shell/app.js" in body)

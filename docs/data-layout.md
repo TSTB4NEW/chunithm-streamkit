@@ -18,8 +18,8 @@
 ### 启动器目录（可写的家）
 
 ```
-ChunithmBililiveKit\
-  ChunithmBililiveKit.Launcher.exe
+ChunithmStreamkit\
+  ChunithmStreamkit.Launcher.exe
   *.dll  ui\  ui-shell\                  ← 启动器自身
   plugin\                                ← 待安装的插件文件（发布包自带）
     chunithm_streamkit.asi
@@ -134,7 +134,7 @@ files[{name,from,to,action,bytes}] / missing[] / errors[] / warnings[] / counts{
 装完写 `[general] data_dir=<启动器>\data`（绝对路径）。`logs\`、`cache\` 目录顺手建好。
 游戏目录缺 `chusanApp.exe` 时直接拒（除非传 `force`），避免装到目录。
 
-**发布包**：`launcher\dist\plugin\`（`ChunithmLauncher.csproj` 里从 `build_zig\` 与 `config\` 拷），
+**发布包**：`launcher\dist\plugin\`（`ChunithmStreamkit.Launcher.csproj` 里从 `build_zig\` 与 `config\` 拷），
 开发态没有 `plugin\` 会自动回退到仓库里的 `build_zig\` / `config\` / `web\`，所以 debug 也能装。
 
 **自检**：`check-launcher.py` 里 8 条安装器断言（计划可出、asi 目标在 bin 根、数据目录在启动器侧、

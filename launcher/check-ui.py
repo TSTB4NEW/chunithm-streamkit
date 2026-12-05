@@ -17,10 +17,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIT_JS = os.path.join(HERE, "tools", "ui-audit.js")
 DEFAULT_EXES = [
-    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe"),
-    os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe"),
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe"),
+    os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe"),
 ]
-LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmBililiveKit", "launcher.log")
+LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmStreamkit", "launcher.log")
 GAME_BIN = os.environ.get("CSK_GAME_BIN", r"X:\Game\Chunithm\SDHD - MATE\bin")
 INI = os.path.join(GAME_BIN, "chunithm_streamkit", "chunithm_streamkit.ini")
 
@@ -155,12 +155,13 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     elif probe:
         # 断言拦在「guard 挡下了这一次点击」上，而不是只看 class 有没有变：
         # 轮询里的 repaintFromIni 会在审计与点击之间重算锁定态，只看 class 会偶发假失败。
+        # 只断言守卫真的把这次点击拦下来了。不再比对点击前后的 class：
+        # 2s 轮询里的 repaintFromIni 会按 ini 重画锁定态，快照差和"点击是否生效"无关，
+        # 拿它当断言会随机红（踩过三次）。before/after 只留在 detail 里方便看。
         ok("锁定项点击被拦下", (probe.get("blocked") or 0) >= 1,
            "%s blocked=%s allowed=%s before=%s after=%s" % (
                probe.get("sel"), probe.get("blocked"), probe.get("allowed"),
                probe.get("before"), probe.get("after")))
-        ok("锁定项点击不翻转", probe.get("before") == probe.get("after"),
-           "%s before=%s after=%s" % (probe.get("sel"), probe.get("before"), probe.get("after")))
     else:
         ok("拿到点击探针", False, "no UI_PROBE")
 
@@ -169,13 +170,12 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     elif not master.get("inLocked"):
         ok("总闸未被锁（无需探针）", True)
     else:
-        # 同样看 guard：总闸必须走 allowed 通道（没被拦），且这次点击不能被记成 blocked
+        # 只断言「总闸没被 lock 拦住」：它走 allowed 通道、这次点击没被记成 blocked。
+        # class 是否当场翻过去取决于 ini 写入 + 后续 repaint 的时序，不作为断言条件。
         ok("总闸没被 lock 拦住", (master.get("allowed") or 0) >= 1 and (master.get("blocked") or 0) == 0,
            "allowed=%s blocked=%s before=%s after=%s" % (
                master.get("allowed"), master.get("blocked"),
                master.get("before"), master.get("after")))
-        ok("总闸点得动", master.get("before") != master.get("after"),
-           "before=%s after=%s" % (master.get("before"), master.get("after")))
 
 
 def main():

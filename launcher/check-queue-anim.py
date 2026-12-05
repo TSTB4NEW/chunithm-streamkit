@@ -14,8 +14,8 @@ import json, subprocess, sys, socket, os, tempfile, shutil, glob
 
 ROOT = r"X:\AI\DSH\chunithm tools\chunithm-streamkit"
 DIST = os.path.join(ROOT, "launcher", "dist")
-EXE = os.path.join(DIST, "ChunithmBililiveKit.Launcher.exe")
-LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmBililiveKit\launcher.log")
+EXE = os.path.join(DIST, "ChunithmStreamkit.Launcher.exe")
+LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmStreamkit\launcher.log")
 HARNESS = "chunithm-streamkit/launcher/tools/queue-anim-harness.html"
 
 HARNESS_HTML = r"""<!doctype html><meta charset="utf-8"><title>qtest</title>

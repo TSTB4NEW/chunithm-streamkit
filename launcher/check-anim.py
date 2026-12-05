@@ -10,8 +10,8 @@
 import json, subprocess, sys, socket, os, tempfile, uuid
 
 ROOT = r"X:\AI\DSH\chunithm tools\chunithm-streamkit"
-EXE = os.path.join(ROOT, "launcher", "dist", "ChunithmBililiveKit.Launcher.exe")
-LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmBililiveKit\launcher.log")
+EXE = os.path.join(ROOT, "launcher", "dist", "ChunithmStreamkit.Launcher.exe")
+LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmStreamkit\launcher.log")
 TOKEN = "ANIMP" + uuid.uuid4().hex[:8]
 
 

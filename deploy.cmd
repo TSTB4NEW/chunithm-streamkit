@@ -32,7 +32,7 @@ python "%~dp0design\check.py"
 if errorlevel 1 echo [WARN] static check reported errors
 echo.
 echo == launcher self-check (game does NOT need to be running) ==
-if exist "%~dp0launcher\dist\ChunithmBililiveKit.Launcher.exe" (
+if exist "%~dp0launcher\dist\ChunithmStreamkit.Launcher.exe" (
   python "%~dp0launcher\check-launcher.py"
   python "%~dp0launcher\check-ui.py"
 ) else (

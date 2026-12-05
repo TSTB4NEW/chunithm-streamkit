@@ -76,7 +76,7 @@ namespace StreamKitSetup
 
         public SetupForm()
         {
-            Text = "Chunithm BililiveKit v" + AppVersion;
+            Text = "Chunithm Streamkit v" + AppVersion;
             ClientSize = new Size(960, 760);
             MinimumSize = new Size(900, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -87,7 +87,7 @@ namespace StreamKitSetup
             Font = new Font("Microsoft YaHei UI", 9F);
             DoubleBuffered = true;
 
-            Label title = MakeLabel("Chunithm BililiveKit", 22, 16, 17F, true);
+            Label title = MakeLabel("Chunithm Streamkit", 22, 16, 17F, true);
             Controls.Add(title);
             Controls.Add(MakeLabel("v" + AppVersion + " · 先扫码登录、配置模块，再启动游戏", 22, 50, 9F, false, Dim));
 
@@ -902,7 +902,7 @@ namespace StreamKitSetup
             Font = new Font("Microsoft YaHei UI", 9F);
 
             Label t = new Label();
-            t.Text = "Chunithm BililiveKit 运行检查";
+            t.Text = "Chunithm Streamkit 运行检查";
             t.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
             t.AutoSize = true;
             t.Location = new Point(18, 14);

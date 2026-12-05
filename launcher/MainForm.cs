@@ -43,7 +43,7 @@ namespace StreamKit.Launcher
         {
             _host = host;
 
-            Text = "Chunithm BililiveKit";
+            Text = "Chunithm Streamkit";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             // 设计稿是 1280×720 CSS px；屏幕缩放 150% 时窗口也要按物理像素放大，
@@ -114,7 +114,7 @@ namespace StreamKit.Launcher
                 Log.Write("webview init failed: " + ex);
                 MessageBox.Show(
                     "窗口初始化失败（多半是缺 WebView2 运行时）：\n\n" + ex.Message,
-                    "Chunithm BililiveKit", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Chunithm Streamkit", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Close();
             }
         }

@@ -86,20 +86,27 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 ?? archive/re-tooling/       194 个逆向脚本 + music_db 备份，1.9 MB，不属于插件也不属于启动器
 ```
 
-### ③ 命名统一（分支名已改，产品名没改）
+### ③ 命名统一 —— ✅ 已完成
 
-| 位置 | 现值 | 备注 |
-|---|---|---|
-| git 分支 | `chunithm-streamkit-launcher` | ✅ 已改 |
-| 目录 | `launcher/` | 未改 |
-| csproj | `ChunithmLauncher.csproj` | 未改 |
-| AssemblyName | `ChunithmBililiveKit.Launcher` | 未改 |
-| 输出 exe | `ChunithmBililiveKit.Launcher.exe` | 未改 |
-| Product / 标题 | `Chunithm BililiveKit` | 未改 |
-| 状态目录 | `%LOCALAPPDATA%\ChunithmBililiveKit` | **别直接改** |
+| 位置 | 现值 |
+|---|---|
+| git 分支 | `chunithm-streamkit-launcher` |
+| 目录 | `launcher/`（沿用，它就是个启动器子目录） |
+| csproj | `ChunithmStreamkit.Launcher.csproj` |
+| AssemblyName | `ChunithmStreamkit.Launcher` |
+| 输出 exe | `ChunithmStreamkit.Launcher.exe` |
+| Product / 窗口标题 / 单实例名 | `Chunithm Streamkit` |
+| 状态目录 | `%LOCALAPPDATA%\ChunithmStreamkit`（旧目录自动迁移） |
 
-状态目录里存着 `game_bin` / `chusan_path` / `auth.txt`，改名会让老用户丢配置。
-要改必须同时写迁移：启动时若旧目录存在、新目录不存在，整目录搬过去（`Paths.EnsureStateDir` 里加一次 copy-on-first-run）。
+**迁移**：`Paths.PrepareStateDir()` 在 `Program.Main` 第一行、写日志之前调；
+旧目录 `%LOCALAPPDATA%\ChunithmBililiveKit` 在、新目录不在 → `Directory.Move` 整目录搬一次，
+搬完 `game_bin` / `chusan_path` / `auth.txt` / `songrequest.tsv` 全在，老用户不用重配重扫码。
+实测：搬完旧目录消失、新目录 7 个文件齐全、日志 `state: migrated ...`。
+
+**踩过的坑（别再犯）**：一开始用静态构造 `static Paths()` 触发迁移，永远不会生效——
+`Log.LogPath` 拼路径用的是 `Paths.AppName` 这个 **const**（编译期内联，读它不触发静态构造），
+日志一写就把新目录建出来了，迁移判「新目录已存在」直接 return。
+所以必须有显式的 `PrepareStateDir()` 调用点，不能靠类型初始化兜底。
 
 ### ④ 启动器安装功能 —— ✅ 已完成（见 `docs/data-layout.md` §6）
 `GET/POST /api/plugin/install` + `launcher/PluginInstall.cs`：复制 asi 到 `bin` 根、其余进
@@ -116,7 +123,7 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 |---|---|---|
 | `POST /dm` 端点 | 删掉 87 行 | 死代码，全仓无调用方，只打日志回 ok |
 | `[danmaku] allow_inject` | 一并删掉 | 端点没了就没意义 |
-| `release/1.0.7/Chunithm BililiveKit.exe` | 删除 | 旧设置工具（35 KB），不是启动器 |
+| `release/1.0.7/Chunithm Streamkit.exe` | 删除 | 旧设置工具（35 KB），不是启动器 |
 | `_ref/ChuniPicker-Live/` | 删除 | 外部参考项目，不该留在工作区 |
 | 「项目在用油猴转发弹幕」 | 更正 | 代码注释是历史遗留，实际没有调用方 |
 | 「队列没有去重」 | 更正 | `QueueCandidateLocked` 一直按「同曲同难度」去重 |

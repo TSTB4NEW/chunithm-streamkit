@@ -9,6 +9,8 @@ namespace StreamKit.Launcher
         [STAThread]
         private static void Main(string[] args)
         {
+            // 先建状态目录（并搬旧品牌目录），再写第一行日志：Log 里的路径用的是 const，不触发静态构造
+            Paths.PrepareStateDir();
             // 单实例：重复双击就把已有窗口叫到前面
             Log.T("process start");
             var options = LaunchOptions.Parse(args);
@@ -19,13 +21,13 @@ namespace StreamKit.Launcher
             bool created = true;
             if (!options.Multi)
             {
-                Monitor = new Mutex(true, "Global\\ChunithmBililiveKitLauncher", out created);
+                Monitor = new Mutex(true, "Global\\ChunithmStreamkitLauncher", out created);
                 if (!created)
                 {
                     // 自动化跑（--shot/--js）时安静退出，别在人屏幕上弹框
                     if (string.IsNullOrEmpty(options.Shot) && string.IsNullOrEmpty(options.Js))
                     {
-                        MessageBox.Show("启动器已经在运行了。", "Chunithm BililiveKit",
+                        MessageBox.Show("启动器已经在运行了。", "Chunithm Streamkit",
                             MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     else
@@ -59,7 +61,7 @@ namespace StreamKit.Launcher
                 {
                     Log.Write("fatal: " + ex);
                     MessageBox.Show("启动器没能起来：\n\n" + ex.Message,
-                        "Chunithm BililiveKit", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        "Chunithm Streamkit", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 finally
                 {

@@ -7,13 +7,13 @@
     <LangVersion>10</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <AssemblyName>ChunithmBililiveKit.Launcher</AssemblyName>
+    <AssemblyName>ChunithmStreamkit.Launcher</AssemblyName>
     <RootNamespace>StreamKit.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.2.0</Version>
     <FileVersion>1.2.0.0</FileVersion>
-    <AssemblyTitle>Chunithm BililiveKit</AssemblyTitle>
-    <Product>Chunithm BililiveKit</Product>
+    <AssemblyTitle>Chunithm Streamkit</AssemblyTitle>
+    <Product>Chunithm Streamkit</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>

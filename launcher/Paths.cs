@@ -10,7 +10,7 @@ namespace StreamKit.Launcher
     /// <summary>所有路径/外部状态的唯一来源。启动器不再把游戏目录写死在脚本里。</summary>
     internal static class Paths
     {
-        public const string AppName = "ChunithmBililiveKit";
+        public const string AppName = "ChunithmStreamkit";
         public static LaunchOptions Options { get; private set; }
 
         public static string Root { get; private set; }        // 静态根
@@ -29,10 +29,55 @@ namespace StreamKit.Launcher
         {
             Options = o;
             Root = ResolveRoot(o);
+            PrepareStateDir();
             Directory.CreateDirectory(StateDir);
             Log.Write("root=" + Root + " exe=" + ExeDir);
+            if (!string.IsNullOrEmpty(StateMigrateNote)) Log.Write(StateMigrateNote);
             // GameBin 找不到时所有 ini 读写都是静默 no-op，启动就吵一声
             if (!Directory.Exists(GameBin)) Log.Write("warn: 游戏目录不存在 -> " + GameBin + "（ini/曲库读写会失败，请设置 CSK_GAME_BIN 或在界面里改路径）");
+        }
+
+        /// <summary>改名前的状态目录（%LOCALAPPDATA%\ChunithmBililiveKit）。</summary>
+        private const string LegacyAppName = "ChunithmBililiveKit";
+
+        /// <summary>迁移结果一句话，留给 Init 在日志目录建好之后再写（这里写会写丢）。</summary>
+        public static string StateMigrateNote { get; private set; }
+
+        private static bool _stateReady;
+
+        /// <summary>
+        /// 建状态目录 + 搬旧品牌目录。**必须在第一次写日志之前调**：
+        /// Log.LogPath 用的是 Paths.AppName 这个 const（编译期内联），读它不会触发 Paths 的
+        /// 静态构造，等静态构造兜底时日志目录早被建出来了，迁移再判「新目录已存在」就永远不搬（踩过两次）。
+        /// </summary>
+        public static void PrepareStateDir()
+        {
+            if (_stateReady) return;
+            _stateReady = true;
+            MigrateLegacyStateDir();
+            try { Directory.CreateDirectory(StateDir); } catch { }
+        }
+
+        /// <summary>
+        /// 旧品牌目录 → 新目录的迁移：新目录不存在、旧目录在，就整个搬过去一次。
+        /// 里面是 game_bin / chusan_path / auth.txt / launcher-state.json，
+        /// 不搬等于让老用户重新选一遍目录、重新扫一次码。
+        /// </summary>
+        private static void MigrateLegacyStateDir()
+        {
+            try
+            {
+                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var legacy = Path.Combine(local, LegacyAppName);
+                if (!Directory.Exists(legacy) || Directory.Exists(StateDir)) return;
+                Directory.Move(legacy, StateDir);
+                StateMigrateNote = "state: migrated " + legacy + " -> " + StateDir;
+            }
+            catch (Exception e)
+            {
+                // 搬不动（文件被占用之类）不算致命：下次启动还会再试
+                StateMigrateNote = "state: migrate failed: " + e.Message;
+            }
         }
 
         private static string ResolveRoot(LaunchOptions o)

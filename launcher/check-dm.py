@@ -25,10 +25,10 @@ ROOT = os.path.dirname(HERE)
 APP_JS = os.path.join(HERE, "ui-shell", "app.js")
 DESIGN = os.path.join(ROOT, "design", "launcher.html")
 DEFAULT_EXES = [
-    os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe"),
-    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe"),
+    os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe"),
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe"),
 ]
-LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmBililiveKit", "launcher.log")
+LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmStreamkit", "launcher.log")
 GAME_BIN = os.environ.get("CSK_GAME_BIN", r"X:\Game\Chunithm\SDHD - MATE\bin")
 INI = os.path.join(GAME_BIN, "chunithm_streamkit", "chunithm_streamkit.ini")
 

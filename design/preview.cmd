@@ -1,5 +1,5 @@
 @echo off
-rem Chunithm BililiveKit - design preview
+rem Chunithm Streamkit - design preview
 rem usage: preview.cmd [port]
 setlocal
 cd /d "%~dp0"

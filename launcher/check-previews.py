@@ -8,8 +8,8 @@
 import json, subprocess, sys, socket, os, tempfile, uuid
 
 ROOT = r"X:\AI\DSH\chunithm tools\chunithm-streamkit"
-EXE = os.path.join(ROOT, "launcher", "dist", "ChunithmBililiveKit.Launcher.exe")
-LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmBililiveKit\launcher.log")
+EXE = os.path.join(ROOT, "launcher", "dist", "ChunithmStreamkit.Launcher.exe")
+LOG = os.path.expandvars(r"%LOCALAPPDATA%\ChunithmStreamkit\launcher.log")
 
 JS = ("[].slice.call(document.querySelectorAll('.rail-item')).filter(function(e){return e.dataset.p=='%s'})[0].click();\n"
       "setTimeout(function(){var a=window.__cskPreviewAudit?window.__cskPreviewAudit():null;\n"

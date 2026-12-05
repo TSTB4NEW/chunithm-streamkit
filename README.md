@@ -60,7 +60,7 @@ CHUNITHM的**只读**直播数据插件。
 
 首次安装建议按顺序：
 
-1. 解压发布包，双击 **`Chunithm BililiveKit.exe`**
+1. 解压发布包，双击 **`ChunithmStreamkit.Launcher.exe`**
 2. 首次运行选择游戏 `bin` 目录，按提示确认安装（会复制 ASI、曲库、网页文件，不覆盖已有 ini/auth/队列）
 3. 扫码登录 B站，直播间号会自动获取；确认点歌/弹幕开关
 4. 保存并启动游戏
@@ -469,7 +469,7 @@ id	曲名	曲师	BPM	BASIC	ADVANCED	EXPERT	MASTER	ULTIMA	WORLD'S END	WE标签	�
 
 ### 0.1.0（exe 安装版）
 
-- 合并安装与设置为单一 `Chunithm BililiveKit.exe`
+- 合并安装与设置为单一 `ChunithmStreamkit.Launcher.exe`
 - 首次运行自动复制插件并记住游戏目录
 - 扫码登录后自动获取直播间号
 - 应用内运行检查，不再依赖浏览器检查页
