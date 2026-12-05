@@ -141,7 +141,7 @@ def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clic
     ind = audit.get("indicator")
     ok("标题栏有「必要配置」指示灯", isinstance(ind, dict) and bool(ind.get("text")), str(ind))
     if isinstance(ind, dict):
-        ok("点开能列出五项配置", ind.get("items") == 5, str(ind))
+        ok("点开能列出各项配置", ind.get("items") == 4, str(ind))   // 游戏目录/插件文件/loader/曲库
 
     badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
     ok("锁定态符合规则", not badl,

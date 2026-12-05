@@ -30,13 +30,15 @@
     if (btnMax) btnMax.onclick = function (e) { e.stopPropagation(); post({ cmd: 'max' }); };
     if (btnClose) btnClose.onclick = function (e) { e.stopPropagation(); post({ cmd: 'close' }); };
 
+    // 标题栏空白处按住 = 拖窗。指示灯/面板这类交互控件必须排除，
+    // 否则 mousedown 先被换成 HTCAPTION 拖动，click 根本到不了元素（点不开就是这个原因）。
     bar.addEventListener('mousedown', function (e) {
       if (e.button !== 0) return;
-      if (e.target.closest('.tb-btn')) return;
+      if (e.target.closest('.tb-btn, .tb-ready')) return;
       post({ cmd: 'drag' });
     });
     bar.addEventListener('dblclick', function (e) {
-      if (e.target.closest('.tb-btn')) return;
+      if (e.target.closest('.tb-btn, .tb-ready')) return;
       post({ cmd: 'max' });
     });
 
@@ -2463,8 +2465,6 @@
         fix: '去「游戏设置 · ② 插件文件」点「安装 · 更新插件」', page: 1 },
       { id: 'loader', label: 'ASI loader', ok: unknown || !!d.loader,
         fix: '游戏目录缺 chusanhook.dll / segatools.ini，先装一个 loader', page: 1 },
-      { id: 'live', label: '插件在跑', ok: unknown || !!d.plugin_up,
-        fix: '点仪表盘右侧那颗 ▶ 启动游戏，起来后这项自动变绿', page: 0 },
       { id: 'db', label: '曲库', ok: dbOk !== false,
         fix: '去「游戏设置 · ④ 曲库与别名」点「重拉曲库」', page: 1 }
     ];
@@ -2572,8 +2572,6 @@
     // ① 游戏目录
     var gp = document.getElementById('stGamePath');
     if (gp && document.activeElement !== gp) gp.value = d.game_bin || '';
-    var gs = document.getElementById('stGameState');
-    if (gs) { gs.textContent = hasGame ? '✓ 已定位' : '! 没有 chusanApp.exe'; gs.className = 'r' + (hasGame ? '' : ' bad'); }
     var gn = document.getElementById('stGameNote');
     if (gn) gn.textContent = hasGame
       ? '检测到 chusanApp.exe；改目录后点右边「使用这个目录」立即生效。'
@@ -2594,12 +2592,6 @@
       host.innerHTML = chips.join('');
       host.title = '游戏目录 ' + (d.game_bin || '');
     }
-    var psk = document.getElementById('stPlugState');
-    if (psk) {
-      var plugOk = !!d.asi;
-      psk.textContent = plugOk ? (d.update_available === true ? '! 发布包有更新' : '✓ 已装') : '! 未安装';
-      psk.className = 'r' + (plugOk && d.update_available !== true ? '' : ' bad');
-    }
     var files = document.getElementById('stFiles');
     if (files) {
       var rows = [];
@@ -2615,11 +2607,6 @@
     // ③ 数据目录
     var dp = document.getElementById('stDataPath');
     if (dp) dp.textContent = d.data_dir || '—';
-    var dsk = document.getElementById('stDataState');
-    if (dsk) {
-      dsk.textContent = d.data_in_game_dir ? '! 在游戏目录（旧布局）' : '✓ 在启动器目录';
-      dsk.className = 'r' + (d.data_in_game_dir ? ' bad' : '');
-    }
     var dn = document.getElementById('stDataNote');
     if (dn) dn.textContent = d.data_in_game_dir
       ? '日志、缓存、凭据都写在游戏目录里；点「② 插件文件 → 安装 · 更新插件」可以搬到启动器目录。'
@@ -2645,12 +2632,42 @@
         st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
       dbi.innerHTML = rows2.join('');
     }
-    var dbs = document.getElementById('stDbState');
-    if (dbs) {
-      var dbMissing = (plan.files || []).some(function (x) { return x.name === 'music_db.tsv' && x.action === 'missing'; });
-      dbs.textContent = dbMissing ? '! 曲库缺失' : '✓ 曲库就位';
-      dbs.className = 'r' + (dbMissing ? ' bad' : '');
-    }
+  }
+
+  /// 配置流程示意图：游戏目录 → 插件文件 → 数据目录 → 曲库。
+  /// 节点状态和标题栏指示灯同源；断了的那一步红圈，点一下滚到对应卡片。
+  function paintFlow() {
+    var host = document.getElementById('stFlow');
+    if (!host || !READY_ST.doctor) return;
+    var items = readyItems();
+    var d = READY_ST.doctor || {};
+    var bad = {};
+    items.forEach(function (it) { bad[it.id] = !it.ok; });
+    var nodes = [
+      { id: 'game', icon: '\u25A3', label: '游戏目录', anchor: 'stGamePath' },
+      { id: 'asi', icon: '\u2699', label: '插件文件', anchor: 'stInstall' },
+      { id: 'db', icon: '\u266B', label: '曲库', anchor: 'stDbInfo' }
+    ];
+    var html = '<div class="fl-row">';
+    nodes.forEach(function (n, i) {
+      var off = bad[n.id];
+      html += '<div class="fl-node' + (off ? ' off' : '') + '" data-anchor="' + n.anchor + '">' +
+              '<span class="fl-ic">' + n.icon + '</span>' +
+              '<span class="fl-lb">' + esc(n.label) + '</span>' +
+              '<span class="fl-st">' + (off ? '待处理' : '就绪') + '</span></div>';
+      if (i < nodes.length - 1) html += '<span class="fl-line' + (off ? ' off' : '') + '"></span>';
+    });
+    html += '</div><div class="fl-note">' +
+            (bad.game || bad.asi || bad.db ? '红圈那一步点开对应的卡片处理；都绿了就能启动游戏。'
+                                           : '三步都通了，直接点仪表盘那颗 ▶ 启动游戏。') + '</div>';
+    host.innerHTML = html;
+    [].slice.call(host.querySelectorAll('.fl-node')).forEach(function (el) {
+      el.addEventListener('click', function () {
+        var t = document.getElementById(el.getAttribute('data-anchor'));
+        var card = t && t.closest ? t.closest('.card') : null;
+        if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
   }
 
   function refreshReady() {
@@ -2664,6 +2681,7 @@
       READY_ST.plan = r[2];
       tbReadyEl();
       paintReadyPanel();
+      paintFlow();
       paintSettings();
       paintOptionalTag();
     }).catch(function () {});

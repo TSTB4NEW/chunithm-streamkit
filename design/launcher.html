@@ -221,9 +221,12 @@
 
       <!-- ① 游戏设置：本体参数 ---------- -->
       <section id="pg-settings">
-        <!-- ① 游戏目录 -->
+        <!-- 配置流程示意：游戏目录 → 插件文件 → 数据目录 → 曲库，哪步没通哪步红 -->
+        <div class="flowcard" id="stFlow"></div>
+
+        <!-- 游戏目录 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">1</span>游戏目录<span class="r" id="stGameState">读取中…</span></div>
+          <div class="card-h">游戏目录</div>
           <div class="row">
             <input type="text" id="stGamePath" placeholder="…\Chunithm\SDHD - MATE\bin" style="flex:1 1 auto">
             <button class="sm" id="stPickDir" title="填好路径后点这里应用">使用这个目录</button>
@@ -234,7 +237,7 @@
 
         <!-- ② 插件文件 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">2</span>插件文件<span class="r" id="stPlugState">读取中…</span></div>
+          <div class="card-h">插件文件</div>
           <div class="row" id="stChips" style="gap:7px;flex-wrap:wrap"></div>
           <div class="row" style="margin-top:12px">
             <button class="pri sm" id="stInstall">安装 · 更新插件</button>
@@ -247,7 +250,7 @@
 
         <!-- ③ 数据目录 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">3</span>数据目录<span class="r" id="stDataState">读取中…</span></div>
+          <div class="card-h">数据目录</div>
           <div class="row">
             <label class="k">位置</label>
             <span class="fname" id="stDataPath">读取中…</span>
@@ -263,7 +266,7 @@
 
         <!-- ④ 曲库与别名 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">4</span>曲库与别名<span class="r" id="stDbState">读取中…</span></div>
+          <div class="card-h">曲库与别名</div>
           <div class="chk2" id="stDbInfo"></div>
           <div class="row" style="margin-top:10px">
             <button class="sm" id="stDbRebuild">重拉曲库</button>
@@ -273,7 +276,7 @@
 
         <!-- ⑤ Segatools 设置 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">5</span>Segatools 设置</div>
+          <div class="card-h">Segatools 设置</div>
           <div class="row">
             <label class="k">配置文件</label>
             <span class="fname" id="stFile">segatools.ini</span>
@@ -297,7 +300,7 @@
 
         <!-- ⑥ 显示模式 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">6</span>显示模式</div>
+          <div class="card-h">显示模式</div>
           <div class="row">
             <label class="k">当前</label>
             <span class="fname" id="dmCur">读取中…</span>
@@ -319,7 +322,7 @@
 
         <!-- ⑦ 游戏本体补丁 -->
         <div class="card">
-          <div class="card-h"><span class="cstep">7</span>游戏本体补丁</div>
+          <div class="card-h">游戏本体补丁</div>
           <div class="row">
             <label class="k">目标</label>
             <span class="fname" id="ptExe">chusanApp.exe</span>
