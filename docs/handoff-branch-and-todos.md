@@ -43,9 +43,10 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 | 插件测试 | `tests\run_tests.cmd` | ✅ 137 项全绿（parse / songdb / queue / bili_auth） |
 | 曲库匹配 | `python tools/verify_songdb.py --db <游戏>\bin\chunithm_streamkit\music_db.tsv` | ✅ 2292 首，[A]361 [B]331 [C]748 全部 100% |
 | 启动器编译 | `build-launcher.cmd debug` | ✅ 0 error（2 个 WebView2/DPI 旧告警） |
-| 启动器接口 | `python launcher/check-launcher.py` | ✅ 30 / 30 |
-| 界面审计 | `python launcher/check-ui.py` | ✅ 24 / 24（三场景 + guard 计数断言），连跑五次稳定 |
-| 安装器 | `GET /api/plugin/install` / `check-launcher.py` 内 8 条断言 | ✅ 40 / 40，全程 dry run |
+| 启动器接口 | `python launcher/check-launcher.py` | ✅ 41 / 41（含安装器 8 条、启动器版本 1 条） |
+| 界面审计 | `python launcher/check-ui.py` | ✅ 26 / 26（三场景 + 引导卡 + guard 计数），连跑五次稳定 |
+| 安装器端到端 | `python launcher/check-install.py` | ✅ 12 / 12（假游戏目录真装一遍，不碰真实目录） |
+| 部署到游戏目录 | `cmd /c deploy.cmd` | ✅ asi 哈希一致、web 65 个文件全同步、ini 没被动（`[general]` 里仍无 `data_dir`，还在旧布局） |
 
 > 仓库里没有 `bin\chunithm_streamkit\music_db.tsv`（`bin/` 不入库），
 > 验曲库要用游戏目录那份：`X:\Game\Chunithm\SDHD - MATE\bin\chunithm_streamkit\music_db.tsv`。
@@ -80,11 +81,10 @@ $env:ZIG = "X:\AI\DSH\chunithm tools\chunithm-handviewer\grid\_tools\ziglang\zig
 已随 `7e1a3ea` 入库。`.gitignore` 只忽略 `launcher/bin|obj|dist`、`design/.cdp-profile/`（60 MB Chrome 调试档案）、
 `.design-audit/`、`.tmp/`、以及由 `tools/*.py` 从游戏资源重新生成的 `web/demo`、`web/frames`、`web/mascot`。
 
-仍然未跟踪、留给用户决定：
+`archive/re-tooling/`（194 个逆向脚本 + music_db / 别名快照）已随 `971c3dc` 入库：
+AGENTS.md 里那套 hook 流程就是靠这批 `scan_/find_/dump_/probe_` 脚本趟出来的，丢了等于重走一遍。
 
-```
-?? archive/re-tooling/       194 个逆向脚本 + music_db 备份，1.9 MB，不属于插件也不属于启动器
-```
+工作树现在是干净的（`git status` 空）。
 
 ### ③ 命名统一 —— ✅ 已完成
 
