@@ -244,6 +244,36 @@ def main():
            json.dumps(up.get("errors"), ensure_ascii=False)[:120])
         okd("卸载计划带 files / notes", isinstance(up.get("files"), list) and isinstance(up.get("notes"), list))
 
+        # ---- 设置页单一状态源（S1）：结构 + 与 doctor 结论一致 ----
+        st = get(port, "/api/settings")
+        ok("/api/settings 起来了", st.get("ok") is True)
+        cap = st.get("capabilities") or {}
+        ok("settings 有四项能力声明",
+           all(isinstance(cap.get(k), bool) for k in ("gameDir", "segatools", "boot", "patch")),
+           json.dumps(cap, ensure_ascii=False))
+        ok("settings 的 verdict 与 doctor 一致（同一处判定）",
+           (st.get("plugin") or {}).get("verdict") == doc.get("verdict"),
+           "%s vs %s" % ((st.get("plugin") or {}).get("verdict"), doc.get("verdict")))
+        okd("settings.paths.data 与 doctor.data_dir 一致",
+            (st.get("paths") or {}).get("data") == doc.get("data_dir"),
+            "%s vs %s" % ((st.get("paths") or {}).get("data"), doc.get("data_dir")))
+        rows = st.get("files") or []
+        groups = set((r.get("group") for r in rows))
+        okd("settings.files 覆盖 song/score/live 三组", {"song", "score", "live"} <= groups, str(sorted(groups)))
+        okd("settings.files 每行都有 exists/bytes/mtime", len(rows) >= 8 and
+            all(isinstance(r.get("exists"), bool) and isinstance(r.get("bytes"), int)
+                and isinstance(r.get("mtime"), int) and bool(r.get("path")) for r in rows),
+            "rows=%d" % len(rows))
+        boot = (st.get("display") or {}).get("boot") or {}
+        okd("settings.display.boot 用真实支持的刷新率",
+            boot.get("ok") is True and isinstance(boot.get("modes"), list) and len(boot.get("modes") or []) > 0
+            and all(isinstance(x, int) for x in boot["modes"]),
+            json.dumps(boot, ensure_ascii=False)[:120])
+        okd("settings.segatools.sections > 0",
+            isinstance((st.get("segatools") or {}).get("sections"), int)
+            and (st.get("segatools") or {}).get("sections", 0) > 0,
+            json.dumps(st.get("segatools"), ensure_ascii=False))
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

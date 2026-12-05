@@ -1226,6 +1226,7 @@ namespace StreamKit.Launcher
             switch (route)
             {
                 case "status": Status(ctx); return;
+                case "settings": Settings(ctx); return;
                 case "launch": Launch(ctx, method); return;
                 case "session": Session(ctx); return;
                 case "open": Open(ctx, method); return;
@@ -1419,16 +1420,8 @@ namespace StreamKit.Launcher
             // 3) 插件是否真的活着：能在游戏进程里应答 /diag，说明 loader 已生效
             var diag = ProbeDiag();
             obj["plugin_up"] = diag != null;
-            if (diag != null)
-            {
-                obj["diag"] = diag;
-                bool hooksOk = diag["hooks_ok"] is JsonNode hn && hn.GetValue<bool>();
-                obj["verdict"] = hooksOk ? "ok" : "hooks_missing";
-            }
-            else
-            {
-                obj["verdict"] = asiOk ? "not_loaded" : "not_installed";
-            }
+            if (diag != null) obj["diag"] = diag;
+            obj["verdict"] = VerdictOf(diag, asiOk);
             // 发布包在不在、能装什么，和 verdict 一起给，前端一张卡就能说清「点哪个按钮」
             obj["package_dir"] = PluginInstall.PackageDir;
             obj["package_ok"] = Directory.Exists(PluginInstall.PackageDir);
@@ -1439,6 +1432,192 @@ namespace StreamKit.Launcher
             obj["update_available"] = PluginInstall.UpdateAvailable();
             obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 「装好了没」的唯一判定。doctor 和 settings 都调这里，别再各算各的
+        /// （历史上 .tsv 出现过「计划说 skip / 卡片说就位 / 实际没文件」就是因为三处口径不同）。
+        /// </summary>
+        private static string VerdictOf(JsonObject diag, bool asiOk)
+        {
+            if (diag == null) return asiOk ? "not_loaded" : "not_installed";
+            return diag["hooks_ok"] is JsonNode hn && hn.GetValue<bool>() ? "ok" : "hooks_missing";
+        }
+
+        /// <summary>
+        /// 设置页的单一只读状态源（重构 S1）。
+        /// 页面只渲染这一个对象；本接口不写任何文件、不改任何状态。
+        /// 补丁明细要读整个 chusanApp.exe，不进这里 —— 补丁面板打开时自己取。
+        /// </summary>
+        private void Settings(HttpListenerContext ctx)
+        {
+            var bin = Paths.GameBinExists ? Paths.GameBin : "";
+            var dataDir = string.IsNullOrEmpty(bin) ? "" : Paths.PluginDataDir;
+            var webDir = string.IsNullOrEmpty(dataDir) ? "" : System.IO.Path.Combine(dataDir, "web");
+            var bat = string.IsNullOrEmpty(bin) ? "" : System.IO.Path.Combine(bin, "start.bat");
+            var segatools = Paths.FindSegatools();
+
+            var asi = string.IsNullOrEmpty(bin) ? "" : System.IO.Path.Combine(bin, "chunithm_streamkit.asi");
+            bool asiOk = !string.IsNullOrEmpty(asi) && File.Exists(asi);
+            var hints = new List<string>();
+            if (!string.IsNullOrEmpty(bin))
+                foreach (var f in new[] { "chusanhook.dll", "segatools.ini", "inject.exe", "chusanApp.exe" })
+                    if (File.Exists(System.IO.Path.Combine(bin, f))) hints.Add(f);
+            bool loaderOk = hints.Contains("chusanhook.dll") || hints.Contains("segatools.ini");
+            var hintsArr = new JsonArray();
+            foreach (var h in hints) hintsArr.Add(h);
+
+            var diag = ProbeDiag();
+
+            // 数据目录里逐项：存在与否 / 大小 / 修改时间。三组（歌曲信息 / 个人成绩 / 直播与点歌）由 group 区分。
+            var files = new JsonArray();
+            var dirs = new JsonArray();
+            if (!string.IsNullOrEmpty(dataDir))
+            {
+                AddFileRow(files, "music_db.tsv", dataDir, "music_db.tsv", "song");
+                AddFileRow(files, "music_alias.tsv", dataDir, "music_alias.tsv", "song");
+                AddFileRow(files, "music_alias_cache.tsv", dataDir, "music_alias_cache.tsv", "song");
+                AddFileRow(files, "best.json", dataDir, System.IO.Path.Combine("web", "best.json"), "score");
+                AddFileRow(files, "plays.json", dataDir, System.IO.Path.Combine("web", "plays.json"), "score");
+                AddFileRow(files, "auth.txt", dataDir, "auth.txt", "live");
+                AddFileRow(files, "songrequest.tsv", dataDir, "songrequest.tsv", "live");
+                AddFileRow(files, "layout.json", dataDir, "layout.json", "live");
+                AddFileRow(files, "ui-flags.json", dataDir, System.IO.Path.Combine("web", "ui-flags.json"), "live");
+                AddDirRow(dirs, "cache", System.IO.Path.Combine(dataDir, "cache"));
+                AddDirRow(dirs, "logs", System.IO.Path.Combine(dataDir, "logs"));
+            }
+
+            var seg = new JsonObject
+            {
+                ["path"] = segatools ?? "",
+                ["exists"] = !string.IsNullOrEmpty(segatools)
+            };
+            int sections = 0;
+            if (!string.IsNullOrEmpty(segatools))
+            {
+                try { sections = IniFile.Parse(segatools, out _).Count; } catch { }
+            }
+            seg["sections"] = sections;
+
+            var boot = new JsonObject { ["path"] = bat, ["ok"] = !string.IsNullOrEmpty(bat) && File.Exists(bat) };
+            var bootModes = new JsonArray();
+            if (boot["ok"] != null && boot["ok"].GetValue<bool>())
+            {
+                try
+                {
+                    var text = IniFile.ReadAllText(bat);
+                    int bw = BootValue(text, "W"), bh = BootValue(text, "H"), bhz = BootValue(text, "HZ");
+                    boot["w"] = bw;
+                    boot["h"] = bh;
+                    boot["hz"] = bhz;
+                    foreach (var m in DisplayModes.ModesFor(bw, bh)) bootModes.Add(m);
+                }
+                catch { }
+            }
+            boot["modes"] = bootModes;
+
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["fresh"] = Paths.Fresh,
+                ["version"] = AppVersion,
+                ["capabilities"] = new JsonObject
+                {
+                    ["gameDir"] = Paths.GameBinExists,
+                    ["segatools"] = !string.IsNullOrEmpty(segatools),
+                    ["boot"] = !string.IsNullOrEmpty(bat) && File.Exists(bat),
+                    // 明细不在这里（要读整个 exe），只声明"有没有可打的目标"
+                    ["patch"] = Paths.FindChusan() != null
+                },
+                ["paths"] = new JsonObject
+                {
+                    ["game_bin"] = bin,
+                    ["ini"] = Paths.PluginIni,
+                    ["config_dir"] = Paths.PluginConfigDir,
+                    ["data"] = dataDir,
+                    ["web"] = webDir,
+                    ["logs"] = string.IsNullOrEmpty(dataDir) ? "" : System.IO.Path.Combine(dataDir, "logs")
+                },
+                ["plugin"] = new JsonObject
+                {
+                    ["asi"] = asiOk,
+                    ["asi_path"] = asi,
+                    ["asi_stray"] = File.Exists(System.IO.Path.Combine(Paths.PluginConfigDir, "chunithm_streamkit.asi")),
+                    ["loader"] = loaderOk,
+                    ["loader_hints"] = hintsArr,
+                    ["plugin_up"] = diag != null,
+                    ["verdict"] = VerdictOf(diag, asiOk),
+                    ["package_ok"] = Directory.Exists(PluginInstall.PackageDir),
+                    ["ledger"] = PluginInstall.ReadLedger(),
+                    ["update_available"] = PluginInstall.UpdateAvailable()
+                },
+                ["files"] = files,
+                ["dirs"] = dirs,
+                ["segatools"] = seg,
+                ["display"] = new JsonObject
+                {
+                    ["current"] = DisplayModes.Current(),
+                    ["boot"] = boot
+                },
+                ["legacy_state"] = Paths.LegacyStateFound ? Paths.LegacyStateDir : null
+            });
+        }
+
+        /// <summary>数据目录里的单个文件：存在 / 大小 / 修改时间。不存在时 size 与 mtime 都是 0，别当成"空文件"。</summary>
+        private static void AddFileRow(JsonArray into, string name, string root, string rel, string group)
+        {
+            var full = System.IO.Path.Combine(root, rel);
+            bool exists = File.Exists(full);
+            long bytes = 0, mtime = 0;
+            if (exists)
+            {
+                try
+                {
+                    var fi = new FileInfo(full);
+                    bytes = fi.Length;
+                    mtime = new DateTimeOffset(fi.LastWriteTimeUtc).ToUnixTimeMilliseconds();
+                }
+                catch { }
+            }
+            into.Add(new JsonObject
+            {
+                ["name"] = name,
+                ["path"] = full,
+                ["group"] = group,
+                ["exists"] = exists,
+                ["bytes"] = bytes,
+                ["mtime"] = mtime
+            });
+        }
+
+        /// <summary>目录：占用大小 + 文件数。扫到 4000 个就停（封面缓存可能上万），停下时 capped=true，别把数字当准数。</summary>
+        private static void AddDirRow(JsonArray into, string name, string path)
+        {
+            bool exists = !string.IsNullOrEmpty(path) && Directory.Exists(path);
+            long bytes = 0;
+            int count = 0;
+            bool capped = false;
+            if (exists)
+            {
+                try
+                {
+                    foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                    {
+                        if (count >= 4000) { capped = true; break; }
+                        try { bytes += new FileInfo(f).Length; count++; } catch { }
+                    }
+                }
+                catch { }
+            }
+            into.Add(new JsonObject
+            {
+                ["name"] = name,
+                ["path"] = path ?? "",
+                ["exists"] = exists,
+                ["bytes"] = bytes,
+                ["count"] = count,
+                ["capped"] = capped
+            });
         }
 
         /// <summary>
