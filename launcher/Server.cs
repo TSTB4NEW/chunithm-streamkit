@@ -20,6 +20,10 @@ namespace StreamKit.Launcher
     /// </summary>
     internal sealed class Server
     {
+        /// <summary>启动器版本：从程序集元数据读，别再手写一遍（csproj 的 &lt;Version&gt; 是真源）。</summary>
+        internal static readonly string AppVersion =
+            (typeof(Server).Assembly.GetName().Version ?? new Version(0, 0, 0)).ToString(3);
+
         private readonly LaunchOptions _opt;
         private HttpListener _listener;
         private CancellationTokenSource _cts;
@@ -1330,7 +1334,7 @@ namespace StreamKit.Launcher
                 ["launch_target"] = LaunchCommand().file,
                 ["launch_note"] = LaunchCommand().note,
                 ["port"] = _port,
-                ["version"] = "1.2.0",
+                ["version"] = AppVersion,
                 ["game_bin_ok"] = Paths.GameBinExists,
                 ["ini_mtime"] = MTimeMs(Paths.PluginIni),
                 // 真正读的是数据目录下的 web\best.json（见 BestScores），以前取的是游戏目录那份，永远是 0

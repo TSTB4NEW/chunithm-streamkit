@@ -120,6 +120,8 @@ def main():
             ok("status.ok", status.get("ok") is True)
             ok("有 game_bin", bool(status.get("game_bin")))
             ok("有 exe 字段", "exe" in status)
+            ok("/api/status 带启动器版本", bool(status.get("version")) and
+               len((status.get("version") or "").split(".")) >= 2, str(status.get("version")))
 
         seg = get(port, "/api/segatools")
         ok("/api/segatools ok 或 need_locate",

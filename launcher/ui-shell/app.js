@@ -331,6 +331,9 @@
         }
         paintCard();
       }
+      // 标题栏版本 = 启动器自己的版本（csproj 的 <Version>），和插件版本是两回事
+      var tbVer = document.getElementById('tbVer');
+      if (tbVer && d.version) tbVer.textContent = 'v' + d.version;
       if (d.launch_target && launchState.btn) {
         launchState.btn.title = '启动 ' + d.launch_note;
       }
