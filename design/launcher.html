@@ -1,0 +1,2799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Chunithm 启动器 · 界面</title>
+<link rel="stylesheet" href="flat.css">
+<link rel="stylesheet" href="dash.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="dev.css">
+</head>
+<body>
+<div class="win">
+
+  <div class="titlebar">
+    <div class="logo"></div>
+    <span class="tb-title">Chunithm BililiveKit</span>
+    <span class="tb-ver">v1.1.0</span>
+    <div class="tb-right">
+      <div class="tb-btn">—</div><div class="tb-btn">▢</div><div class="tb-btn close">✕</div>
+    </div>
+  </div>
+  <div class="rainbow"></div>
+
+  <div class="modal" id="stModal">
+    <div class="modal-box">
+      <div class="modal-h"><b>编辑 / 新建预设</b>
+        <span class="hint">全部参数都能改；调好点「保存预设」，再在卡片上切换</span>
+        <button class="btn-pill" id="stClose" style="margin-left:auto">关闭</button></div>
+      <div class="mdbar">
+        <input class="sp-input" id="mdName" placeholder="预设名，例如 直播 / 单机">
+        <button class="btn-pill btn-dark" id="mdSave">保存预设</button>
+        <button class="btn-pill" id="mdApply">应用到 ini</button>
+        <span class="hint" id="mdMsg"></span>
+      </div>
+      <div class="mdpresets" id="mdPresets"></div>
+      <input class="modal-search" id="stSearch" placeholder="搜索参数：windowed / dns / keychip …">
+      <div class="mdnote" id="mdNote"></div>
+      <div class="modal-list" id="stList"></div>
+      <div class="mdFoot">
+        <button class="btn-pill" id="stRestore">还原上次备份</button>
+        <span class="hint">外置标记只在「自定义」模式生效</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="ptModal">
+    <div class="modal-box">
+      <div class="modal-h"><b>游戏本体补丁</b>
+        <span class="hint">直接改写 chusanApp.exe 的少量字节</span>
+        <button class="btn-pill" id="ptClose" style="margin-left:auto">关闭</button></div>
+
+      <div class="ptnote">实验性：仅在本项目的 MATE（2.50）版本实测通过，其它版本可能定位失败。首次修改自动生成
+        <code>chusanApp.exe.bak_chunipatch</code>，出问题点「还原备份」。</div>
+
+      <div class="mdbar">
+        <span class="mdk">文件</span>
+        <input class="mvin" id="ptPath" readonly>
+        <button class="btn-pill" id="ptLocate">重新定位</button>
+      </div>
+      <div class="ptlocate" id="ptLocateBar" hidden>
+        <span class="mdk"></span>
+        <input class="mvin" id="ptPathIn" placeholder="完整路径 …\bin\chusanApp.exe">
+        <button class="btn-pill btn-dark" id="ptPathOk">使用这个文件</button>
+      </div>
+
+      <div class="modal-list" id="ptItems"></div>
+
+      <div class="mdFoot">
+        <span class="hint" id="ptBak">备份：—</span>
+        <button class="btn-pill" id="ptRevert">还原备份</button>
+        <button class="btn-pill btn-dark" id="ptApply">应用选中</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="phpop" id="phPop" hidden>
+    <div class="phpop-h">手机授权<button class="phpop-x" id="phPopX">✕</button></div>
+    <div class="phpop-qr" id="phPopQr"></div>
+    <div class="phpop-code" id="phPopCode">------</div>
+    <div class="phpop-state"><span class="dot"></span><span id="phPopState">等待手机连接</span></div>
+    <div class="phpop-tip">手机与电脑连同一 WiFi，用相机扫码即可进计分板与点歌</div>
+  </div>
+  <div class="body">
+        <div class="rail">
+      <div class="rail-item on" data-p="0"><span class="ic">▦</span><span class="lb">仪表盘</span></div>
+      <div class="rail-item" data-p="2"><span class="ic">◐</span><span class="lb">皮肤</span></div>
+      
+      <div class="rail-item" data-p="3"><span class="ic">▤</span><span class="lb">计分板</span></div>
+      <div class="rail-item" data-p="4"><span class="ic">◉</span><span class="lb">直播</span><span class="badge">3</span></div>
+      <div class="rail-item" data-p="5"><span class="ic">✦</span><span class="lb">小人</span></div>
+      <div class="rail-item" data-p="6"><span class="ic">⚙</span><span class="lb">插件设置</span></div>
+      <div class="rail-item rail-bottom" data-p="1"><span class="ic">◈</span><span class="lb">游戏设置</span></div>
+    </div>
+
+    <div class="content" id="pages">
+
+      <!-- ⓪ 仪表盘 -->
+      <section class="on home" id="pg-home">
+        <div class="hhead">
+          <h1>仪表盘</h1>
+        </div>
+
+        <div class="hgrid">
+          <div class="hc hc-status">
+            <div class="blob"></div>
+            <div class="info">
+              <div class="r2"><span class="fname">SDHD - MATE</span></div>
+              <div class="desc">CHUNITHM MATE 直播叠加层。判定、进度、点歌队列、小人律动都在浏览器源里，插件只读内存。</div>
+              <div class="cfgline" id="cfgLine"><span class="dot"></span><span id="cfgText">配置已应用 · 09:02</span></div>
+              <div class="foot">
+                <div><div class="k">上次启动</div><div class="v">今天 09:02</div></div>
+                <div><div class="k">插件版本</div><div class="v">1.1.0</div></div>
+                <div><div class="k">运行时长</div><div class="v">1h 47m</div></div>
+              </div>
+            </div>
+            <button class="go"><i class="ico-play"></i><i class="ico-pause"></i></button>
+          </div>
+
+          <div class="featgrid" id="featCard">
+            <div class="hc fmaster">
+              <div class="cap"><span class="ic">⏻</span>插件<span class="r" id="featMode">纯净模式 · 未加载</span></div>
+              <div class="inset">
+                <div class="itext">
+                  <div class="t">启用插件</div>
+                  <div class="d">关闭时不装 hook、不读内存、8770 不监听，下面四项一起停</div>
+                </div>
+                <div class="sw" id="masterSw" data-sw></div>
+              </div>
+              <div class="fgroup">
+                <div class="fcard" id="f-board" data-go="3"><span class="fic">▤</span><div class="fi2"><div class="fn">计分板</div><div class="fs">已启用 · 12 项采集</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-danmaku" data-go="4"><span class="fic">✎</span><div class="fi2"><div class="fn">弹幕</div><div class="fs">未连接 B 站</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-song" data-go="4"><span class="fic">♪</span><div class="fi2"><div class="fn">点歌</div><div class="fs">未启用 · 队列 0</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-mascot" data-go="5"><span class="fic">✦</span><div class="fi2"><div class="fn">小人律动</div><div class="fs">act01 · 跟随 BPM</div></div><div class="sw"></div></div>
+              </div>
+            </div>
+
+            <div class="hc finfo" id="cardLastRun">
+              <div class="cap"><span class="ic">⏱</span>上次运行<span class="r">今天</span></div>
+              <div class="big">09:02 — 10:49</div>
+              <div class="sub">时长 1h47m · 到就绪 6.4 s</div>
+            </div>
+
+          <div class="hc finfo" id="cardMem">
+              <div class="cap"><span class="ic">▤</span>实时内存<span class="r">峰值 58 MB</span></div>
+              <div class="big">— <small>MB</small></div>
+              <div class="bar"><i style="width:0%"></i></div>
+            </div>
+
+            <div class="hc adbar" id="adBar" tabindex="0">
+              <button class="ad-arrow ad-prev" type="button" aria-label="上一张">‹</button>
+              <div class="ad-view">
+                <div class="ad-track" id="adTrack">
+                  <div class="ad-slide">
+                    <span class="ad-ic">✦</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">插件 v1.1.0 已就绪 · 曲库 12,480 首</div>
+                      <div class="ad-d">上次扫描 今天 09:02，新增 12 首。要重拉曲库走「游戏设置 → 安装 · 更新插件」，不用重启游戏。</div>
+                    </div>
+                    <span class="ad-tag ok">最新</span>
+                  </div>
+                  <div class="ad-slide">
+                    <span class="ad-ic">▤</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">外观统一：CHUNITHM Mate</div>
+                      <div class="ad-d">主题在「皮肤」页统一设置，主叠层、弹幕栏、手机页共用一套；OBS 源地址配一次就好，之后改开关不用换地址。</div>
+                    </div>
+                    <span class="ad-tag">提示</span>
+                  </div>
+                  <div class="ad-slide">
+                    <span class="ad-ic">▣</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">手机扫码进点歌板</div>
+                      <div class="ad-d">手机与电脑连同一 WiFi，相机扫码即进；最多 2 台，第 3 台顶掉最早那台，二维码在「计分板」页。</div>
+                    </div>
+                    <span class="ad-tag">扫码</span>
+                  </div>
+                  <div class="ad-slide">
+                    <span class="ad-ic">◉</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">直播互动还没开</div>
+                      <div class="ad-d">「直播」页启用接收弹幕才会连 B 站拉弹幕，点歌队列跟着一起生效，不需要重启游戏。</div>
+                    </div>
+                    <span class="ad-tag warn">未开启</span>
+                  </div>
+                </div>
+                <div class="ad-dots"></div>
+              </div>
+              <button class="ad-arrow ad-next" type="button" aria-label="下一张">›</button>
+            </div>
+
+          </div>
+
+          <div class="hc hc-score">
+            <div class="cap"><span class="ic">↑</span>本地成绩推分<span class="r">最近一次游玩</span></div>
+            <div class="score-wrap">
+              <table class="tbl score-tbl">
+                <thead>
+                  <tr><th class="c-name">曲目</th><th>难度</th><th class="c-const">定数</th><th class="c-score">分数</th><th class="c-delta">变化</th></tr>
+                </thead>
+                <tbody>
+                <tr><td class="c-name">天火明命</td><td><span class="diff m">MASTER</span></td><td class="c-const">14.5</td><td class="c-score">1,008,314</td><td class="c-delta">+2,145</td></tr>
+                <tr><td class="c-name">World Vanquisher</td><td><span class="diff e">EXPERT</span></td><td class="c-const">13.9</td><td class="c-score">1,006,892</td><td class="c-delta">+1,203</td></tr>
+                <tr><td class="c-name">Grievous Lady</td><td><span class="diff m">MASTER</span></td><td class="c-const">14.7</td><td class="c-score">1,002,470</td><td class="c-delta">+860</td></tr>
+                <tr><td class="c-name">Alea jacta est!</td><td><span class="diff m">MASTER</span></td><td class="c-const">14.2</td><td class="c-score">1,001,388</td><td class="c-delta">+512</td></tr>
+                <tr><td class="c-name">TiamaT:F minor</td><td><span class="diff e">EXPERT</span></td><td class="c-const">13.7</td><td class="c-score">1,000,946</td><td class="c-delta">+403</td></tr>
+                <tr><td class="c-name">封焔の135秒</td><td><span class="diff m">MASTER</span></td><td class="c-const">14.0</td><td class="c-score">999,820</td><td class="c-delta">+318</td></tr>
+                <tr><td class="c-name">Barely Alive</td><td><span class="diff u">ULTIMA</span></td><td class="c-const">15.0</td><td class="c-score">998,510</td><td class="c-delta">+204</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="row" style="margin-top:auto;padding-top:14px">
+              <span class="hint">Rating 15.42</span>
+              <span class="chip ok" style="padding:1px 8px">↑ 0.03</span>
+              <span class="hint" style="margin-left:auto">本局新增 2 首 BEST</span>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ① 游戏设置：本体参数 ---------- -->
+      <section id="pg-settings">
+        <div class="card">
+          <div class="card-h">游戏目录</div>
+          <div class="row">
+            <input type="text" readonly value="X:\Game\Chunithm\SDHD - MATE\bin">
+            <button class="sm">选择目录</button>
+            <button class="sm ghost" id="stOpenDir">打开目录</button>
+          </div>
+          <div class="row" style="margin-top:12px;gap:7px;flex-wrap:wrap">
+            <span class="chip ok">asi 1.0.7</span>
+            <span class="chip ok">web 同步</span>
+            <span class="chip ok">ini</span>
+            <span class="chip ok">曲库 1699</span>
+            <span class="chip ok">别名表</span>
+            <span class="chip">游戏未运行</span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="pri sm">安装 · 更新插件</button>
+            <button class="sm" id="stIniBackup" title="把当前 ini 另存一份 .bak-时间戳">备份 ini</button>
+            <span class="hint" style="margin-left:auto">安装前自动检测 chusanApp</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">Segatools 设置</div>
+          <div class="row">
+            <label class="k">配置文件</label>
+            <span class="fname" id="stFile">segatools.ini</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="stOpen">编辑预设</button>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <label class="k">模式</label>
+            <select class="stsel" id="stMode"></select>
+            <button class="sm" id="stSave">保存到文件</button>
+            <span class="st-dirty" id="stDirty"></span>
+          </div>
+          <div class="stgrid" id="stPinned"><div class="hint">读取中…</div></div>
+          <div class="stlocate" id="stLocate" hidden>
+            <span class="hint">目录里没找到 segatools.ini，填完整路径或点「打开目录」</span>
+            <input class="mvin" id="stPathIn" placeholder="D:\...\bin\segatools.ini">
+            <button class="btn-pill btn-dark" id="stPathOk">使用这个文件</button>
+          </div>
+          <div class="stmsg" id="stMsg"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">显示模式</div>
+          <div class="row">
+            <label class="k">当前</label>
+            <span class="fname" id="dmCur">读取中…</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="dmRestore">恢复原模式</button>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <label class="k">启动游戏时</label>
+            <select class="stsel" id="dmRes"></select>
+            <select class="stsel" id="dmHz" style="min-width:92px"></select>
+            <button class="sm" id="dmApply">立即切换</button>
+            <span class="st-dirty" id="dmMsg"></span>
+          </div>
+          <div class="srow" style="margin-top:6px"><div class="t">
+            <div class="n">自动切换</div>
+            <div class="d">只改主显示器；目标刷新率不支持时退到不高于它的最高值</div></div>
+            <div class="sw on" id="dmAuto"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">游戏本体补丁</div>
+          <div class="row">
+            <label class="k">目标</label>
+            <span class="fname" id="ptExe">chusanApp.exe</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="ptOpen">补丁面板</button>
+          </div>
+          <div class="ptnote" style="margin-top:10px">实验性：仅在本项目的 MATE（2.50）版本实测通过，其它版本可能定位失败。首次修改自动生成
+            <code>chusanApp.exe.bak_chunipatch</code>，出问题点「补丁面板 → 还原备份」。</div>
+          <div class="stgrid" id="ptList"><div class="hint">检测中…</div></div>
+          <div class="stmsg" id="ptMsg"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">启动前体检</div>
+          <div class="chk2">
+            <div class="chk"><span style="color:var(--ok)">✓</span><span>端口 8770 空闲</span><span class="v">无占用</span></div>
+            <div class="chk"><span style="color:var(--ok)">✓</span><span>asi 与启动器版本一致</span><span class="v">1.0.7</span></div>
+            <div class="chk"><span style="color:var(--ok)">✓</span><span>web 资源同步</span><span class="v">mtime 差 2 分</span></div>
+            <div class="chk"><span style="color:var(--ok)">✓</span><span>日志目录可写</span><span class="v">可写</span></div>
+            <div class="chk"><span style="color:var(--warn)">!</span><span>游戏进程</span><span class="v">未运行</span></div>
+            <div class="chk"><span style="color:var(--ok)">✓</span><span>曲库 / 别名</span><span class="v">1699 / 2.1k</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">插件文件</div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>chunithm_streamkit.asi</span><span class="v">128 KB · 1.0.7</span></div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>web\</span><span class="v">41 个文件</span></div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>chunithm_streamkit.ini</span><span class="v">3.1 KB</span></div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>music_db.tsv / 别名表</span><span class="v">1699 / 2.1k</span></div>
+        </div>
+      </section>
+      <!-- ①½ 皮肤与主题 ---------- -->
+      <section id="pg-skin">
+        <div class="skinlayout">
+          <!-- 左：可缩放预览 -->
+          <div class="card skinprev">
+            <div class="card-h">预览
+              <div class="pvctl">
+                <button data-zoom="fit" class="on">适应</button>
+                <button data-zoom="100">1:1</button>
+                <span id="zoomPct">100%</span>
+                <button id="skDemoBtn" class="mode" title="用假对局预览（关掉读真实状态）">演示</button>
+              </div>
+            </div>
+            <div class="bigprev" id="bigPrev">
+              <iframe scrolling="no"></iframe>
+              <div class="pvtip" id="pvTip">滚轮缩放 · 拖动平移 · 双击复位</div>
+            </div>
+          </div>
+
+          <!-- 右：信息 -->
+          <div class="card skinright">
+            <div class="card-h">当前主题</div>
+            <div class="themerail">
+              <div class="themelist" id="themeList">
+                <button class="themeitem on" data-theme="mate">
+                  <span class="ti-badge">Mate</span>
+                  <span class="ti-body">
+                    <b>CHUNITHM Mate</b>
+                    <i>深色玻璃 + 黄色强调 + 游戏字体</i>
+                  </span>
+                </button>
+              </div>
+              <div class="railmore" title="以后在这里加">…</div>
+            </div>
+            <div class="themehint">左右滑动或点箭头切换；三个页面共用一套，小人不受影响。</div>
+
+            <div class="skblock">
+              <div class="sklabel">页面</div>
+              <div class="seg skinseg2" id="skinTabs">
+                <button class="on" data-page="index">主叠层</button>
+                <button data-page="chat">弹幕栏</button>
+                <button data-page="mobile">手机页</button>
+              </div>
+            </div>
+
+            <div class="skblock">
+              <div class="sklabel">页面信息</div>
+              <div class="skinrow"><span>文件</span><b id="skinFile">index.html</b></div>
+              <div class="skinrow"><span>OBS 尺寸</span><b id="skinSize">1920 × 1080</b></div>
+              <div class="skinrow"><span>页面尺寸</span><b id="skinBox">570 × 960</b></div>
+              <div class="skinrow"><span>主题</span><b>Mate（全部共用）</b></div>
+              <div class="skinrow"><span>建议用法</span><b id="skinUse">全屏铺满画布</b></div>
+            </div>
+
+            <div class="skblock">
+              <div class="sklabel">OBS 浏览器源</div>
+              <div class="row"><input class="pm-url" id="skinUrl" type="text" readonly>
+                <button class="sm">复制</button></div>
+              <div class="row" style="margin-top:8px">
+                <button class="sm" id="skinOpen">在浏览器打开</button>
+                <button class="sm ghost" id="skinReload">重载</button>
+              </div>
+            </div>
+
+            <div class="hint" style="margin-top:auto;padding-top:12px">
+              预览是真实页面，1:1 时字号和 OBS 里完全一致
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- ② 计分板 ---------- -->
+      <section class="bpage" id="pg-board">
+
+
+        <div class="bgrid">
+          <div class="hc bcard bcol-left">
+            <div class="cap"><span class="ic">▣</span>叠层预览</div>
+            <div class="pvonly" id="pvw">
+              <iframe id="pvframe" data-src="../web/index.html?demo=1&lite=1" scrolling="no"></iframe>
+            </div>
+          </div>
+
+          <div class="bsplit" id="bsplit" title="拖动调整预览宽度"></div>
+
+          <div class="hc bcard bcol-right">
+            <div class="cap"><span class="ic">◎</span>计分板控制</div>
+
+            <div class="appear">
+              <div class="orow"><div class="t"><div class="n">外观跟随主题</div>
+                <div class="d">皮肤在「皮肤」页统一设置，这里只管显示哪些内容</div></div>
+                <button class="sm ghost" onclick="gotoPage(2)">去皮肤页</button>
+              </div>
+            </div>
+            <div class="pdiv"></div>
+
+            <div class="srow master" id="mBoard" data-row><div class="t"><div class="n">启用计分板</div>
+              <div class="d">关闭后不装任何采集 hook、不读游戏内存，弹幕与小人不受影响</div></div>
+              <div class="sw on"></div></div>
+            <div class="mgroup" id="gBoard">
+
+            <div class="cgh">歌曲信息</div>
+            <div class="srow" id="rowSongInfo">
+              <div class="t"><div class="n">显示歌曲信息<span class="mem m0">内存 无</span></div>
+                <div class="d">整块歌曲区（曲名/曲师/难度条/曲绘）；关掉连占位一起消失</div></div>
+              <div class="sw on" data-sw id="swSongInfo"></div>
+            </div>
+            <div class="cg" id="gSong">
+              <div class="srow" id="rowMusic">
+                <div class="t"><div class="n">曲目 ID<span class="dep2">hook</span><span class="mem m0">内存 极小</span></div>
+                  <div class="d">0x9B0648 捕获 → 查曲库得曲名、曲师、定数</div></div>
+                <div class="sw on" data-sw data-collect="music" id="swMusic"></div>
+              </div>
+              <div class="cg" id="gText">
+                <div class="srow">
+                  <div class="t"><div class="n">显示曲绘<span class="mem m0">内存 无</span></div><div class="d">左侧封面，图来自曲库</div></div>
+                  <div class="sw on" data-sw id="swJacket"></div>
+                </div>
+                <div class="srow">
+                  <div class="t"><div class="n">显示最佳成绩<span class="mem m0">内存 无</span></div><div class="d">BEST 分，来自分数 hook</div></div>
+                  <div class="sw on" data-sw id="swBest"></div>
+                </div>
+              <div class="srow" id="rowDiffBar">
+                <div class="t"><div class="n">显示难度<span class="mem m0">内存 无</span></div>
+                  <div class="d">BASIC / ADV / EXP / MASTER / ULTIMA 那排，内容来自曲库</div></div>
+                <div class="sw on" data-sw id="swDiffBar"></div>
+              </div>
+              <div class="cg" id="gDiff">
+                <div class="srow" id="rowDiff">
+                  <div class="t"><div class="n">当前难度<span class="dep2">hook</span><span class="mem m0">内存 极小</span></div>
+                    <div class="d">0x8B76CF 捕获 → 决定上面那排高亮哪一档</div></div>
+                  <div class="sw on" data-sw data-collect="diff" id="swDiff"></div>
+                </div>
+              </div>
+              </div>
+
+            </div>
+
+            <div class="cgh">流程判断</div>
+            <div class="srow">
+              <div class="t"><div class="n">流程<span class="dep2">扫描</span><span class="mem m1">内存 小</span></div>
+                <div class="d">vtable 扫描 → 现在是在选曲还是对局中；决定叠加层显示哪一套</div></div>
+              <div class="sw on" data-sw data-collect="flow"></div>
+            </div>
+
+            <div class="cgh">SCORE 卡</div>
+            <div class="srow" id="rowScoreCard">
+              <div class="t"><div class="n">显示 SCORE 卡<span class="mem m0">内存 无</span></div><div class="d">整张分数卡（分数/评级/徽章/连击）</div></div>
+              <div class="sw on" data-sw id="swScoreCard"></div>
+            </div>
+            <div class="cg" id="gScore">
+            <div class="srow">
+              <div class="t"><div class="n">分数<span class="dep2">hook</span><span class="mem m0">内存 极小</span></div><div class="d">0x7B2E5B 捕获写入值 → 本局分数、最高分</div></div>
+              <div class="sw on" data-sw data-collect="score"></div>
+            </div>
+            <div class="subcfg" id="rowScoreMode">
+              <span class="sl">显示计分方式</span>
+              <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
+              <span class="hint">就是 SCORE 右上角那个 +/−</span>
+            </div>
+            <div class="srow" id="rowScoreRank">
+              <div class="t"><div class="n">显示评级<span class="mem m0">内存 无</span></div><div class="d">靠分数算出 S / SS / SSS</div></div>
+              <div class="sw on" data-sw id="swRank"></div>
+            </div>
+            <div class="srow" id="rowBadge">
+              <div class="t"><div class="n">显示达成徽章<span class="mem m0">内存 无</span></div><div class="d">按判定数算出 ALL JUSTICE / FULL COMBO，显示在 SCORE 卡里</div></div>
+              <div class="sw on" data-sw id="swBadge"></div>
+            </div>
+            <div class="srow">
+              <div class="t"><div class="n">连击<span class="dep2">hook</span><span class="dep2">可选</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">0x7B81F6 捕获 COMBO / MAX COMBO</div></div>
+              <div class="sw" data-sw id="swCombo"></div>
+            </div>
+
+            </div>
+            <div class="cgh">JUDGE 卡</div>
+            <div class="srow" id="rowJudgeCard">
+              <div class="t"><div class="n">显示 JUDGE 卡<span class="mem m0">内存 无</span></div><div class="d">整张判定卡（四个判定数/判定条/快慢）</div></div>
+              <div class="sw on" data-sw id="swJudgeCard"></div>
+            </div>
+            <div class="cg" id="gJudge">
+            <div class="srow">
+              <div class="t"><div class="n">判定数<span class="dep2">读取</span><span class="mem m0">内存 极小</span></div><div class="d">读 UI 文本对象 → 四类判定计数、判定条</div></div>
+              <div class="sw on" data-sw data-collect="judge"></div>
+            </div>
+            <div class="srow">
+              <div class="t"><div class="n">快慢<span class="dep2">hook</span><span class="dep2">可选</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">EARLY / LATE 的 inline hook 0x7B2E1D → 柱子与数字</div></div>
+              <span class="eff">重启生效</span><div class="sw on" data-sw id="swFastLate"></div>
+            </div>
+
+            </div>
+            <div class="cgh">点歌板</div>
+            <div class="srow" id="rowQueueCard">
+              <div class="t"><div class="n">显示点歌卡<span class="mem m0">内存 无</span></div><div class="d">叠加层里是否出现观众点歌队列</div></div>
+              <div class="sw on" data-sw id="swQueue"></div>
+            </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card phcard" id="cardPhone">
+          <div class="card-h">手机与网络</div>
+
+          <div class="phsplit">
+            <div class="phwrap">
+              <div class="phqr" id="phQr"></div>
+              <div class="phin">
+                <div class="phcode" id="phCode">------</div>
+                <div class="phurl" id="phUrl">http://192.168.x.x:8770/pair?k=…</div>
+                <div class="phrow"><span class="dot"></span><span id="phState">等待手机连接</span>
+                  <button class="sm" id="phRotate" style="margin-left:10px">重新生成</button></div>
+                <div class="phoff" id="phOff">计分板未开启 · 先打开「插件」和「计分板」才能给手机授权</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="phnet">
+            <div class="t"><div class="n">允许手机 / 局域网访问<span class="mem m1">内存 小</span></div>
+              <div class="d">关闭时只有本机能看叠层；打开后手机扫码才连得上</div></div>
+            <span class="eff">重启生效</span><div class="sw" data-sw></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ③ 直播 -->
+      <section id="pg-live">
+        <!-- 顶部：总开关（开关在最上面，下面所有控制行受它锁定） -->
+            <div class="card">
+              <div class="card-h">直播互动</div>
+              <div class="srow master" id="mLive" data-row><div class="t"><div class="n">启用直播互动</div>
+                <div class="d">关掉后所有平台一起断开</div></div>
+                <div class="sw on"></div></div>
+              <div class="mgroup" id="gLive">
+                <div class="hint">总开关关掉时，上面的接收弹幕 / 允许发送 / 点歌队列三行会一起锁住。</div>
+              </div>
+            </div>
+
+        <!-- 第一行：左列「弹幕预览 + 发送」，右列「点歌卡」跨两行 -->
+        <div class="cols live-top">
+          <div class="card chatcard">
+            <div class="card-h">弹幕栏</div>
+            <div class="pvwwide" id="pvwChat">
+              <iframe data-src="../web/chat.html?demo=1" scrolling="no"></iframe>
+            </div>
+          </div>
+
+          <div class="card queuecard">
+            <div class="card-h">点歌卡</div>
+            <div class="qprev">
+              <div class="qhead"><span>点歌队列</span><span class="qcnt">3 / 12</span></div>
+              <div class="qrow"><span class="qi">1</span><span class="qm">天火明命</span>
+                <span class="qd m">MASTER</span><span class="qc">14.5</span><span class="qu">小星星</span></div>
+              <div class="qrow"><span class="qi">2</span><span class="qm">World Vanquisher</span>
+                <span class="qd e">EXPERT</span><span class="qc">13.9</span><span class="qu">player_one</span></div>
+              <div class="qrow"><span class="qi">3</span><span class="qm">Grievous Lady</span>
+                <span class="qd m">MASTER</span><span class="qc">14.7</span><span class="qu">夜猫</span></div>
+            </div>
+          </div>
+
+          <div class="card sendcard">
+            <div class="card-h">发送弹幕</div>
+            <div class="sendbar">
+              <input class="send-in" id="sendIn" type="text" placeholder="说点什么…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+              <div class="sendto" id="sendTo">
+                <button class="sendto-btn" id="sendToBtn" type="button">
+                  <span class="sendto-t" id="sendToTxt">发送到 Twitch</span><span class="caret">▾</span>
+                </button>
+                <div class="sendto-menu" id="sendToMenu">
+                  <button type="button" data-plat="bili"><span class="plat bl">B</span>B站</button>
+                  <button type="button" data-plat="twitch"><span class="plat tw">T</span>Twitch</button>
+                  <button type="button" data-plat="all">全部平台</button>
+                </div>
+              </div>
+              <button class="send-go" id="sendGo" type="button">发送</button>
+            </div>
+            <div class="hint" id="sendHint">Enter 发送 · 下拉选平台 · 被拒时这里显示平台给的原因</div>
+          </div>
+        </div>
+
+        <!-- 第三行：平台 -->
+        <div class="cols">
+<div class="card plat-card">
+            <div class="card-h">弹幕平台
+              <div class="plat-tabs" id="platTabs">
+                <button type="button" class="on" data-plat="bili"><span class="plat bl">B</span>B站</button>
+                <button type="button" data-plat="twitch"><span class="plat tw">T</span>Twitch</button>
+              </div>
+            </div>
+
+            <div class="ppane on" id="pane-bili">
+              <div class="dm-item">
+                <div class="dm-hd">
+                  <span class="dm-n">直播间</span>
+                  <span class="dm-st"><span class="dm-dot" id="biliConnDot"></span><span id="biliConnText">未设置</span></span>
+                </div>
+                <div class="dm-ctl">
+                  <input type="text" id="biliRoom" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="直播间号，如 12345678">
+                  <button class="pri sm" id="biliSave">连接</button>
+                </div>
+                <details class="dm-help">
+                  <summary>房间号在哪看</summary>
+                  <ol>
+                    <li>电脑打开 <code>live.bilibili.com</code>，地址栏里 <code>live.bilibili.com/12345678</code> 最后那串数字就是房间号。</li>
+                    <li>手机 App：我的 → 直播中心 → 我的直播间 → 分享，链接末尾同样是房间号。</li>
+                    <li>填自己的 UID 也行，启动器会自动换成真实房间号。</li>
+                  </ol>
+                </details>
+              </div>
+
+              <div class="dm-item">
+                <div class="dm-hd">
+                  <span class="dm-n">登录身份</span>
+                  <span class="dm-st"><span class="dm-dot" id="biliAccDot"></span><span id="biliAccText">未登录</span></span>
+                </div>
+                <div class="dm-ctl">
+                  <button class="pri sm" id="biliQrBtn">扫码登录</button>
+                  <button class="sm ghost" id="biliLogout" hidden>清除</button>
+                </div>
+                <div class="dm-qr" id="biliQr" hidden></div>
+                <details class="dm-help">
+                  <summary>为什么这里没有账号密码框</summary>
+                  <ol>
+                    <li>点「扫码登录」，手机 B 站 App 右上角「扫一扫」，手机上点确认即可。</li>
+                    <li>B 站只回一张登录凭证，落在 <code>%LOCALAPPDATA%\ChunithmBililiveKit\auth.txt</code>，屏幕和日志里都不出现内容。</li>
+                    <li>不登录也能收弹幕，只是昵称被打码成 <code>时***</code>；要发弹幕、删歌才需要登录。</li>
+                  </ol>
+                </details>
+              </div>
+
+              <div class="dm-cap">
+                <span class="dm-c" id="biliCapRecv">— 收弹幕</span>
+                <span class="dm-c" id="biliCapSend">— 发弹幕</span>
+              </div>
+            </div>
+
+            <div class="ppane" id="pane-twitch">
+              <div class="dm-item">
+                <div class="dm-hd">
+                  <span class="dm-n">频道</span>
+                  <span class="dm-st"><span class="dm-dot" id="twConnDot"></span><span id="twConnText">未设置</span></span>
+                </div>
+                <div class="dm-ctl">
+                  <input type="text" id="twChannel" autocomplete="off" spellcheck="false" placeholder="频道名，全小写，不带 #">
+                  <button class="pri sm" id="twSave">连接</button>
+                </div>
+                <details class="dm-help">
+                  <summary>频道名在哪看</summary>
+                  <ol>
+                    <li>打开频道页 <code>twitch.tv/你的名字</code>，斜杠后面那一串就是频道名。</li>
+                    <li>必须全小写，不带 <code>#</code>、不带 <code>@</code>；贴了我也会自动整理。</li>
+                    <li>不填频道名就一条弹幕也收不到。</li>
+                  </ol>
+                </details>
+              </div>
+
+              <div class="dm-item">
+                <div class="dm-hd">
+                  <span class="dm-n">授权</span>
+                  <span class="dm-st"><span class="dm-dot" id="twAccDot"></span><span id="twAccText">游客</span></span>
+                </div>
+                <div class="dm-ctl">
+                  <button class="sm ghost" id="twTokenBtn">填入令牌</button>
+                  <button class="sm ghost" id="twLogout" hidden>清除</button>
+                </div>
+                <div class="dm-token" id="twTokenBox" hidden>
+                  <input type="password" id="twToken" autocomplete="new-password" spellcheck="false" placeholder="粘贴 Access Token">
+                  <button class="pri sm" id="twApply">保存</button>
+                  <button class="sm ghost" id="twCancel">取消</button>
+                </div>
+                <details class="dm-help">
+                  <summary>令牌是什么、从哪拿</summary>
+                  <ol>
+                    <li>浏览器打开 <code>twitchtokengenerator.com</code>，选 <b>Custom Scope</b>。</li>
+                    <li>勾上 <code>chat:read</code> 和 <code>chat:edit</code>，点 Generate。</li>
+                    <li>复制 <b>Access Token</b>（没有 <code>oauth:</code> 前缀我来补），粘进上面的框，点保存。</li>
+                    <li>只写进 ini 的 <code>[twitch] oauth</code>，界面只显示「已授权」，不回显内容；存完输入框立刻清空。</li>
+                    <li>只收不发完全不用管这一栏，游客模式也能收全量弹幕。</li>
+                  </ol>
+                </details>
+              </div>
+
+              <div class="dm-cap">
+                <span class="dm-c" id="twCapRecv">— 收弹幕</span>
+                <span class="dm-c" id="twCapSend">— 发弹幕</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h">细节开关</div>
+            <div class="ctlgrp">弹幕</div>
+            <div class="srow" id="rowDm" data-row><div class="t"><div class="n">接收弹幕</div><div class="d">按 ini 的 platform 连对应平台</div></div><span class="eff">即时生效</span><div class="sw on"></div></div>
+            <div class="srow" id="rowSend" data-row><div class="t"><div class="n">允许网页发弹幕</div><div class="d">B站要扫码 · Twitch 要 token</div></div><span class="eff">重启生效</span><div class="sw"></div></div>
+            <div class="srow" id="rowPlat" data-flag="chat_plat" data-row><div class="t"><div class="n">平台角标</div><div class="d">预览里的 B / T 小徽章</div></div><span class="eff">预览</span><div class="sw on"></div></div>
+            <div class="srow" id="rowChatUser" data-flag="chat_user" data-row><div class="t"><div class="n">昵称</div><div class="d">弹幕前面的用户名</div></div><span class="eff">预览</span><div class="sw on"></div></div>
+            <div class="srow" id="rowChatTime" data-flag="chat_time" data-row><div class="t"><div class="n">发送时间</div><div class="d">每条右边的时间（时:分:秒）</div></div><span class="eff">预览</span><div class="sw on"></div></div>
+            <div class="ctlgrp">点歌</div>
+            <div class="srow" id="rowSong" data-row><div class="t"><div class="n">点歌功能</div><div class="d">关掉后没人能点歌，叠层也不显示点歌卡</div></div><span class="eff">即时生效</span><div class="sw on"></div></div>
+            <div class="srow" id="rowLimitPerUser" data-row><div class="t"><div class="n">限制每人点歌</div><div class="d">关掉 = 谁都能点，不按人计数</div></div><span class="eff">即时生效</span><div class="sw"></div></div>
+            <div class="srow" id="rowMaxPerUser" data-row><div class="t"><div class="n">每人最多</div><div class="d">同时排队的首数</div></div><span class="eff"><input class="num-in" id="maxPerUserIn" type="number" min="1" max="9" step="1" value="2" disabled> 首</span></div>
+            <div class="srow" id="rowQArt" data-flag="queue_art" data-row><div class="t"><div class="n">曲绘</div><div class="d">预览里的封面图</div></div><span class="eff">预览</span><div class="sw on"></div></div>
+            <div class="srow" id="rowQDiff" data-flag="queue_diff" data-row><div class="t"><div class="n">难度标签</div><div class="d">MASTER / ULTIMA 那行小字</div></div><span class="eff">预览</span><div class="sw on"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ④ 小人 -->
+      <section id="pg-mascot">
+        <div class="mascot-wrap">
+          <div class="card" style="margin:0">
+            <div class="card-h">皮肤</div>
+            <div class="skins" id="skins"></div>
+            <div class="warnline">
+              只添加你要用的那个源。没添加的皮肤不会被加载，不占显存。
+            </div>
+            <div class="row" style="margin-top:10px">
+              <button class="sm">重新扫描素材</button>
+              <button class="sm ghost">打开裁剪器</button>
+              <span class="hint" style="margin-left:auto">素材目录 web\mascot_*.webp</span>
+            </div>
+          </div>
+
+          <div class="side">
+            <div class="big"><i id="bigThumb"></i></div>
+            <div style="font-weight:700;font-size:13px;margin-bottom:8px" id="sideName">act01</div>
+            <div class="kv">
+              <span>帧数</span><b id="kFrames">8</b>
+              <span>尺寸</span><b id="kSize">480 × 480</b>
+              <span>循环</span><b id="kLoop">2 拍</b>
+            </div>
+            <div class="slider">
+              <span class="hint">缩放</span>
+              <input type="range" id="scale" min="0.2" max="1.6" step="0.05" value="0.4">
+              <b style="font-size:11.5px" id="scaleV">0.40</b>
+            </div>
+            <div class="codebox" id="obsUrl"></div>
+            <div class="row" style="margin-top:9px">
+              <button class="pri sm" style="flex:1">复制 OBS 源地址</button>
+              <button class="sm">试播</button>
+            </div>
+            <div class="hint" style="margin-top:9px">浏览器源尺寸 <b id="pxSize" style="color:var(--ink)">192 × 192</b></div>
+          </div>
+        </div>
+
+        <div class="cols" style="margin-top:10px">
+          <div class="card">
+            <div class="card-h">播放方式</div>
+            <div class="srow master" id="mMascot" data-row><div class="t"><div class="n">启用小人律动</div>
+              <div class="d">关闭后小人源停止跟随，OBS 里可留空不占显存</div></div>
+              <div class="sw on"></div></div>
+            <div class="mgroup" id="gMascot">
+            <div class="srow"><div class="t"><div class="n">跟随 BPM 律动</div><div class="d">按谱面分段 BPM 播放，变速曲会自动跟着变快变慢。</div></div><span class="eff">即时生效</span><div class="sw on" data-sw></div></div>
+            <div class="srow"><div class="t"><div class="n">平时按原速播放</div><div class="d">关掉律动后按素材原始帧速循环，不跟随歌曲。</div></div><span class="eff">即时生效</span><div class="sw" data-sw></div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h">循环与对齐</div>
+            <div class="row"><label class="k">循环拍数</label>
+              <input type="number" value="2" style="max-width:90px">
+              <span class="hint">留空 = 用素材自带（当前 2 拍）</span></div>
+            <div class="row"><label class="k">时间偏移</label>
+              <input type="number" value="0" style="max-width:90px">
+              <span class="hint">ms · 感觉早/晚就微调这个</span></div>
+            <div class="row"><label class="k">速度校正</label>
+              <div class="sw" data-sw></div>
+              <span class="hint">×1.0007，补偿音频比谱面慢的那一点</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ⑥ 插件设置：参数表 ---------- -->
+      <section id="pg-plugin">
+        <div class="card" id="profCard">
+          <div class="card-h">配置档案</div>
+          <div class="prof on">
+            <div>
+              <div class="nm">直播<span class="pill" style="background:#f2fbf7;color:#0d7a55;border-color:#c8e8da">当前</span></div>
+              <div class="sm">弹幕 ON · 点歌 ON · 容量 12 · 仅本机 · 8770</div>
+            </div>
+            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
+          </div>
+          <div class="prof">
+            <div><div class="nm">调试</div>
+              <div class="sm">弹幕 OFF · 点歌 OFF · demo 1 · 日志 DEBUG · 8771</div></div>
+            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
+          </div>
+          <div class="prof">
+            <div><div class="nm">离线演示</div>
+              <div class="sm">demo 1 · poll 16ms · 无弹幕 · 8770</div></div>
+            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <input type="text" placeholder="新档案名称">
+            <button class="sm">保存当前为新档案</button>
+          </div>
+          <div class="hint" style="margin-top:7px">应用档案会覆盖 ini，需重启游戏生效</div>
+        </div>
+        <div id="iniCols">
+        <div class="cols">
+          <div class="card">
+            <div class="card-h">参数</div>
+            <div class="pgh">HTTP / 轮询</div>
+            <div class="prow"><span class="k">httpd.port</span>
+              <input value="8770"><span class="t">int</span><span class="d">HTTP 端口，改完要重启</span></div>
+            <div class="prow"><span class="k">httpd.bind</span>
+              <input value="127.0.0.1"><span class="t">str</span><span class="d">监听地址，局域网要填 0.0.0.0</span></div>
+            <div class="prow"><span class="k">httpd.poll_ms</span>
+              <input value="100"><span class="t">int</span><span class="d">主叠层 /state 轮询间隔，越大越省</span></div>
+            <div class="prow"><span class="k">httpd.chat_poll_ms</span>
+              <input value="1200"><span class="t">int</span><span class="d">弹幕栏轮询间隔</span></div>
+            <div class="prow"><span class="k">httpd.timeout_ms</span>
+              <input value="3000"><span class="t">int</span><span class="d">单次请求超时</span></div>
+            <div class="prow"><span class="k">httpd.keepalive</span>
+              <input value="1"><span class="t">bool</span><span class="d">长连接复用</span></div>
+            <div class="pgh">渲染 / 动画 / 缓存</div>
+            <div class="prow"><span class="k">ui.lite</span>
+              <input value="0"><span class="t">bool</span><span class="d">关掉所有动画（等同 ?lite=1）</span></div>
+            <div class="prow"><span class="k">ui.transition_ms</span>
+              <input value="200"><span class="t">int</span><span class="d">过渡动画时长</span></div>
+            <div class="prow"><span class="k">ui.particles</span>
+              <input value="1"><span class="t">bool</span><span class="d">粒子 / 光效</span></div>
+            <div class="prow"><span class="k">ui.marquee</span>
+              <input value="1"><span class="t">bool</span><span class="d">长曲名跑马灯</span></div>
+            <div class="prow"><span class="k">ui.preview_unload</span>
+              <input value="1"><span class="t">bool</span><span class="d">离开页面卸载预览 iframe</span></div>
+            <div class="prow"><span class="k">cache.jacket_mb</span>
+              <input value="64"><span class="t">int</span><span class="d">曲绘内存缓存</span></div>
+            <div class="prow"><span class="k">cache.meta_ttl_s</span>
+              <input value="600"><span class="t">int</span><span class="d">曲目元数据缓存秒数</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h">更多参数</div>
+            <div class="pgh">弹幕 / 网络</div>
+            <div class="prow"><span class="k">danmaku.platform</span>
+              <input value="bili,twitch"><span class="t">str</span><span class="d">启用哪些弹幕源</span></div>
+            <div class="prow"><span class="k">danmaku.recv_timeout_ms</span>
+              <input value="1500"><span class="t">int</span><span class="d">收包超时，越小越快发现断线</span></div>
+            <div class="prow"><span class="k">danmaku.reconnect_ms</span>
+              <input value="3000"><span class="t">int</span><span class="d">断线重连间隔</span></div>
+            <div class="prow"><span class="k">danmaku.send_gap_ms</span>
+              <input value="1200"><span class="t">int</span><span class="d">发送限速间隔</span></div>
+            <div class="prow"><span class="k">bili.room_id</span>
+              <input value="" placeholder="留空 = 不连接"><span class="t">int</span><span class="d">B站直播间号</span></div>
+            <div class="prow"><span class="k">twitch.channel</span>
+              <input value="" placeholder="留空 = 不连接"><span class="t">str</span><span class="d">Twitch 频道 login</span></div>
+            <div class="pgh">点歌 / 日志</div>
+            <div class="prow"><span class="k">songrequest.capacity</span>
+              <input value="12"><span class="t">int</span><span class="d">队列上限，叠层只显示前 4 张</span></div>
+            <div class="prow"><span class="k">songrequest.owner_uid</span>
+              <input value="" placeholder="留空 = 用登录账号"><span class="t">str</span><span class="d">房主 B站 UID，不排队、可管理</span></div>
+            <div class="prow"><span class="k">twitch.owner</span>
+              <input value="" placeholder="留空 = 用频道本人"><span class="t">str</span><span class="d">房主 Twitch login</span></div>
+            <div class="prow"><span class="k">log.level</span>
+              <input value="2"><span class="t">int</span><span class="d">0 关 / 1 错误 / 2 信息 / 3 调试</span></div>
+            <div class="prow"><span class="k">log.max_kb</span>
+              <input value="2048"><span class="t">int</span><span class="d">单个日志文件上限</span></div>
+            <div class="prow"><span class="k">log.keep</span>
+              <input value="3"><span class="t">int</span><span class="d">轮转保留份数</span></div>
+          <div class="pdiv" style="margin:14px 0 10px"></div>
+          <div class="row">
+            <button class="pri sm">写入 ini</button>
+            <button class="sm">恢复默认</button>
+            <button class="sm ghost">导出 ini</button>
+          </div>
+          <div class="hint" style="margin-top:8px">标「重启」的项要重开游戏，其余即时生效</div>
+          </div>
+        </div>
+        </div>
+
+        <div class="card" id="bakCard">
+          <div class="card-h">ini 备份</div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>今天 09:02 · 保存时自动</span><span class="v">3.1 KB <button class="sm">恢复</button></span></div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>昨天 22:40 · 应用「调试」前</span><span class="v">3.0 KB <button class="sm">恢复</button></span></div>
+          <div class="chk"><span style="color:var(--ink3)">·</span><span>昨天 18:12 · 手动「备份 ini」</span><span class="v">3.1 KB <button class="sm">恢复</button></span></div>
+        </div>
+        <div class="card tight" id="logCard">
+          <div class="row" style="gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--ink2)">
+            <b style="color:var(--ink);font-weight:700">日志与采样</b>
+            <span class="row" style="gap:7px"><div class="sw sw-sm" data-sw></div>调试日志</span>
+            <span class="row" style="gap:6px">采样 <input type="number" value="33" style="width:64px;padding:4px 7px"> ms</span>
+            <span class="row" style="gap:6px">文件 <input type="text" readonly value="chunithm_streamkit.log"
+              style="width:190px;padding:4px 7px;font-size:11px"></span>
+            <span class="hint">当前 2.4 MB</span>
+            <span class="row" style="gap:6px;margin-left:auto">
+              <button class="sm">打开</button><button class="sm ghost">清空</button></span>
+          </div>
+        </div>
+      </section>
+
+
+
+    </div>
+  </div>
+
+
+
+</div>
+
+<script src="../web/qrcode.min.js"></script>
+<script>
+function gotoPage(i){
+  if (i < 0 || i > 6) i = 0;
+  document.querySelectorAll('.rail-item').forEach(function(x){
+    x.classList.toggle('on', +x.dataset.p === i);
+  });
+  document.querySelectorAll('#pages > section').forEach(function(s,j){
+    s.classList.toggle('on', i === j);
+  });
+}
+document.querySelectorAll('.rail-item').forEach(function(el){
+  el.onclick = function(){ gotoPage(+el.dataset.p); };
+});
+document.querySelectorAll('.hub-card').forEach(function(b){
+  b.onclick = function(){ gotoPage(+b.dataset.go); };
+});
+(function(){
+  var m = (location.hash||'').replace(/^#/,'').match(/(\d+)/);
+  if (m) gotoPage(+m[1]);
+})();
+document.querySelectorAll('[data-sw]').forEach(function(s){
+  s.onclick = function(){
+    s.classList.toggle('on');
+    if (s.parentNode.classList.contains('ft')) {
+      s.parentNode.classList.toggle('off', !s.classList.contains('on'));
+    }
+  };
+});
+
+var SKINS = [
+  {name:'act01',frames:8,w:480,h:480,loopBeats:2,sheet:'../web/mascot_act01.webp'},
+  {name:'act02',frames:8,w:480,h:480,loopBeats:2,sheet:'../web/mascot_act02.webp'},
+  {name:'act03',frames:8,w:480,h:480,loopBeats:2,sheet:'../web/mascot_act03.webp'},
+  {name:'act04',frames:8,w:480,h:480,loopBeats:2,sheet:'../web/mascot_act04.webp'},
+  {name:'act05',frames:8,w:480,h:480,loopBeats:2,sheet:'../web/mascot_act05.webp'},
+  {name:'act06',frames:8,w:250,h:250,loopBeats:2,sheet:'../web/mascot_act06.webp'},
+  {name:'alice',frames:4,w:236,h:298,loopBeats:1,sheet:'../web/mascot_alice.webp'},
+  {name:'amiya',frames:27,w:296,h:296,loopBeats:6,sheet:'../web/mascot_amiya.webp'},
+  {name:'kirby',frames:15,w:350,h:305,loopBeats:1,sheet:'../web/mascot_kirby.webp'}
+];
+var grid = document.getElementById('skins');
+var cur = SKINS[0];
+function thumbStyle(s, boxH){
+  var wpx = Math.round(boxH * s.w / s.h);
+  return 'height:'+boxH+'px;width:'+wpx+'px;background-image:url(\''+s.sheet+
+         '\');background-size:auto '+boxH+'px;';
+}
+function render(){
+  grid.innerHTML = '';
+  SKINS.forEach(function(s){
+    var d = document.createElement('div');
+    d.className = 'skin' + (s.name===cur.name ? ' on' : '');
+    d.innerHTML = '<div class="on-tick">✓</div><div class="th"><i style="'+
+      thumbStyle(s,92)+'"></i></div><div class="nm">'+s.name+'</div>'+
+      '<div class="mt">'+s.frames+' 帧 · '+s.w+'×'+s.h+' · '+s.loopBeats+' 拍</div>';
+    d.onclick = function(){ cur = s; render(); paint();
+
+ };
+    grid.appendChild(d);
+  });
+}
+function paint(){
+  document.getElementById('sideName').textContent = cur.name;
+  document.getElementById('kFrames').textContent = cur.frames;
+  document.getElementById('kSize').textContent = cur.w + ' × ' + cur.h;
+  document.getElementById('kLoop').textContent = cur.loopBeats + ' 拍';
+  var bt=document.getElementById('bigThumb'); if(bt) bt.style.cssText = thumbStyle(cur, 148);
+  var k = parseFloat(document.getElementById('scale').value);
+  document.getElementById('scaleV').textContent = k.toFixed(2);
+  document.getElementById('pxSize').textContent =
+    Math.round(cur.w*k) + ' × ' + Math.round(cur.h*k);
+  document.getElementById('obsUrl').textContent =
+    'http://127.0.0.1:8770/mascot.html?skin=' + cur.name + '&scale=' + k;
+}
+document.getElementById('scale').oninput = paint;
+render(); paint();
+var mini = document.querySelector('.mini-mascot .thumb i');
+if (mini) mini.style.cssText = thumbStyle(SKINS[0], 78);
+document.querySelectorAll('.seg button').forEach(function(b){
+  b.onclick = function(){
+    document.querySelectorAll('.seg button').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+  };
+});
+document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
+  b.onclick = function(){ gotoPage(3); };
+});
+// 仪表盘：总开关 + 依赖锁定
+(function(){
+  var master=document.getElementById('masterSw');
+  var mode=document.getElementById('featMode');
+  var score=document.querySelector('.hc-score');
+  var grid=document.getElementById('featCard');
+  if(!master) return;
+
+  var F = {
+    board:   document.getElementById('f-board'),
+    danmaku: document.getElementById('f-danmaku'),
+    song:    document.getElementById('f-song'),
+    mascot:  document.getElementById('f-mascot')
+  };
+  var ON = { danmaku:false, song:true, board:true, mascot:true };
+
+  function sw(card){ return card ? card.querySelector('.sw') : null; }
+  function paintOne(card, on, locked, why){
+    if(!card) return;
+    card.classList.toggle('locked', !!locked);
+    card.title = locked ? (why || '插件未启用') : '';
+    var s = sw(card);
+    if(s){ s.classList.toggle('on', !!on && !locked); }
+  }
+
+  function render(){
+    var m = master.classList.contains('on');
+    grid.classList.toggle('locked', !m);
+    if(mode) mode.textContent = m ? '已加载 · 编辑中' : '纯净模式 · 未加载';
+
+    // 总开关关 → 全部锁定
+    // 演示模式开 → 真实采集类（计分板 / 流程识别）锁定
+    // 弹幕关 → 点歌锁定
+    paintOne(F.board,   ON.board,   !m, '插件未启用');
+    paintOne(F.danmaku, ON.danmaku, !m, '插件未启用');
+    paintOne(F.song,    ON.song,    !m || !ON.danmaku, m ? '需先启用弹幕' : '插件未启用');
+    paintOne(F.mascot,  ON.mascot,  !m, '插件未启用');
+
+    // 推分卡：插件没开就没有数据
+    if(score) score.classList.toggle('locked', !m);
+    ['cardLastRun','cardMem'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el) el.classList.toggle('locked', !m);
+    });
+    var memBar=document.querySelector('#cardMem .bar i');
+    var memBig=document.querySelector('#cardMem .big');
+    if(memBar && memBig){
+      if(m){ memBig.innerHTML='42 <small>MB</small>'; memBar.style.width='72%'; }
+      else { memBig.innerHTML='— <small>MB</small>'; memBar.style.width='0%'; }
+    }
+  }
+
+  function bind(card, key){
+    if(!card) return;
+    card.addEventListener('click', function(e){
+      if(e.target.closest('.sw')){
+        if(card.classList.contains('locked')) return;
+        ON[key] = !ON[key];
+        render();
+        return;
+      }
+      if(card.dataset.go) gotoPage(+card.dataset.go);
+    });
+  }
+  bind(F.board,'board'); bind(F.danmaku,'danmaku'); bind(F.song,'song'); bind(F.mascot,'mascot');
+
+
+  // 注意：[data-sw] 的通用绑定已经负责切换 .on，这里只负责联动，别再 toggle 一次
+  master.addEventListener('click', function(){
+    setTimeout(render, 0);
+  });
+
+  // 状态持久化：刷新后保持上一次的开关组合（有 ?on 参数时以参数为准）
+  var STATE_KEY='csk-feat-state';
+  if (location.search.indexOf('on') >= 0) {
+    master.classList.add('on');
+    if (location.search.indexOf('dm') >= 0) ON.danmaku = true;
+  } else {
+    try{
+      var saved=JSON.parse(localStorage.getItem(STATE_KEY)||'null');
+      if(saved){
+        if(saved.master) master.classList.add('on');
+        Object.keys(ON).forEach(function(k){ if(k in saved) ON[k]=saved[k]; });
+      }
+    }catch(e){}
+  }
+  render();
+
+  // 任何一次变化都记下来
+  function persist(){
+    try{
+      var st={master:master.classList.contains('on')};
+      Object.keys(ON).forEach(function(k){ st[k]=ON[k]; });
+      localStorage.setItem(STATE_KEY, JSON.stringify(st));
+    }catch(e){}
+  }
+  document.addEventListener('click', function(ev){
+    if(ev.target.closest('#featCard') || ev.target.id==='masterSw') setTimeout(persist, 0);
+  }, true);
+})();
+// 计分板预览缩放
+(function(){
+  var pvw=document.getElementById('pvw'), frame=document.getElementById('pvframe');
+  if(!pvw||!frame) return;
+  var W=560,H=1080;
+  function fit(){
+    var box=pvw.getBoundingClientRect();
+    if(box.width<10||box.height<10) return;
+    var k=Math.min(box.width/W, box.height/H);
+    frame.style.width=W+'px'; frame.style.height=H+'px';
+    frame.style.transform='scale('+k+')';
+    frame.style.left=Math.max(0,(box.width-W*k)/2)+'px';
+    frame.style.top=Math.max(0,(box.height-H*k)/2)+'px';
+  }
+  addEventListener('resize', fit);
+  if(window.ResizeObserver){ new ResizeObserver(fit).observe(pvw); }   // 容器尺寸变了就重算
+  frame.addEventListener('load', fit);
+  setTimeout(fit,50); setTimeout(fit,300);
+})();
+
+// 弹幕栏预览缩放
+(function(){
+  var box=document.getElementById('pvwChat'); if(!box) return;
+  var f=box.querySelector('iframe'), W=480,H=720;
+  function fit(){
+    var r=box.getBoundingClientRect();
+    if(r.width<10 || r.height<10) return;      // 页面隐藏时盒宽为 0，别把 scale 算成 0
+    // 按容器实高等比缩放：弹幕页自己会把卡片拉满这个框，
+    // 不再固定 720 高然后裁掉（裁掉就会在下面露出棋盘格）
+    var k=r.width/W;
+    H=Math.max(120, Math.round(r.height/k));
+    f.style.width=W+'px'; f.style.height=H+'px';
+    f.style.transform='scale('+k+')';
+    f.style.transformOrigin='0 0';
+    f.style.left='0';
+    f.style.top='0';
+  }
+  // 懒加载完成后、切页后、窗口变化后都要重算，否则从侧栏点进来会是 0×0
+  if(f) f.addEventListener('load', function(){ fit(); setTimeout(fit,60); });
+  addEventListener('resize', fit);
+  document.querySelectorAll('.rail-item').forEach(function(el){
+    el.addEventListener('click', function(){ setTimeout(fit,60); setTimeout(fit,260); });
+  });
+  setTimeout(fit,50); setTimeout(fit,300);
+})();
+
+// 直播页：弹幕 → 网页发弹幕 / 点歌 → 对局点歌卡 依赖锁
+(function(){
+  var dm=document.getElementById('rowDm');
+  if(!dm) return;
+  var send=document.getElementById('rowSend'), song=document.getElementById('rowSong');
+  function swOf(el){ return el ? el.querySelector('.sw') : null; }
+  function on(el){ var s=swOf(el); return !!(s && s.classList.contains('on')); }
+  function lock(el,v,why){ if(!el) return; el.classList.toggle('locked', v); el.title = v ? why : ''; }
+  function render(){
+    var dmOn=on(dm), songOn=on(song);
+    lock(send, !dmOn, '需先启用接收弹幕');
+    lock(song, !dmOn, '需先启用接收弹幕');
+  }
+  [dm,send,song].forEach(function(el){
+    if(!el) return;
+    el.addEventListener('click', function(e){
+      if(el.classList.contains('locked')) return;
+      var s=swOf(el);
+      if(s){ s.classList.toggle('on'); render(); }
+    });
+  });
+  render();
+})();
+
+
+
+// 页面级总开关 → 组内全部锁定
+(function(){
+  var MAP=[['mBoard','gBoard'],['mLive','gLive'],['mMascot','gMascot']];
+  function sw(el){ return el.querySelector('.sw'); }
+  function apply(){
+    var plugin=document.getElementById('masterSw');
+    var off = plugin && !plugin.classList.contains('on');
+    MAP.forEach(function(pair){
+      var m=document.getElementById(pair[0]), g=document.getElementById(pair[1]);
+      if(!m) return;
+      var on=sw(m).classList.contains('on');
+      m.classList.toggle('locked', !!off);
+      if(g) g.classList.toggle('locked', !on || !!off);
+    });
+  }
+  MAP.forEach(function(pair){
+    var m=document.getElementById(pair[0]); if(!m) return;
+    m.addEventListener('click', function(e){
+      if(m.classList.contains('locked')) return;
+      sw(m).classList.toggle('on');
+      apply();
+    });
+  });
+  var plugin=document.getElementById('masterSw');
+  if(plugin) plugin.addEventListener('click', function(){ setTimeout(apply,0); });
+  apply();
+})();
+
+// 游戏本体参数：模式切换（预设 / 自定义） + 全参数编辑
+(function(){
+  var PINS_KEY='csk-seg-pins', MODE_KEY='csk-seg-mode';
+  var DEFAULTS=['gfx.windowed','gfx.framed','gfx.monitor','dns.default','netenv.enable',
+                'keychip.id','gpio.dipsw1','gpio.dipsw2','chuniio.path','aime.enable',
+                'io3.test','io3.coin','io3.ir'];
+  var CUSTOM='__custom__';
+  var pinned=[]; try{ pinned=JSON.parse(localStorage.getItem(PINS_KEY))||DEFAULTS; }catch(e){ pinned=DEFAULTS; }
+  var mode=CUSTOM; try{ mode=localStorage.getItem(MODE_KEY)||CUSTOM; }catch(e){}
+  var data=null, dirty={}, presets={};
+
+  var grid=document.getElementById('stPinned');
+  var listEl=document.getElementById('stList');
+  var modal=document.getElementById('stModal');
+  var msg=document.getElementById('stMsg');
+  if(!grid) return;
+
+  // 可枚举参数：值 -> 说明（值原样写回 ini，说明只做备注）
+  var OPTIONS = {
+    'chuniio.path': [
+      ['chuniio.dll','默认 chuniio'], ['yubideck.dll','YubiDeck'], ['tasoller.dll','TASOLLER'],
+      ['tasoller_plus.dll','TASOLLER PLUS'], ['brokenithm.dll','Brokenithm'],
+      ['chuniio-mux.dll','合并多个 IO']
+    ],
+    'aimeio.path': [
+      ['aimeio.dll','默认 aimeio'], ['aimeio_yubideck.dll','YubiDeck (DASI)'],
+      ['aimeio_hinata.dll','HINATA Aimeio']
+    ],
+    'gpio.dipsw1': [['0','NetInstall 客户端'],['1','NetInstall 服务端']],
+    'gpio.dipsw2': [['0','120 fps'],['1','60 fps']],
+    'gpio.dipsw3': [['0','SP 读卡器'],['1','CVT 读卡器']],
+    'gfx.windowed': [['0','全屏'],['1','窗口']],
+    'gfx.framed': [['0','无边框'],['1','带边框']],
+    'netenv.enable': [['0','关闭'],['1','开启']],
+    'aime.enable': [['0','串口读卡器（COM）'],['1','虚拟卡 / 自定义 aimeio']],
+    'zhousensor.real_aime': [['0','虚拟卡号'],['1','真实卡号']],
+    'zhousensor.real_led': [['0','不接管'],['1','游戏控制 LED']],
+    'ir.enable': [['0','关闭'],['1','启用']],
+    'slider.enable': [['0','关闭'],['1','启用']]
+  };
+
+  // Windows 虚拟键码 → 名字（只收录常用的）
+  var VK = {0x08:'Backspace',0x09:'Tab',0x0D:'Enter',0x10:'Shift',0x11:'Ctrl',0x12:'Alt',
+    0x13:'Pause',0x1B:'Esc',0x20:'Space',0x21:'PageUp',0x22:'PageDown',0x23:'End',0x24:'Home',
+    0x25:'←',0x26:'↑',0x27:'→',0x28:'↓',0x2D:'Insert',0x2E:'Delete',
+    0x30:'0',0x31:'1',0x32:'2',0x33:'3',0x34:'4',0x35:'5',0x36:'6',0x37:'7',0x38:'8',0x39:'9',
+    0x41:'A',0x42:'B',0x43:'C',0x44:'D',0x45:'E',0x46:'F',0x47:'G',0x48:'H',0x49:'I',0x4A:'J',
+    0x4B:'K',0x4C:'L',0x4D:'M',0x4E:'N',0x4F:'O',0x50:'P',0x51:'Q',0x52:'R',0x53:'S',0x54:'T',
+    0x55:'U',0x56:'V',0x57:'W',0x58:'X',0x59:'Y',0x5A:'Z',
+    0x60:'小键盘 0',0x61:'小键盘 1',0x62:'小键盘 2',0x63:'小键盘 3',0x64:'小键盘 4',
+    0x65:'小键盘 5',0x66:'小键盘 6',0x67:'小键盘 7',0x68:'小键盘 8',0x69:'小键盘 9',
+    0x6A:'小键盘 *',0x6B:'小键盘 +',0x6D:'小键盘 -',0x6E:'小键盘 .',0x6F:'小键盘 /',
+    0x90:'NumLock',0x91:'ScrollLock',0xBA:';',0xBB:'=',0xBC:',',0xBD:'-',0xBE:'.',0xBF:'/',
+    0xC0:'`',0xDB:'[',0xDC:'\\',0xDD:']',0xDE:"'"};
+  for(var i=0;i<12;i++){ VK[0x70+i]='F'+(i+1); }
+  for(var j=0;j<12;j++){ VK[0x7B+j]='F'+(13+j); }
+
+  function isVkKey(full){
+    return full.indexOf('io3.')===0 || full.indexOf('ir.ir')===0 || full.indexOf('slider.cell')===0;
+  }
+  function vkName(v){
+    var n = /^0x[0-9a-f]+$/i.test(v) ? parseInt(v,16) : parseInt(v,10);
+    return VK[n] || ('键码 '+n);
+  }
+
+  function options(full, cur){
+    var list=(OPTIONS[full]||[]).slice();
+    if(!list.length) return null;
+    var has=list.some(function(p){return p[0]===cur;});
+    if(!has && cur!=='') list.push([cur, '当前值']);
+    return list;
+  }
+
+  // 统一控件：枚举→单选（显示原值）；io3 等键位→按键捕获；其他→输入框
+  function control(full, value, onChange){
+    var opts=options(full, value);
+    if(opts){
+      var wrap=document.createElement('div'); wrap.className='optwrap';
+      var seg=document.createElement('div'); seg.className='seg-mini';
+      opts.forEach(function(p){
+        var b=document.createElement('button');
+        b.type='button';
+        b.className=(p[0]===value?'on':'');
+        b.textContent=p[0];
+        b.title=p[1];
+        b.onclick=function(){
+          [].forEach.call(seg.children,function(x){x.classList.remove('on');});
+          b.classList.add('on'); onChange(p[0]);
+        };
+        seg.appendChild(b);
+      });
+      var hint=document.createElement('div'); hint.className='optnote';
+      hint.textContent=opts.map(function(p){return p[0]+' = '+p[1];}).join(' · ');
+      wrap.appendChild(seg); wrap.appendChild(hint);
+      return wrap;
+    }
+    if(isVkKey(full)){
+      var box=document.createElement('div'); box.className='vkin';
+      var inp=document.createElement('input');
+      inp.type='text'; inp.readOnly=true; inp.className='mvin';
+      inp.value=value;
+      var nm=document.createElement('span'); nm.className='vknm'; nm.textContent=vkName(value);
+      inp.onfocus=function(){ inp.value='按下按键…'; inp.classList.add('wait'); };
+      inp.onblur=function(){ inp.value=inp.dataset.v||value; inp.classList.remove('wait'); };
+      inp.onkeydown=function(ev){
+        ev.preventDefault(); ev.stopPropagation();
+        if(ev.key==='Escape'){ inp.blur(); return; }
+        var code=ev.keyCode||ev.which;
+        var hex='0x'+code.toString(16).toUpperCase();
+        inp.value=hex; inp.dataset.v=hex;
+        nm.textContent=VK[code]||('键码 '+code);
+        onChange(hex);
+        inp.blur();
+      };
+      box.appendChild(inp); box.appendChild(nm);
+      return box;
+    }
+    var t=document.createElement('input');
+    t.type='text'; t.value=value; t.className='mvin';
+    t.oninput=function(){ onChange(t.value); };
+    return t;
+  }
+
+  function flat(){
+    var out=[];
+    if(!data) return out;
+    data.sections.forEach(function(sec){
+      sec.keys.forEach(function(it){ out.push({sec:sec.name, key:it.key, value:it.value,
+        comment:it.comment||'', full:sec.name+'.'+it.key}); });
+    });
+    return out;
+  }
+  function find(full){ return flat().filter(function(x){return x.full===full;})[0]; }
+  function isBool(v){ return v==='0'||v==='1'; }
+  function setMsg(t){ var m=document.getElementById('stMsg'); if(m) m.textContent=t; }
+  function setMode(m){ mode=m; try{ localStorage.setItem(MODE_KEY,m); }catch(e){}
+    renderModeBar(); renderPinned();
+    if(modal && modal.classList.contains('on')){ renderModalMeta(); renderList(); } }
+
+  /* ---------- 卡片：模式下拉 ---------- */
+  function renderModeBar(){
+    var sel=document.getElementById('stMode'); if(!sel) return;
+    sel.innerHTML='';
+    Object.keys(presets).sort().forEach(function(n){
+      var o=document.createElement('option'); o.value=n; o.textContent=n;
+      if(mode===n) o.selected=true;
+      sel.appendChild(o);
+    });
+    var c=document.createElement('option'); c.value=CUSTOM; c.textContent='自定义';
+    if(mode===CUSTOM) c.selected=true;
+    sel.appendChild(c);
+  }
+
+  /* ---------- 卡片：外置项 ---------- */
+  function renderPinned(){
+    if(!data){ grid.innerHTML='<div class="hint">读取失败</div>'; return; }
+    grid.innerHTML='';
+    var list = (mode===CUSTOM) ? pinned : (presets[mode] ? Object.keys(presets[mode]) : pinned);
+    var bySec={};
+    list.forEach(function(full){
+      var it=find(full); if(!it) return;
+      (bySec[it.sec]=bySec[it.sec]||[]).push(it);
+    });
+    var any=false;
+    Object.keys(bySec).forEach(function(sec){
+      any=true;
+      var g=document.createElement('div'); g.className='stgroup';
+      var gh=document.createElement('div'); gh.className='gh'; gh.textContent='['+sec+']';
+      g.appendChild(gh);
+      bySec[sec].forEach(function(it){
+        var row=document.createElement('div'); row.className='strow2';
+        var nm=document.createElement('span'); nm.className='sn'; nm.textContent=it.key;
+        if(it.comment){ nm.title=it.comment; }
+        var inf=document.createElement('span'); inf.className='si'; inf.textContent='i';
+        if(it.comment){ inf.title=it.comment; } else { inf.style.visibility='hidden'; }
+        row.appendChild(nm); row.appendChild(inf);
+        var val=(it.full in dirty)?dirty[it.full]:it.value;
+        row.appendChild(control(it.full, val, function(v){ dirty[it.full]=v; markDirty(); }));
+        g.appendChild(row);
+      });
+      grid.appendChild(g);
+    });
+    if(!any) grid.innerHTML='<div class="hint">当前模式下没有要显示的参数</div>';
+  }
+  function markDirty(){
+    var el=document.getElementById('stDirty');
+    var n=Object.keys(dirty).length;
+    if(el) el.textContent = n ? (n+' 项未保存') : '';
+    if(el) el.classList.toggle('on', n>0);
+  }
+
+  /* ---------- 入口：全参数编辑器 ---------- */
+  function renderList(){
+    var q=(document.getElementById('stSearch').value||'').toLowerCase();
+    listEl.innerHTML='';
+    data.sections.forEach(function(sec){
+      var keys=sec.keys.filter(function(it){
+        var full=sec.name+'.'+it.key;
+        return !q || full.toLowerCase().indexOf(q)>=0 ||
+               (it.comment||'').toLowerCase().indexOf(q)>=0;
+      });
+      if(!keys.length) return;
+      var hd=document.createElement('div'); hd.className='modal-sec'; hd.textContent='['+sec.name+']';
+      listEl.appendChild(hd);
+      keys.forEach(function(it){
+        var full=sec.name+'.'+it.key;
+        var r=document.createElement('div'); r.className='modal-row';
+        var cb=document.createElement('input'); cb.type='checkbox';
+        cb.checked=pinned.indexOf(full)>=0;
+        cb.title='标记到卡片外（只在自定义模式生效）';
+        if(mode!==CUSTOM){ cb.disabled=true; cb.style.visibility='hidden'; }
+        cb.onchange=function(){
+          var i=pinned.indexOf(full);
+          if(cb.checked && i<0) pinned.push(full);
+          if(!cb.checked && i>=0) pinned.splice(i,1);
+          try{ localStorage.setItem(PINS_KEY, JSON.stringify(pinned)); }catch(e){}
+          renderPinned();
+        };
+        r.appendChild(cb);
+        var kk=document.createElement('div'); kk.className='mk2';
+        kk.innerHTML='<span class="mk">'+full+'</span>'+
+          (it.comment?'<span class="mc" title="'+it.comment.replace(/"/g,'&quot;')+'">'+it.comment+'</span>':'');
+        r.appendChild(kk);
+        var val=(full in dirty)?dirty[full]:it.value;
+        r.appendChild(control(full, val, function(v){ dirty[full]=v; }));
+        listEl.appendChild(r);
+      });
+    });
+  }
+
+  /* ---------- 预设动作 ---------- */
+  function applyPreset(n){
+    post('/api/segatools/presets',{action:'apply',name:n}).then(function(d){
+      if(d.ok){ dirty={}; setMode(n); setMsg('已切换到「'+n+'」'); load(); }
+      else setMsg('应用失败：'+(d.error||''));
+    });
+  }
+  function renamePreset(n){
+    var v=prompt('重命名为：', n);
+    if(!v || v===n) return;
+    post('/api/segatools/presets',{action:'rename',name:n,new:v}).then(function(d){
+      if(d.ok){ if(mode===n) setMode(v); loadPresets(); }
+      else setMsg('重命名失败：'+(d.error||''));
+    });
+  }
+  function loadPresets(){
+    fetch('/api/segatools/presets',{cache:'no-store'}).then(function(r){return r.json();})
+      .then(function(d){ presets=(d&&d.presets)||{}; renderModeBar(); renderPinned();
+        if(modal && modal.classList.contains('on')) renderModalMeta(); });
+  }
+  function load(){
+    fetch('/api/segatools',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      if(!d.ok){ grid.innerHTML='<div class="hint">'+d.error+'</div>'; return; }
+      data=d; renderPinned();
+      if(modal.classList.contains('on')) renderList();
+    }).catch(function(){ grid.innerHTML='<div class="hint">需要 preview.cmd 提供的本地服务</div>'; });
+  }
+  function post(url,body){
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)}).then(function(r){return r.json();});
+  }
+
+  function renderModalMeta(){
+    var note=document.getElementById('mdNote');
+    note.textContent = (mode===CUSTOM)
+      ? '自定义模式：勾左侧方框可把参数放到卡片外'
+      : '当前是预设模式「'+mode+'」，外置标记不可用；切到「自定义」才能改';
+    var box=document.getElementById('mdPresets'); box.innerHTML='';
+    var names=Object.keys(presets).sort();
+    if(!names.length){ box.innerHTML='<span class="hint">还没有预设，填个名字点「保存预设」</span>'; return; }
+    names.forEach(function(n){
+      var row=document.createElement('div'); row.className='mdp-row';
+      var nm=document.createElement('span'); nm.className='mdp-n'; nm.textContent=n;
+      if(n===mode) nm.innerHTML=n+' <i>当前</i>';
+      var ren=document.createElement('button'); ren.className='btn-pill'; ren.textContent='重命名';
+      ren.onclick=function(){ renamePreset(n); renderModalMeta(); };
+      var del=document.createElement('button'); del.className='btn-pill'; del.textContent='删除';
+      del.onclick=function(){
+        if(!confirm('删除预设「'+n+'」？')) return;
+        post('/api/segatools/presets',{action:'delete',name:n}).then(function(){
+          if(mode===n) setMode(CUSTOM);
+          loadPresets(); renderModalMeta();
+        });
+      };
+      row.appendChild(nm); row.appendChild(ren); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- 事件 ---------- */
+  document.getElementById('stMode').onchange=function(){
+    var v=this.value;
+    if(v===CUSTOM){ setMode(CUSTOM); setMsg(''); return; }
+    applyPreset(v);
+  };
+  document.getElementById('stOpen').onclick=function(){
+    document.getElementById('mdName').value = (mode===CUSTOM)?'':mode;
+    document.getElementById('mdMsg').textContent='';
+    renderModalMeta(); renderList(); modal.classList.add('on');
+  };
+  document.getElementById('stClose').onclick=function(){ modal.classList.remove('on'); };
+  document.getElementById('stSearch').oninput=renderList;
+
+  document.getElementById('mdSave').onclick=function(){
+    var n=document.getElementById('mdName').value.trim();
+    var m=document.getElementById('mdMsg');
+    if(!n){ m.textContent='先填个预设名'; return; }
+    if(presets[n] && !confirm('预设「'+n+'」已存在，覆盖？')) return;
+    // 先把当前编辑的值写进 ini，再把这套快照存成预设
+    post('/api/segatools',{changes:dirty}).then(function(){
+      return post('/api/segatools/presets',{action:'save',name:n});
+    }).then(function(d){
+      if(d && d.ok){
+        dirty={}; m.textContent='已保存预设「'+n+'」';
+        setMode(n); loadPresets(); load();
+      } else m.textContent='保存失败';
+    });
+  };
+
+  document.getElementById('mdApply').onclick=function(){
+    var m=document.getElementById('mdMsg');
+    if(!Object.keys(dirty).length){ m.textContent='没有改动'; return; }
+    post('/api/segatools',{changes:dirty}).then(function(d){
+      if(d.ok){ m.textContent='已写入 ini（'+d.applied.length+' 项）'; dirty={}; load(); }
+      else m.textContent='应用失败：'+(d.error||'');
+    });
+  };
+
+  document.getElementById('stSave').onclick=function(){
+    if(!Object.keys(dirty).length){ setMsg('没有改动'); return; }
+    post('/api/segatools',{changes:dirty}).then(function(d){
+      if(d.ok){ setMsg('已保存 '+d.applied.length+' 项'); dirty={}; load(); }
+      else setMsg('保存失败：'+(d.error||''));
+    });
+  };
+  document.getElementById('stRestore').onclick=function(){
+    if(!confirm('把 segatools.ini.bak 覆盖回 segatools.ini？')) return;
+    post('/api/segatools',{restore:true}).then(function(d){
+      if(d.ok){ setMsg('已还原备份'); load(); }
+      else setMsg('还原失败：'+(d.error||''));
+    });
+  };
+
+  renderModeBar();
+  load(); loadPresets();
+  if (location.search.indexOf('pin') >= 0) {
+    var t=setInterval(function(){ if(data){ clearInterval(t);
+      renderModalMeta(); renderList(); modal.classList.add('on'); } },100);
+  }
+})();
+
+// 显示模式 / 本体补丁 / 打开目录
+(function(){
+  function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
+  function get(url){return fetch(url,{cache:'no-store'}).then(function(r){return r.json();});}
+
+  /* ---- 打开目录 / 定位 ---- */
+  var locate=document.getElementById('stLocate');
+  var pathOk=document.getElementById('stPathOk');
+  if(pathOk) pathOk.onclick=function(){
+    var v=document.getElementById('stPathIn').value.trim();
+    post('/api/segatools/locate',{path:v}).then(function(d){
+      if(d.ok){ locate.hidden=true; window.__stReload && window.__stReload(); }
+      else alert(d.error||'路径无效');
+    });
+  };
+
+  /* ---- 显示模式 ---- */
+  var dmRes=document.getElementById('dmRes'), dmHz=document.getElementById('dmHz');
+  var dmCur=document.getElementById('dmCur'), dmMsg=document.getElementById('dmMsg');
+  var RES=[[1920,1080],[2560,1440],[1280,720],[3840,2160]];
+  function loadDisplay(){
+    if(!dmRes) return;
+    get('/api/display').then(function(d){
+      if(!d.ok){ dmCur.textContent='读取失败'; return; }
+      var c=d.current;
+      dmCur.textContent = c ? (c.width+'×'+c.height+' @'+c.hz+'Hz') : '未知';
+      dmRes.innerHTML='';
+      RES.forEach(function(r){
+        var o=document.createElement('option');
+        o.value=r.join('x'); o.textContent=r[0]+'×'+r[1];
+        if(c && c.width===r[0] && c.height===r[1]) o.selected=true;
+        dmRes.appendChild(o);
+      });
+      fillHz(d.modes||[]);
+      if(window.__cskUiLoad) window.__cskUiLoad();   // 选项填完后恢复记忆值
+    });
+  }
+  function fillHz(modes){
+    if(!dmHz) return;
+    dmHz.innerHTML='';
+    (modes||[]).forEach(function(f){
+      var o=document.createElement('option'); o.value=f; o.textContent=f+' Hz';
+      if(f===120) o.selected=true;
+      dmHz.appendChild(o);
+    });
+    if(!modes||!modes.length){ var o=document.createElement('option'); o.value='60'; o.textContent='60 Hz'; dmHz.appendChild(o); }
+  }
+  if(dmRes) dmRes.onchange=function(){
+    var p=this.value.split('x');
+    get('/api/display?w='+p[0]+'&h='+p[1]).then(function(d){ fillHz(d.modes||[]); });
+  };
+  document.getElementById('dmApply').onclick=function(){
+    var p=dmRes.value.split('x');
+    dmMsg.textContent='切换中…';
+    post('/api/display',{action:'apply',w:+p[0],h:+p[1],hz:+dmHz.value}).then(function(d){
+      dmMsg.textContent = d.ok ? '已切换' : ('失败：'+d.msg);
+      loadDisplay();
+    });
+  };
+  document.getElementById('dmRestore').onclick=function(){
+    post('/api/display',{action:'restore'}).then(function(d){
+      dmMsg.textContent = d.ok ? '已恢复' : ('恢复失败：'+d.msg);
+      loadDisplay();
+    });
+  };
+  var auto=document.getElementById('dmAuto');
+  if(auto) auto.onclick=function(){
+    auto.classList.toggle('on');
+    try{ localStorage.setItem('csk-dm-auto', auto.classList.contains('on')?'1':'0'); }catch(e){}
+  };
+  try{ if(localStorage.getItem('csk-dm-auto')==='0' && auto) auto.classList.remove('on'); }catch(e){}
+
+  /* ---- 本体补丁 ---- */
+  var ptList=document.getElementById('ptList'), ptMsg=document.getElementById('ptMsg');
+  var ptItems=document.getElementById('ptItems');
+  var ptModal=document.getElementById('ptModal');
+  var ptBak=document.getElementById('ptBak');
+  var lastPatch=null, sel={};
+  var DESC={map:'结算后不再播"角色走地图"动画',
+            tracks:'一局默认几首（原版 3；本版本实测 6 稳定）',
+            clamp:'去掉"最多 9 首"的硬限制',
+            total:'不播总分结算屏，奖励照常发放'};
+  var STTXT={on:['已打','ok'],off:['未打',''],mixed:['部分','warn'],
+             unknown:['未知值','warn'],missing:['不兼容','warn']};
+
+  function renderPatch(){
+    if(!lastPatch||!ptList) return;
+    var d=lastPatch;
+    // 摘要卡
+    ptList.innerHTML='';
+    d.items.forEach(function(it){
+      var row=document.createElement('div'); row.className='strow2';
+      var nm=document.createElement('span'); nm.className='sn'; nm.textContent=it.name;
+      var st=STTXT[it.state]||[it.state,''];
+      var b=document.createElement('span'); b.className='ptb '+st[1]; b.textContent=st[0];
+      row.appendChild(nm); row.appendChild(b);
+      ptList.appendChild(row);
+    });
+    // 面板
+    if(ptItems){
+      ptItems.innerHTML='';
+      d.items.forEach(function(it){
+        var row=document.createElement('div'); row.className='ptrow';
+        if(it.state==='missing') row.classList.add('locked');
+        var info=document.createElement('div'); info.className='pti';
+        info.innerHTML='<span class="ptn">'+it.name+'</span>'+
+          '<span class="ptd">'+(DESC[it.key]||'')+'</span>';
+
+        if(it.key==='tracks'){
+          var n=document.createElement('input');
+          n.type='number'; n.min=1; n.max=99; n.className='mvin ptnum';
+          n.value=it.tracks_now||6;
+          n.oninput=function(){ sel.tracks_value=+n.value; markDirtyP(); };
+          row.appendChild(info); row.appendChild(n);
+          var u=document.createElement('span'); u.className='ptu'; u.textContent='首';
+          row.appendChild(u);
+        } else {
+          row.appendChild(info);
+        }
+
+        var sw=document.createElement('div');
+        sw.className='sw'+(it.state==='on'?' on':'');
+        sw.dataset.key=it.key;
+        if(it.state==='missing'){ sw.style.cursor='not-allowed'; }
+        sw.onclick=function(){
+          if(it.state==='missing') return;
+          sw.classList.toggle('on');
+          markDirtyP();
+        };
+        row.appendChild(sw);
+
+        var st=STTXT[it.state]||[it.state,''];
+        var b=document.createElement('span'); b.className='ptb '+st[1]; b.textContent=st[0];
+        if(it.offset) b.title='偏移 '+it.offset+' ×'+(it.count||1);
+        row.appendChild(b);
+        ptItems.appendChild(row);
+      });
+    }
+    if(ptBak) ptBak.textContent = d.backup ? ('备份：'+d.backup.time+' · '+(d.backup.size/1048576).toFixed(1)+' MB')
+                                           : '备份：还没有（下次应用时自动生成）';
+    var ex=document.getElementById('ptPath'); if(ex) ex.value=d.exe||'';
+    var fe=document.getElementById('ptExe'); if(fe) fe.textContent=(d.exe||'chusanApp.exe').split('\\').pop();
+    refreshApply();
+  }
+
+  function loadPatch(){
+    if(!ptList) return;
+    get('/api/patch').then(function(d){
+      if(!d.ok){
+        ptList.innerHTML='<div class="hint">'+(d.error||'读取失败')+'</div>';
+        if(d.need_locate) document.getElementById('ptLocateBar').hidden=false;
+        return;
+      }
+      lastPatch=d; renderPatch();
+    });
+  }
+  function postPatch(body){return post('/api/patch',body);}
+  function refreshApply(){
+    var btn=document.getElementById('ptApply'); if(!btn) return;
+    var changed=false;
+    if(lastPatch){
+      lastPatch.items.forEach(function(it){
+        var sw=document.querySelector('#ptItems .sw[data-key="'+it.key+'"]');
+        if(sw && (it.state==='on')!==sw.classList.contains('on')) changed=true;
+        if(it.key==='tracks'){
+          var n=document.querySelector('#ptItems .ptnum');
+          if(n && +n.value!==(it.tracks_now||6)) changed=true;
+        }
+      });
+    }
+    btn.classList.toggle('is-off', !changed);
+    btn.disabled=!changed;
+  }
+  function markDirtyP(){ refreshApply(); }
+  function _oldMarkDirtyP(){
+    var btn=document.getElementById('ptApply');
+    var changed=false;
+    if(lastPatch){
+      lastPatch.items.forEach(function(it){
+        var sw=document.querySelector('#ptItems .sw[data-key="'+it.key+'"]');
+        if(!sw) return;
+        var want=sw.classList.contains('on');
+        if((it.state==='on')!==want) changed=true;
+        if(it.key==='tracks'){
+          var n=document.querySelector('#ptItems .ptnum');
+          if(n && +n.value!==(it.tracks_now||6)) changed=true;
+        }
+      });
+    }
+    if(btn){ btn.disabled=!changed; btn.style.opacity=changed?'1':'.45';
+             btn.style.cursor=changed?'pointer':'not-allowed'; }
+  }
+
+  document.getElementById('ptOpen').onclick=function(){ ptModal.classList.add('on'); loadPatch(); };
+  document.getElementById('ptClose').onclick=function(){ ptModal.classList.remove('on'); };
+  // 打开目录统一收到「游戏目录」卡那一个按钮上（原来三个按钮都是同一个 /api/open）
+  document.getElementById('ptLocate').onclick=function(){
+    var bar=document.getElementById('ptLocateBar'); bar.hidden=!bar.hidden;
+    if(!bar.hidden) document.getElementById('ptPathIn').focus();
+  };
+  document.getElementById('ptPathOk').onclick=function(){
+    var v=document.getElementById('ptPathIn').value.trim();
+    postPatch({action:'locate',path:v}).then(function(d){
+      if(d.ok){ document.getElementById('ptLocateBar').hidden=true; loadPatch(); }
+      else alert(d.error||'路径无效');
+    });
+  };
+  document.getElementById('ptApply').onclick=function(){
+    var s={};
+    document.querySelectorAll('#ptItems .sw').forEach(function(c){
+      if(c.classList.contains('on')) s[c.dataset.key]=true;
+    });
+    if(!Object.keys(s).length){ document.getElementById('ptBak').textContent='没有选中任何补丁'; return; }
+    if(s.tracks){
+      var n=document.querySelector('#ptItems .ptnum');
+      s.tracks_value=n?+n.value:6;
+    }
+    if(!confirm('修改 chusanApp.exe？（会先自动备份）请确认游戏已关闭。')) return;
+    postPatch({action:'apply',sel:s}).then(function(d){
+      if(d.ok){ ptMsg.textContent='已应用 '+(d.changed||0)+' 处'; loadPatch(); }
+      else alert('失败：'+(d.error||''));
+    });
+  };
+  document.getElementById('ptRevert').onclick=function(){
+    if(!confirm('从备份还原 chusanApp.exe？')) return;
+    postPatch({action:'revert'}).then(function(d){
+      if(d.ok){ ptMsg.textContent='已还原备份'; loadPatch(); }
+      else alert('失败：'+(d.error||''));
+    });
+  };
+
+  loadDisplay(); loadPatch();
+  if(location.search.indexOf('panel')>=0){
+    var tp=setInterval(function(){ if(lastPatch){ clearInterval(tp);
+      ptModal.classList.add('on'); renderPatch(); } },150);
+  }
+})();
+
+// 预览辅助：?scroll=N 直接滚到指定位置（截图用）
+(function(){
+  var m=/[?&]scroll=(\d+)/.exec(location.search);
+  if(!m) return;
+  var y=+m[1];
+  setTimeout(function(){
+    var c=document.querySelector('.content'); if(c) c.scrollTop=y;
+  }, 400);
+})();
+// 手机授权：计分板卡片 + 首页右侧小弹窗
+(function(){
+  var card=document.getElementById('cardPhone');
+  var pop=document.getElementById('phPop');
+  function $(id){ return document.getElementById(id); }
+
+  function boardOn(){
+    var s=document.querySelector('#f-board .sw');
+    var master=document.getElementById('masterSw');
+    var pluginOn = master ? master.classList.contains('on') : true;
+    return !!(s && s.classList.contains('on') && pluginOn);
+  }
+  function drawQr(box, url){
+    box.innerHTML='';
+    if(typeof qrcode!=='function') return;
+    var q=qrcode(0,'M'); q.addData(url); q.make();
+    box.innerHTML=q.createImgTag(4,4);
+    var img=box.querySelector('img');
+    if(img) img.onload=function(){ if(typeof placePop==='function') placePop(); };
+  }
+  function render(d){
+    var n=d.paired||0, max=d.max||2;
+    var codeTxt=d.token.slice(0,8).toUpperCase();
+    if($('phCode')) $('phCode').textContent=codeTxt;
+    if($('phUrl')) $('phUrl').textContent=d.url;
+      var off = card && card.classList.contains('off');
+    if($('phState')) $('phState').textContent = off ? '计分板未开启，授权不可用'
+                                    : (n ? (n+' 台已授权') : '等待手机连接');
+    var dot=card && card.querySelector('.phrow .dot'); if(dot) dot.className='dot'+(n?' ok':'');
+    drawQr($('phQr'), d.url);
+
+    if($('phPopCode')) $('phPopCode').textContent=codeTxt;
+    if($('phPopState')) $('phPopState').textContent = n? (n+' / '+max+' 台已授权') : '等待手机连接';
+    var pd=pop && pop.querySelector('.phpop-state .dot'); if(pd) pd.className='dot'+(n?' ok':'');
+    drawQr($('phPopQr'), d.url);
+    setTimeout(function(){ if(typeof placePop==='function') placePop(); }, 60);
+  }
+  function load(){
+    fetch('/api/session',{cache:'no-store'}).then(function(r){return r.json();})
+      .then(function(d){ if(d.ok) render(d); }).catch(function(){});
+  }
+  function syncCard(){
+    if(!card) return;
+    var off = !boardOn();
+    card.classList.toggle('off', off);
+    var btn=document.getElementById('phRotate');
+    if(btn){ btn.disabled = off; btn.style.opacity = off ? '.4' : '1';
+             btn.style.cursor = off ? 'not-allowed' : 'pointer'; }
+    if(off){
+      var st=document.getElementById('phState'); if(st) st.textContent='计分板未开启，授权不可用';
+      }
+  }
+
+  // 首页：悬停在「计分板」卡上 500ms 弹出授权码
+  var boardCard=document.getElementById('f-board');
+  var showTimer=null, hideTimer=null;
+  function openPop(){
+    if(!boardOn()) return;
+    clearTimeout(hideTimer);
+    if(!pop.hidden) return;
+    pop.hidden=false; load(); placePop();
+  }
+  function closePopSoon(){
+    clearTimeout(showTimer);
+    hideTimer=setTimeout(function(){ pop.hidden=true; }, 180);
+  }
+  if(boardCard){
+    boardCard.addEventListener('mouseenter', function(){
+      clearTimeout(hideTimer);
+      showTimer=setTimeout(openPop, 500);
+    });
+    boardCard.addEventListener('mouseleave', closePopSoon);
+  }
+  if(pop){
+    pop.addEventListener('mouseenter', function(){ clearTimeout(hideTimer); });
+    pop.addEventListener('mouseleave', closePopSoon);
+  }
+
+  if($('phPopX')) $('phPopX').onclick=function(){ pop.hidden=true; };
+  addEventListener('resize', placePop);
+  if($('phRotate')) $('phRotate').onclick=function(){
+    fetch('/api/session',{method:'GET',headers:{'X-Rotate':'1'},cache:'no-store'})
+      .then(function(r){return r.json();}).then(function(){ load(); });
+  };
+  var boardSw=document.querySelector('#f-board .sw');
+  if(boardSw) boardSw.addEventListener('click', function(){
+    setTimeout(function(){ syncCard(); if(!boardOn() && pop) pop.hidden=true; },0);
+  });
+  var master=document.getElementById('masterSw');
+  if(master) master.addEventListener('click', function(){ setTimeout(syncCard,0); });
+
+  // 固定停在右侧、垂直居中：不做锚点计算，永远不会被窗口切掉
+  function placePop(){
+    if(!pop || pop.hidden) return;
+    pop.style.left='auto';
+    pop.style.right='22px';
+    pop.style.top='50%';
+    pop.style.transform='translateY(-50%)';
+    pop.style.maxHeight='calc(100vh - 120px)';
+  }
+
+  syncCard(); load();
+  if(location.search.indexOf('pop')>=0){ pop.hidden=false; load(); placePop(); }
+})();
+
+// 预览 iframe 懒加载：进入对应页面才真正加载
+(function(){
+  function wake(i){
+    var secs=document.querySelectorAll('#pages > section');
+    var sec=secs[i]; if(!sec) return;
+    sec.querySelectorAll('iframe[data-src]').forEach(function(f){
+      if(!f.src || f.src==='about:blank'){ f.src=f.dataset.src; }
+    });
+  }
+  var orig=window.gotoPage;
+  window.gotoPage=function(i){ orig(i); setTimeout(function(){ wake(i); }, 30); };
+  var cur=+(location.hash||'').replace('#','')||0;
+  setTimeout(function(){ wake(cur); }, 60);
+})();
+
+// 预览源地址：皮肤 + 显示点歌卡
+(function(){
+  var frame=document.getElementById('pvframe');
+  var swQ=document.getElementById('swQueue');
+  if(!frame) return;
+  var skin='game', smode='plus';
+  function blankList(){
+    var out=[];
+    document.querySelectorAll('[data-collect]').forEach(function(s){
+      if(!s.classList.contains('on')) out.push(s.dataset.collect);
+    });
+    return out;
+  }
+  function build(){
+    var q=[];
+    if(skin!=='game') q.push('skin='+skin);
+    if(smode!=='plus') q.push('scoremode='+smode);
+    if(swQ && !swQ.classList.contains('on')) q.push('noqueue=1');
+    var b=blankList(); if(b.length) q.push('blank='+b.join(','));
+    var fl=document.getElementById('swFastLate');
+    if(fl && !fl.classList.contains('on')) q.push('nofast=1');
+    var cb=document.getElementById('swCombo');
+    if(cb && !cb.classList.contains('on')) q.push('nocombo=1');
+    var si=document.getElementById('swSongInfo');
+    if(si && !si.classList.contains('on')) q.push('nosong=1');
+    var db=document.getElementById('swDiffBar');
+    if(db && !db.classList.contains('on')) q.push('nodiffbar=1');
+    var jk=document.getElementById('swJacket');
+    if(jk && !jk.classList.contains('on')) q.push('nojacket=1');
+    var bs=document.getElementById('swBest');
+    if(bs && !bs.classList.contains('on')) q.push('nobest=1');
+    var rk=document.getElementById('swRank');
+    if(rk && !rk.classList.contains('on')) q.push('norank=1');
+    var bg=document.getElementById('swBadge');
+    if(bg && !bg.classList.contains('on')) q.push('nobadge=1');
+    var sc=document.getElementById('swScoreCard');
+    if(sc && !sc.classList.contains('on')) q.push('noscore=1');
+    var jd=document.getElementById('swJudgeCard');
+    if(jd && !jd.classList.contains('on')) q.push('nojudge=1');
+    return '../web/index.html?demo=1&lite=1' + (q.length? '&'+q.join('&') : '');
+  }
+  function render(){
+    var abs='http://127.0.0.1:8770/' + (skin==='game' ? '' : '?skin='+skin);
+    var extra=[];
+    if(smode!=='plus') extra.push('scoremode='+smode);
+    if(swQ && !swQ.classList.contains('on')) extra.push('noqueue=1');
+    var bl=blankList(); if(bl.length) extra.push('blank='+bl.join(','));
+    var flS=document.getElementById('swFastLate');
+    if(flS && !flS.classList.contains('on')) extra.push('nofast=1');
+    var cbS=document.getElementById('swCombo');
+    if(cbS && !cbS.classList.contains('on')) extra.push('nocombo=1');
+    var siS=document.getElementById('swSongInfo');
+    if(siS && !siS.classList.contains('on')) extra.push('nosong=1');
+    var dbS=document.getElementById('swDiffBar');
+    if(dbS && !dbS.classList.contains('on')) extra.push('nodiffbar=1');
+    var jkS=document.getElementById('swJacket');
+    if(jkS && !jkS.classList.contains('on')) extra.push('nojacket=1');
+    var bsS=document.getElementById('swBest');
+    if(bsS && !bsS.classList.contains('on')) extra.push('nobest=1');
+    var rkS=document.getElementById('swRank');
+    if(rkS && !rkS.classList.contains('on')) extra.push('norank=1');
+    var bgS=document.getElementById('swBadge');
+    if(bgS && !bgS.classList.contains('on')) extra.push('nobadge=1');
+    var scS=document.getElementById('swScoreCard');
+    if(scS && !scS.classList.contains('on')) extra.push('noscore=1');
+    var jdS=document.getElementById('swJudgeCard');
+    if(jdS && !jdS.classList.contains('on')) extra.push('nojudge=1');
+    // 一套主题对应一条固定地址：开关只影响预览，不再改动 OBS 源地址
+    frame.src=build();
+  }
+  var sseg=document.getElementById('scoreSeg');
+  if(sseg) sseg.addEventListener('click', function(ev){
+    var b=ev.target.closest('button'); if(!b) return;
+    [].forEach.call(sseg.children, function(x){ x.classList.remove('on'); });
+    b.classList.add('on'); smode=b.dataset.mode; render();
+  });
+  if(swQ) swQ.addEventListener('click', function(){ setTimeout(render, 0); });
+  document.querySelectorAll('[data-collect]').forEach(function(s){
+    s.addEventListener('click', function(){ setTimeout(render, 0); });
+  });
+  var flSw=document.getElementById('swFastLate');
+  if(flSw) flSw.addEventListener('click', function(){ setTimeout(render, 0); });
+  var cbSw=document.getElementById('swCombo');
+  if(cbSw) cbSw.addEventListener('click', function(){ setTimeout(render, 0); });
+  // 卡片总开关：关掉后组内全部锁定
+  function syncCardLock(){
+    // 曲目分总开关：关掉后曲绘/最佳成绩不可点
+    var mus=document.getElementById('swMusic');
+    var siSw=document.getElementById('swSongInfo');
+    var gs=document.getElementById('gSong');
+    // 统一的分组锁定：关掉时记住子项状态，重开时恢复（不是一律点亮）
+    function lockGroup(g, off){
+      if(!g) return;
+      if(off && !g.classList.contains('locked')){
+        g.dataset.prev=[].map.call(g.querySelectorAll('.sw'),function(s){
+          return s.classList.contains('on')?'1':'0'; }).join('');
+        g.querySelectorAll('.sw').forEach(function(s){ s.classList.remove('on'); });
+      } else if(!off && g.classList.contains('locked')){
+        var p=g.dataset.prev||'';
+        g.querySelectorAll('.sw').forEach(function(s,i){
+          s.classList.toggle('on', p.charAt(i)==='1'); });
+      }
+      g.classList.toggle('locked', off);
+    }
+    if(gs){
+      var showOff = siSw && !siSw.classList.contains('on');
+      lockGroup(gs, showOff);
+      var mOn = mus && mus.classList.contains('on');
+      var barOn = document.getElementById('swDiffBar') &&
+                  document.getElementById('swDiffBar').classList.contains('on');
+      lockGroup(document.getElementById('gText'), !mOn || showOff);
+      lockGroup(document.getElementById('gDiff'), !barOn || !mOn || showOff);
+    }
+    // 和 gSong/gText/gDiff 一样走快照：关掉时记住子项状态，重开按快照还原，
+    // 不再一律点亮（否则用户手动关掉的评级/徽章会被强行打开）
+    [['swScoreCard','gScore'],['swJudgeCard','gJudge']].forEach(function(pair){
+      var sw=document.getElementById(pair[0]), g=document.getElementById(pair[1]);
+      if(!sw||!g) return;
+      lockGroup(g, !sw.classList.contains('on'));
+    });
+  }
+  var siSwEl=document.getElementById('swSongInfo');
+  if(siSwEl) siSwEl.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  var barSw=document.getElementById('swDiffBar');
+  if(barSw) barSw.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  var gInner=document.getElementById('gDiff');
+  if(gInner) gInner.querySelectorAll('.sw').forEach(function(s){
+    s.addEventListener('click', function(){ setTimeout(render,0); });
+  });
+  var dSw=document.getElementById('swDiff');
+  if(dSw) dSw.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  var musSw=document.getElementById('swMusic');
+  if(musSw) musSw.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  ['swJacket','swBest'].forEach(function(id){
+    var e=document.getElementById(id);
+    if(e) e.addEventListener('click', function(){ setTimeout(render, 0); });
+  });
+  var rkSw=document.getElementById('swRank');
+  if(rkSw) rkSw.addEventListener('click', function(){ setTimeout(render, 0); });
+  var bgSw=document.getElementById('swBadge');
+  if(bgSw) bgSw.addEventListener('click', function(){ setTimeout(render, 0); });
+  var scSw=document.getElementById('swScoreCard'), jdSw=document.getElementById('swJudgeCard');
+  if(scSw) scSw.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  if(jdSw) jdSw.addEventListener('click', function(){ setTimeout(function(){ syncCardLock(); render(); },0); });
+  window.cskSyncCardLock = syncCardLock;   // 供整行点击等外部逻辑复用
+  window.cskScoreRender = render;
+  try { syncCardLock(); } catch(e) { console && console.error('syncCardLock', e); }
+  render();
+})();
+
+// 计分板控制：按 .cgh 自动包成分组卡片（不折叠）
+(function(){
+  var box=document.getElementById('gBoard'); if(!box) return;
+  var kids=[].slice.call(box.children), groups=[], cur=null;
+  kids.forEach(function(el){
+    if(el.classList.contains('cgh')){
+      cur={head:el, body:[]};
+      groups.push(cur);
+    } else if(cur){
+      cur.body.push(el);
+    }
+  });
+  groups.forEach(function(g){
+    var wrap=document.createElement('div');
+    wrap.className='cgroup';
+    box.insertBefore(wrap, g.head);
+    wrap.appendChild(g.head);
+    g.body.forEach(function(el){ wrap.appendChild(el); });
+  });
+})();
+
+// 预览栏宽度：拖拽分隔条调整，位置记住
+(function(){
+  var grid=document.querySelector('.bgrid'), sp=document.getElementById('bsplit');
+  if(!grid||!sp) return;
+  var KEY='csk-bsplit';
+  var saved=null; try{ saved=localStorage.getItem(KEY); }catch(e){}
+  if(saved) grid.style.setProperty('--split', saved);
+  var dragging=false;
+  function onMove(e){
+    if(!dragging) return;
+    var r=grid.getBoundingClientRect();
+    var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+    var pct=Math.max(28, Math.min(70, x/r.width*100));
+    grid.style.setProperty('--split', pct.toFixed(2)+'%');
+    if(typeof fit==='function'){}
+    document.querySelectorAll('.pvonly').forEach(function(el){
+      var f=el.querySelector('iframe'); if(!f) return;
+      var b=el.getBoundingClientRect(), W=560,H=1080;
+      var k=Math.min(b.width/W,b.height/H);
+      f.style.width=W+'px'; f.style.height=H+'px'; f.style.transform='scale('+k+')';
+      f.style.left=Math.max(0,(b.width-W*k)/2)+'px';
+      f.style.top=Math.max(0,(b.height-H*k)/2)+'px';
+    });
+  }
+  function stop(){
+    if(!dragging) return;
+    dragging=false; sp.classList.remove('dragging');
+    document.body.style.cursor='';
+    try{ localStorage.setItem(KEY, grid.style.getPropertyValue('--split')); }catch(e){}
+  }
+  function start(e){
+    dragging=true; sp.classList.add('dragging');
+    document.body.style.cursor='col-resize';
+    e.preventDefault();
+  }
+  sp.addEventListener('mousedown', start);
+  sp.addEventListener('touchstart', start, {passive:false});
+  addEventListener('mousemove', onMove);
+  addEventListener('touchmove', onMove, {passive:false});
+  addEventListener('mouseup', stop);
+  addEventListener('touchend', stop);
+  addEventListener('resize', function(){
+    // 尺寸变了重算一次缩放
+    var ev=new Event('resize'); // 已有 fit 监听，手动触发一次即可
+  });
+})();
+
+// 离开计分板页就卸掉预览 iframe，避免后台一直跑动画吃 CPU
+(function(){
+  var frame=document.getElementById('pvframe'), last='';
+  if(!frame) return;
+  var orig=window.gotoPage;
+  window.gotoPage=function(i){
+    orig(i);
+    if(i!==2){
+      if(frame.getAttribute('src') && frame.getAttribute('src')!=='about:blank'){
+        last=frame.getAttribute('src');
+        frame.setAttribute('src','about:blank');
+      }
+    } else if(last && (!frame.getAttribute('src') || frame.getAttribute('src')==='about:blank')){
+      frame.setAttribute('src', last);
+    }
+  };
+})();
+
+
+// 右下角信息广告栏：左右切换 + 圆点 + 自动轮播（悬停暂停 / 后台不跑）
+(function(){
+  try{
+    var bar=document.getElementById('adBar'); if(!bar) return;
+    var track=document.getElementById('adTrack');
+    var dotsBox=bar.querySelector('.ad-dots');
+    if(!track || !dotsBox) return;
+    var slides=[].slice.call(track.children), n=slides.length;
+    var idx=0, timer=null, hold=false, dots=[];
+    for(var k=0;k<n;k++){
+      (function(k){
+        var d=document.createElement('span');
+        d.className='ad-dot'+(k===0?' on':'');
+        d.setAttribute('role','button');
+        d.setAttribute('aria-label','第 '+(k+1)+' 张');
+        d.onclick=function(){ go(k); };
+        dotsBox.appendChild(d); dots.push(d);
+      })(k);
+    }
+    if(n<2 && dotsBox) dotsBox.style.display='none';
+    function paint(){
+      track.style.transform='translateX('+(-idx*100)+'%)';
+      for(var j=0;j<dots.length;j++) dots[j].classList.toggle('on', j===idx);
+    }
+    function go(k){ if(!n) return; idx=((k%n)+n)%n; paint(); restart(); }
+    function restart(){
+      if(timer) clearInterval(timer); timer=null;
+      if(n<2) return;
+      // 定时器常驻：悬停/后台只跳过这一拍，不会把自己停掉
+      timer = setInterval(function(){
+        if(hold || document.hidden) return;
+        idx=(idx+1)%n; paint();
+      }, 4200);
+    }
+    var pv=bar.querySelector('.ad-prev'), nx=bar.querySelector('.ad-next');
+    if(pv) pv.onclick=function(){ go(idx-1); };
+    if(nx) nx.onclick=function(){ go(idx+1); };
+    bar.onmouseenter=function(){ hold=true; };
+    bar.onmouseleave=function(){ hold=false; };
+    bar.addEventListener('keydown', function(e){
+      if(e.key==='ArrowLeft'){ e.preventDefault(); go(idx-1); }
+      else if(e.key==='ArrowRight'){ e.preventDefault(); go(idx+1); }
+    });
+
+    paint(); restart();
+  }catch(e){ /* 广告栏出错不影响启动器其它脚本 */ }
+})();
+
+
+
+
+/* ---------- 仪表盘：启动按钮（原型演示运行态） ---------- */
+(function(){
+  try{
+    var card=document.querySelector('.hc-status'); if(!card) return;
+    var btn=card.querySelector('.go'); if(!btn) return;
+    var dur=card.querySelectorAll('.foot .v')[2];
+    var cfg=document.getElementById('cfgLine');
+    var cfgText=document.getElementById('cfgText');
+    var running=false, t0=0, timer=null;
+    function tick(){
+      if(!running||!dur) return;
+      var s=Math.floor((Date.now()-t0)/1000);
+      dur.textContent = s<60 ? (s+'s') : (Math.floor(s/60)+'m '+(s%60<10?'0':'')+(s%60)+'s');
+    }
+    btn.onclick=function(){
+      running=!running;
+      card.classList.toggle('running', running);
+
+      if(running){
+        t0=Date.now();
+        if(dur) dur.textContent='0s';
+        timer=setInterval(tick, 1000);
+        if(cfg){ cfg.classList.add('warn'); }
+        if(cfgText) cfgText.textContent='运行中 · 改动需先停止再应用';
+      } else {
+        clearInterval(timer);
+        if(cfg){ cfg.classList.remove('warn'); }
+        if(cfgText) cfgText.textContent='配置已应用 · 刚刚';
+      }
+    };
+  }catch(e){}
+})();
+
+/* ---------- 皮肤页：可缩放/拖动预览 ---------- */
+(function(){
+  try{
+    var sec=document.getElementById('pg-skin'); if(!sec) return;
+    var tabs=document.getElementById('skinTabs');
+    var big=document.getElementById('bigPrev');
+    var fr=big?big.querySelector('iframe'):null;
+    var urlIn=document.getElementById('skinUrl');
+    var fEl=document.getElementById('skinFile');
+    var sEl=document.getElementById('skinSize');
+    var bEl=document.getElementById('skinBox');
+    var pct=document.getElementById('zoomPct');
+    var PAGES={
+      // 主叠层就是 1920×1080 的画布：预览必须按这个尺寸装进去，
+      // 写窄了（570×960）页面会按窄宽重排 + 底部裁掉
+      index: {src:'../web/index.html', w:1920, h:1080, file:'index.html',
+              obs:'1920 × 1080', url:'http://127.0.0.1:8770/', use:'全屏铺满画布'},
+      chat:  {src:'../web/chat.html?nohint=1', w:452, h:210, file:'chat.html',
+              obs:'452 × 210', url:'http://127.0.0.1:8770/chat.html', use:'贴画布右侧，最多同时 5 行'},
+      mobile:{src:'mobile.html', w:390, h:844, file:'mobile.html',
+              obs:'390 × 844', url:'http://127.0.0.1:8770/mobile.html', use:'手机扫码进，不进 OBS'}
+    };
+    var cur='index', st={k:1, x:0, y:0, fit:true};
+    // 演示：主叠层预览是否用假对局（默认关，看真实状态）
+    var skDemo = false;
+    try { skDemo = localStorage.getItem('csk.skin.demo') === '1'; } catch(e0){}
+    var skDemoBtn = document.getElementById('skDemoBtn');
+    if (skDemoBtn) {
+      skDemoBtn.classList.toggle('on', skDemo);
+      skDemoBtn.addEventListener('click', function(){
+        if (cur !== 'index') return;     // 只对主叠层（计分板）生效，弹幕栏/手机页不动
+        skDemo = !skDemo;
+        try { localStorage.setItem('csk.skin.demo', skDemo ? '1' : '0'); } catch(e1){}
+        skDemoBtn.classList.toggle('on', skDemo);
+        show('index');   // 只重载主叠层这一页
+      });
+    }
+
+    function apply(){
+      if(!fr) return;
+      fr.style.transform='translate('+st.x+'px,'+st.y+'px) scale('+st.k+')';
+      if(pct) pct.textContent=Math.round(st.k*100)+'%';
+    }
+    // 量页面里真正的"内容块"（#stack），不是 1920×1080 的画布。
+    // 计分板预览就是量内容再缩放的，所以那边一按「适应」就铺满——
+    // 之前这边拿画布尺寸算，1920 塞进 445 宽只能到 23%，画面里全是空白。
+    function contentBox(){
+      try{
+        var doc=fr&&fr.contentDocument;
+        if(!doc) return null;
+        var stk=doc.getElementById('stack');
+        if(stk && stk.offsetWidth>120 && stk.offsetHeight>120){
+          return {w:stk.offsetWidth, h:stk.offsetHeight, x:stk.offsetLeft, y:stk.offsetTop};
+        }
+      }catch(e2){}
+      return null;
+    }
+    function fit(){
+      var d=PAGES[cur];
+      var bw=big.clientWidth, bh=big.clientHeight;
+      if(bw<10||bh<10) return;
+      var c=contentBox();
+      var cw=c?c.w:d.w, chh=c?c.h:d.h;
+      var k=bw/cw;
+      if(chh*k > bh) k=bh/chh;
+      st.k=k;
+      st.x=-(c?c.x:0)*k + (bw-cw*k)/2;
+      st.y=-(c?c.y:0)*k + (bh-chh*k)/2;
+      st.fit=true;
+      apply();
+      if(pct) pct.title = bw + ' × ' + bh + (c ? ('  content ' + c.w + ' × ' + c.h) : '');
+    }
+    window.addEventListener('resize', function(){ if(st.fit) fit(); });
+    // 布局是异步的：首次 fit 往往量到还没排完的尺寸（高度偏小 → 按高算 → 比例塌到 20% 出头）。
+    // 只要容器尺寸一变就重算，彻底不依赖"什么时候量"。
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function(){ if(st.fit) fit(); });
+      ro.observe(big);
+    }
+    function oneToOne(){
+      var d=PAGES[cur]; var r=big.getBoundingClientRect();
+      st.k=1; st.x=Math.max(0,(r.width-d.w)/2); st.y=0;
+      st.fit=false; apply();
+    }
+    function show(p){
+      var d=PAGES[p]; if(!d) return;
+      cur=p;
+      if(tabs) [].slice.call(tabs.querySelectorAll('button')).forEach(function(b){
+        b.classList.toggle('on', b.dataset.page===p);
+      });
+      if(fr){
+        fr.style.width=d.w+'px'; fr.style.height=d.h+'px';
+        var extra = (p==='index' && skDemo) ? '&demo=1' : '';
+        var u=d.src + (d.src.indexOf('?')>=0?'&':'?') + 'skin=game' + extra + '&v=' + Date.now();
+        fr.dataset.src=u;
+        fr.src=u;
+      }
+      if(urlIn) urlIn.value=d.url;
+      if(fEl) fEl.textContent=d.file;
+      if(sEl) sEl.textContent=d.obs;
+      if(bEl) bEl.textContent=d.w+' × '+d.h;
+      // 演示只属于主叠层：切到弹幕栏 / 手机页时藏起来，别让人以为它也能用
+      if(skDemoBtn) skDemoBtn.style.display = (p === 'index') ? '' : 'none';
+      var uEl=document.getElementById('skinUse');
+      if(uEl) uEl.textContent=d.use||'';
+      if(fr) fr.onload=function(){ if(st.fit) fit(); else oneToOne(); };
+      [0, 60, 160, 400, 900].forEach(function(ms){
+        setTimeout(function(){ if(st.fit) fit(); else oneToOne(); }, ms);
+      });
+      setTimeout(function(){ if(st.fit) fit(); }, 400);
+    }
+
+    if(tabs){
+      [].slice.call(tabs.querySelectorAll('button')).forEach(function(b){
+        b.onclick=function(){ st.fit=true; show(b.dataset.page); };
+      });
+    }
+    // 滚轮缩放（以指针为中心）
+    if(big){
+      big.addEventListener('wheel', function(e){
+        e.preventDefault();
+        var r=big.getBoundingClientRect();
+        var mx=e.clientX-r.left, my=e.clientY-r.top;
+        var f=e.deltaY<0?1.12:1/1.12;
+        var nk=Math.min(3, Math.max(0.1, st.k*f));
+        st.x=mx-(mx-st.x)*(nk/st.k);
+        st.y=my-(my-st.y)*(nk/st.k);
+        st.k=nk; st.fit=false; apply();
+        syncCtl();
+      }, {passive:false});
+      // 拖动
+      var drag=null;
+      big.addEventListener('mousedown', function(e){
+        drag={x:e.clientX, y:e.clientY, ox:st.x, oy:st.y};
+        big.classList.add('dragging'); e.preventDefault();
+      });
+      window.addEventListener('mousemove', function(e){
+        if(!drag) return;
+        st.x=drag.ox+(e.clientX-drag.x);
+        st.y=drag.oy+(e.clientY-drag.y);
+        apply();
+      });
+      window.addEventListener('mouseup', function(){
+        if(drag){ drag=null; big.classList.remove('dragging'); }
+      });
+      big.addEventListener('dblclick', function(){ st.fit=true; fit(); syncCtl(); });
+    }
+    function syncCtl(){
+      var btns=sec.querySelectorAll('.pvctl button');
+      [].slice.call(btns).forEach(function(b){
+        b.classList.toggle('on', (b.dataset.zoom==='fit')===st.fit);
+      });
+    }
+    [].slice.call(sec.querySelectorAll('.pvctl button')).forEach(function(b){
+      b.onclick=function(){
+        if(b.dataset.zoom==='fit'){ st.fit=true; fit(); }
+        else { oneToOne(); }
+        syncCtl();
+      };
+    });
+    /* 主题横向切换条 */
+    var list=document.getElementById('themeList');
+    var prev=document.getElementById('themePrev');
+    var next=document.getElementById('themeNext');
+    function railStep(){
+      var it=list?list.querySelector('.themeitem'):null;
+      if(!it) return 220;
+      return it.getBoundingClientRect().width + 8;
+    }
+    function syncRail(){
+      if(!list||!prev||!next) return;
+      prev.disabled = list.scrollLeft <= 2;
+      next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 2;
+    }
+    if(list){
+      if(prev) prev.onclick=function(){ list.scrollBy({left:-railStep(), behavior:'smooth'}); };
+      if(next) next.onclick=function(){ list.scrollBy({left: railStep(), behavior:'smooth'}); };
+      list.addEventListener('scroll', syncRail);
+      [].slice.call(list.querySelectorAll('.themeitem')).forEach(function(b){
+        b.onclick=function(){
+          if(b.dataset.theme==='__add') return;
+          [].slice.call(list.querySelectorAll('.themeitem')).forEach(function(x){
+            x.classList.toggle('on', x===b);
+          });
+        };
+      });
+      setTimeout(syncRail, 200);
+    }
+
+    var op=document.getElementById('skinOpen');
+    if(op) op.onclick=function(){
+      var d=PAGES[cur]; if(d) window.open(d.src.split('?')[0], '_blank');
+    };
+    var rl=document.getElementById('skinReload');
+    if(rl) rl.onclick=function(){ show(cur); };
+
+    window.addEventListener('resize', function(){
+      if(st.fit) fit(); else apply();
+    });
+    setTimeout(function(){ show('index'); syncCtl(); }, 120);
+  }catch(e){}
+})();
+/* ---------- 直播页：平台标签页切换 ---------- */
+(function(){
+  try{
+    var tabs=document.getElementById('platTabs');
+    if(!tabs) return;
+    var btns=[].slice.call(tabs.querySelectorAll('button'));
+    var KEY='csk-plat-tab';
+    function show(p){
+      btns.forEach(function(b){ b.classList.toggle('on', b.dataset.plat===p); });
+      ['bili','twitch'].forEach(function(k){
+        var el=document.getElementById('pane-'+k);
+        if(el) el.classList.toggle('on', k===p);
+      });
+      try{ localStorage.setItem(KEY,p); }catch(e){}
+    }
+    btns.forEach(function(b){ b.onclick=function(){ show(b.dataset.plat); }; });
+    var saved='bili';
+    try{ saved=localStorage.getItem(KEY)||'bili'; }catch(e){}
+    show(saved==='twitch'?'twitch':'bili');
+  }catch(e){}
+})();
+/* ---------- 发送条：目标下拉（记住上次选择）+ 发送 ---------- */
+(function(){
+  try{
+    var inp=document.getElementById('sendIn');
+    var btn=document.getElementById('sendToBtn');
+    var txt=document.getElementById('sendToTxt');
+    var menu=document.getElementById('sendToMenu');
+    var go=document.getElementById('sendGo');
+    if(!inp||!btn||!menu) return;
+    var KEY='csk-send-to';
+    var NAMES={bili:'B站',twitch:'Twitch',all:'全部'};
+    var cur='twitch';
+    try{ cur=localStorage.getItem(KEY)||'twitch'; }catch(e){}
+    if(!NAMES[cur]) cur='twitch';
+
+    function paint(){ if(txt) txt.textContent='发送到 '+NAMES[cur]; }
+    function close(){ menu.classList.remove('on'); }
+    function open(){ menu.classList.add('on'); }
+    paint();
+
+    btn.onclick=function(e){ e.stopPropagation(); menu.classList.contains('on')?close():open(); };
+    [].slice.call(menu.querySelectorAll('button')).forEach(function(b){
+      b.onclick=function(e){
+        e.stopPropagation();
+        cur=b.dataset.plat||'twitch';
+        try{ localStorage.setItem(KEY,cur); }catch(e){}
+        paint(); close(); inp.focus();
+      };
+    });
+    document.addEventListener('click', close);
+
+    function send(){
+      var t=(inp.value||'').trim();
+      if(!t){ inp.focus(); return; }
+      if(window.cskToast) cskToast('原型：发到「'+NAMES[cur]+'」→ '+t);
+      inp.value='';
+    }
+    if(go) go.onclick=send;
+    inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); send(); } });
+  }catch(e){}
+})();
+/* ---------- 原型补全：复制 / 重新加载 / 整行点击 / 直播页 / 档案页 ---------- */
+(function(){
+  function toast(msg){
+    var el=document.getElementById('cskToast');
+    if(!el){ el=document.createElement('div'); el.id='cskToast'; document.body.appendChild(el); }
+    el.textContent=msg; el.classList.add('on');
+    clearTimeout(el._t); el._t=setTimeout(function(){ el.classList.remove('on'); }, 1900);
+  }
+  function copy(text, btn){
+    function done(ok){
+      if(btn){
+        var old=btn.textContent;
+        btn.textContent = ok ? '已复制' : '复制失败';
+        setTimeout(function(){ btn.textContent=old; }, 1200);
+      } else { toast(ok?'已复制到剪贴板':'复制失败'); }
+    }
+    if(!text){ toast('没有可复制的内容'); return; }
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ legacy(); });
+        return;
+      }
+    }catch(e){}
+    legacy();
+    function legacy(){
+      try{
+        var ta=document.createElement('textarea');
+        ta.value=text; ta.style.cssText='position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+        var ok=document.execCommand('copy');
+        document.body.removeChild(ta); done(ok);
+      }catch(e){ done(false); }
+    }
+  }
+  window.cskCopy=copy; window.cskToast=toast;
+
+  // ① 所有「复制」类按钮
+  try{
+    [].slice.call(document.querySelectorAll('button')).forEach(function(b){
+      var t=(b.textContent||'').trim();
+      if(t!=='复制' && t!=='复制 OBS 源地址' && t!=='复制全部地址') return;
+      if(b.id==='pvCopy') return;
+      b.addEventListener('click', function(){
+        var scope=b.closest('.urlrow')||b.closest('.side')||b.closest('.pm-btns')||b.closest('.card');
+        if(t==='复制全部地址' && scope){
+          var lines=[].slice.call(scope.querySelectorAll('table tr')).slice(1).map(function(tr){
+            return tr.children.length>1 ? tr.children[1].textContent.trim() : '';
+          }).filter(Boolean);
+          copy(lines.join('\n'), b); return;
+        }
+        var inp=scope && scope.querySelector('input');
+        copy(inp ? inp.value : '', b);
+      });
+    });
+  }catch(e){}
+
+  // ② 弹幕栏预览「重新加载」
+  try{
+    var rl=[].slice.call(document.querySelectorAll('button')).filter(function(b){
+      return (b.textContent||'').trim()==='重新加载'; })[0];
+    if(rl){
+      rl.removeAttribute('onclick');
+      rl.addEventListener('click', function(){
+        var f=document.querySelector('#pvwChat iframe'); if(!f) return;
+        var src=f.getAttribute('src') || f.dataset.src || '';
+        f.setAttribute('src','about:blank');
+        setTimeout(function(){ f.setAttribute('src', src); }, 60);
+        toast('弹幕栏已重新加载');
+      });
+    }
+  }catch(e){}
+
+  // ③ .srow / .phnet 整行可点（已经自带行绑定的行用 data-row 标了，跳过）
+  document.addEventListener('click', function(e){
+    if(e.target.closest('.sw')) return;
+    if(e.target.closest('button,input,select,textarea,a,label,code')) return;
+    var row=e.target.closest('.srow, .phnet');
+    if(!row || row.hasAttribute('data-row')) return;
+    if(row.classList.contains('locked') || row.closest('.locked')) return;
+    var sw=row.querySelector('.sw'); if(!sw) return;
+    sw.classList.toggle('on');
+    var par=sw.parentNode;
+    if(par && par.classList.contains('ft')) par.classList.toggle('off', !sw.classList.contains('on'));
+    if(window.cskSyncCardLock) window.cskSyncCardLock();
+    if(window.cskScoreRender) window.cskScoreRender();
+  });
+
+  // ④ 直播页
+  try{
+    var live=document.getElementById('pg-live'); if(!live) throw 0;
+    var qr=live.querySelector('.qr');
+    var byText=function(t){ return [].slice.call(live.querySelectorAll('button')).filter(function(b){
+      return (b.textContent||'').trim()===t; })[0]; };
+    var gen=byText('生成二维码');
+    if(gen) gen.addEventListener('click', function(){
+      if(typeof qrcode!=='function'){ toast('二维码组件未加载'); return; }
+      try{
+        var q=qrcode(0,'M');
+        q.addData('http://127.0.0.1:8770/pair?k=demo1234');
+        q.make();
+        qr.innerHTML=q.createImgTag(4,4);
+        var img=qr.querySelector('img');
+        if(img){ img.style.width='116px'; img.style.height='116px'; img.style.display='block'; }
+        toast('二维码已生成，用手机扫码登录');
+        var pill=live.querySelector('.pill'); if(pill) pill.textContent='等待扫码';
+      }catch(e){ toast('二维码生成失败：'+e.message); }
+    });
+    var rf=byText('刷新登录');
+    if(rf) rf.addEventListener('click', function(){
+      toast('已重新读取 Cookie（auth.txt）');
+      var pill=live.querySelector('.pill'); if(pill) pill.textContent='已登录';
+    });
+    var ag=byText('自动获取');
+    if(ag) ag.addEventListener('click', function(){
+      var row=ag.closest('.row'), inp=row && row.querySelector('input');
+      if(inp && !inp.value) inp.value='23456789';
+      toast('已从扫码账号获取直播间号');
+    });
+  }catch(e){}
+
+  // ⑤ 档案页
+  try{
+    var sec=document.getElementById('pg-plugin'); if(!sec) throw 0;
+    function nameOf(p){
+      var n=p.querySelector('.nm');
+      return n ? n.textContent.replace('当前','').trim() : '档案';
+    }
+    sec.addEventListener('click', function(e){
+      var b=e.target.closest('button'); if(!b) return;
+      var t=(b.textContent||'').trim();
+      var prof=b.closest('.prof');
+      if(t==='应用' && prof){
+        [].slice.call(sec.querySelectorAll('.prof')).forEach(function(p){
+          p.classList.remove('on');
+          var pill=p.querySelector('.nm .pill'); if(pill) pill.remove();
+        });
+        prof.classList.add('on');
+        var nm=prof.querySelector('.nm');
+        var pill=document.createElement('span');
+        pill.className='pill';
+        pill.style.cssText='background:#f2fbf7;color:#0d7a55;border-color:#c8e8da';
+        pill.textContent='当前';
+        nm.appendChild(pill);
+        toast('已应用「'+nameOf(prof)+'」，重启游戏生效');
+        return;
+      }
+      if(t==='覆盖' && prof){ toast('已用当前配置覆盖「'+nameOf(prof)+'」'); return; }
+      if(t==='删除' && prof){
+        if(prof.classList.contains('on')){ toast('当前档案不能删，先应用别的档案'); return; }
+        var n=nameOf(prof); prof.remove(); toast('已删除「'+n+'」'); return;
+      }
+      if(t==='保存当前为新档案'){
+        var row=b.closest('.row'), inp=row && row.querySelector('input');
+        var name=(inp && inp.value || '').trim();
+        if(!name){ toast('先填一个档案名称'); return; }
+        var proto=sec.querySelector('.prof'); if(!proto||!row) return;
+        var p=proto.cloneNode(true);
+        p.classList.remove('on');
+        var pill2=p.querySelector('.nm .pill'); if(pill2) pill2.remove();
+        p.querySelector('.nm').textContent=name;
+        var sm=p.querySelector('.sm'); if(sm) sm.textContent='弹幕 ON · 点歌 ON · 容量 12 · 仅本机 · 8770';
+        proto.parentNode.insertBefore(p, row);
+        inp.value='';
+        toast('已保存「'+name+'」');
+        return;
+      }
+      if(t==='恢复'){
+        b.textContent='已恢复'; b.disabled=true;
+        setTimeout(function(){ b.textContent='恢复'; b.disabled=false; }, 2000);
+        toast('已还原这版 ini 备份');
+        return;
+      }
+      if(t==='打开日志目录' || t==='打开'){ toast('日志目录：游戏目录下的 logs\\'); return; }
+      if(t==='清空'){
+        var hint=sec.querySelector('.card.tight .hint');
+        if(hint) hint.textContent='当前 0 KB';
+        toast('日志已清空');
+        return;
+      }
+    });
+  }catch(e){}
+})();
+</script>
+<script>
+/* ---------- 离开「皮肤」页就卸掉预览 iframe，别在后台一直跑 ---------- */
+(function(){
+  if(typeof window.gotoPage!=='function') return;
+  var orig=window.gotoPage;
+  window.gotoPage=function(i){
+    orig(i);
+    var sec=document.getElementById('pg-skin'); if(!sec) return;
+    var fs=[].slice.call(sec.querySelectorAll('.bigprev iframe'));
+    fs.forEach(function(f){
+      if(i===2){
+        var u=f.dataset.src;
+        if(u && (f.getAttribute('src')==='about:blank' || !f.getAttribute('src'))) f.src=u;
+      } else if(f.getAttribute('src') && f.getAttribute('src')!=='about:blank'){
+        f.src='about:blank';
+      }
+    });
+  };
+})();
+
+/* ---------- 计分板预览联动：开关只影响预览，OBS 地址保持不变 ---------- */
+(function(){
+  var MAP={swCombo:'nocombo',swBest:'nobest',swRank:'norank',swBadge:'nobadge',
+           swJacket:'nojacket',swSongInfo:'nosong',swQueue:'noqueue',swDiffBar:'nodiffbar',
+           swFastLate:'nofast',swScoreCard:'noscore',swJudgeCard:'nojudge'};
+  var last='';
+  function calc(){
+    var q=[];
+    for(var k in MAP){
+      var el=document.getElementById(k);
+      if(el && !el.classList.contains('on')) q.push(MAP[k]+'=1');
+    }
+    return '../web/index.html?demo=1&lite=1' + (q.length ? '&'+q.join('&') : '');
+  }
+  function tick(){
+    var fr=document.getElementById('pvframe');
+    if(!fr) return false;
+    var u=calc();
+    if(u!==last){
+      last=u;
+      fr.dataset.src=u;                       // 懒加载/切页恢复时用的就是它
+      var cur=fr.getAttribute('src');
+      if(cur && cur!=='about:blank') fr.setAttribute('src',u);
+    }
+    return true;
+  }
+  // iframe 可能由别的脚本后创建，轮询到出现为止
+  function boot(n){
+    if(tick()){ setInterval(tick, 500); return; }
+    if(n<80) setTimeout(function(){ boot(n+1); }, 150);
+  }
+  boot(0);
+})();
+</script>
+<script>
+/* ---------- 原型：把界面状态记在 localStorage，刷新后恢复 ---------- */
+(function(){
+  var KEY='csk-ui-state';
+  function sec(el){ return el.closest('#pages > section'); }
+  function keyOf(el){
+    var s=sec(el); if(!s) return null;
+    if(el.id) return s.id+'|#'+el.id;
+    var list=[].slice.call(s.querySelectorAll('[data-sw],input,select'));
+    return s.id+'|i'+list.indexOf(el);
+  }
+  function save(){
+    var o={};
+    document.querySelectorAll('#pages [data-sw]').forEach(function(el){
+      var k=keyOf(el); if(k) o[k]=el.classList.contains('on')?1:0;
+    });
+    document.querySelectorAll('#pages input,#pages select').forEach(function(el){
+      var k=keyOf(el); if(!k) return;
+      if(el.tagName==='SELECT' || el.type==='text' || el.type==='number' || el.type==='checkbox'){
+        o['v:'+k]= el.type==='checkbox' ? (el.checked?1:0) : el.value;
+      }
+    });
+    try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){}
+  }
+  function load(){
+    var o; try{ o=JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){ return; }
+    document.querySelectorAll('#pages [data-sw]').forEach(function(el){
+      var k=keyOf(el); if(k && (k in o)) el.classList.toggle('on', !!o[k]);
+    });
+    document.querySelectorAll('#pages input,#pages select').forEach(function(el){
+      var k=keyOf(el); if(!k) return;
+      var v=o['v:'+k]; if(v===undefined) return;
+      if(el.type==='checkbox') el.checked=!!v; else el.value=v;
+    });
+  }
+  function later(){ setTimeout(save, 0); }
+  document.addEventListener('click', function(e){ if(e.target.closest('#pages')) later(); }, true);
+  document.addEventListener('input', function(e){ if(e.target.closest('#pages')) later(); }, true);
+  document.addEventListener('change', function(e){ if(e.target.closest('#pages')) later(); }, true);
+  load();
+  window.__cskUiLoad = load;   // 供异步填充的控件（下拉选项）在填充后再恢复一次
+  window.__cskUiReset = function(){ try{ localStorage.removeItem(KEY); }catch(e){} location.reload(); };
+})();
+</script>
+<script src="dev.js"></script>
+</body>
+</html>

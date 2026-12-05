@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace StreamKit.Launcher
+{
+    /// <summary>所有路径/外部状态的唯一来源。启动器不再把游戏目录写死在脚本里。</summary>
+    internal static class Paths
+    {
+        public const string AppName = "ChunithmBililiveKit";
+        public static LaunchOptions Options { get; private set; }
+
+        public static string Root { get; private set; }        // 静态根
+        public static string ExeDir => AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        public static string ShellDir => Path.Combine(ExeDir, "ui-shell");
+
+        public static string StateDir =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+        private static string StateFile => Path.Combine(StateDir, "launcher-state.json");
+        /// <summary>登录凭据存启动器自己的数据目录（新分支，不再读游戏目录）</summary>
+        public static string AuthFile => Path.Combine(StateDir, "auth.txt");
+
+        public const string DefaultGameBin = @"X:\Game\Chunithm\SDHD - MATE\bin";
+
+        public static void Init(LaunchOptions o)
+        {
+            Options = o;
+            Root = ResolveRoot(o);
+            Directory.CreateDirectory(StateDir);
+            Log.Write("root=" + Root + " exe=" + ExeDir);
+            // GameBin 找不到时所有 ini 读写都是静默 no-op，启动就吵一声
+            if (!Directory.Exists(GameBin)) Log.Write("warn: 游戏目录不存在 -> " + GameBin + "（ini/曲库读写会失败，请设置 CSK_GAME_BIN 或在界面里改路径）");
+        }
+
+        private static string ResolveRoot(LaunchOptions o)
+        {
+            var fromArgs = o.Root;
+            if (!string.IsNullOrWhiteSpace(fromArgs) && Directory.Exists(fromArgs))
+                return Path.GetFullPath(fromArgs);
+
+            // 1) --dev：先往上找仓库，保证 ../web/* 和 design/ 原样可用
+            if (o.Dev)
+            {
+                var dev = FindRepoRoot();
+                if (dev != null) return dev;
+            }
+
+            // 2) exe 旁边就有 ui/（发布形态）
+            if (File.Exists(Path.Combine(ExeDir, "ui", "launcher.html")))
+                return ExeDir;
+
+            // 3) 从 exe 往上找仓库（开发形态：launcher/bin/Debug/net6.0-windows → 仓库根）
+            var repo = FindRepoRoot();
+            if (repo != null) return repo;
+
+            // 3) 当前目录兜底
+            var cwd = Directory.GetCurrentDirectory();
+            if (File.Exists(Path.Combine(cwd, "design", "launcher.html"))) return cwd;
+            return ExeDir;
+        }
+
+        private static string FindRepoRoot()
+        {
+            var dir = new DirectoryInfo(ExeDir);
+            for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "design", "launcher.html")))
+                    return dir.FullName;
+            }
+            return null;
+        }
+
+        /// <summary>launcher.html 在静态根下的相对路径（不带前导 /）。</summary>
+        public static string LauncherRelPath =>
+            File.Exists(Path.Combine(Root, "design", "launcher.html"))
+                ? "design/launcher.html"
+                : "ui/launcher.html";
+
+        // ---------------- 外部状态 ----------------
+
+        private static JsonObject LoadState()
+        {
+            try
+            {
+                if (File.Exists(StateFile))
+                {
+                    var node = JsonNode.Parse(File.ReadAllText(StateFile));
+                    if (node is JsonObject obj) return obj;
+                }
+            }
+            catch (Exception e) { Log.Write("state read failed: " + e.Message); }
+            return new JsonObject();
+        }
+
+        private static void SaveState(JsonObject obj)
+        {
+            try
+            {
+                Directory.CreateDirectory(StateDir);
+                File.WriteAllText(StateFile, obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception e) { Log.Write("state write failed: " + e.Message); }
+        }
+
+        // 状态文件是整文件读改写：/api/status 一次轮询读三次、TrackRun 结束时连写三次，
+        // 不加锁就会互相覆盖（session_token 最容易丢）
+        private static readonly object StateLock = new object();
+
+        public static string StateGet(string key, string fallback = null)
+        {
+            lock (StateLock)
+            {
+                var v = LoadState()[key];
+                return v == null ? fallback : v.ToString();
+            }
+        }
+
+        public static void StateSet(string key, string value)
+        {
+            lock (StateLock)
+            {
+                var obj = LoadState();
+                obj[key] = value;
+                SaveState(obj);
+            }
+        }
+
+        // ---------------- 游戏路径 ----------------
+
+        public static string GameBin
+        {
+            get
+            {
+                var fromState = StateGet("game_bin");
+                if (!string.IsNullOrEmpty(fromState) && Directory.Exists(fromState)) return fromState;
+                var env = Environment.GetEnvironmentVariable("CSK_GAME_BIN");
+                if (!string.IsNullOrEmpty(env) && Directory.Exists(env)) return env;
+                if (Directory.Exists(DefaultGameBin)) return DefaultGameBin;
+                var exe = FindChusan();
+                if (exe != null) return Path.GetDirectoryName(exe);
+                return DefaultGameBin;
+            }
+            set { StateSet("game_bin", value); }
+        }
+
+        /// <summary>插件配置目录：ini 与 profiles 固定放游戏目录，不跟数据目录跑。</summary>
+        public static string PluginConfigDir => Path.Combine(GameBin, "chunithm_streamkit");
+
+        /// <summary>插件 ini 的唯一出处，别再各处硬拼路径（拼错一处就会出现"两套 ini"）。</summary>
+        public static string PluginIni => Path.Combine(PluginConfigDir, "chunithm_streamkit.ini");
+
+        /// <summary>游戏 bin 是否真的存在：不存在时所有 ini 读写都会静默失败，状态页要能看见。</summary>
+        public static bool GameBinExists => Directory.Exists(GameBin);
+
+        /// <summary>
+        /// 插件数据目录（日志 / 封面缓存 / 登录态 / 点歌队列 / music_db / web）。
+        /// 以 ini 的 [general] data_dir 为准（安装时写成本地 data\），
+        /// 留空或读不到就回退到游戏目录，和插件的解析规则保持一致。
+        /// </summary>
+        public static string PluginDataDir
+        {
+            get
+            {
+                try
+                {
+                    var ini = Path.Combine(PluginConfigDir, "chunithm_streamkit.ini");
+                    if (File.Exists(ini))
+                    {
+                        var all = IniFile.AllValues(ini);
+                        if (all.TryGetValue("general.data_dir", out var d) && !string.IsNullOrWhiteSpace(d))
+                        {
+                            // 相对路径按「游戏 bin」解析（插件就是这么算的），不能按启动器的工作目录
+                            var raw = d.Trim();
+                            return Path.GetFullPath(Path.IsPathRooted(raw) ? raw : Path.Combine(GameBin, raw));
+                        }
+                    }
+                }
+                catch { }
+                return PluginConfigDir;
+            }
+        }
+
+        /// <summary>chusanApp.exe 定位：状态文件 → 老的设计稿 .chusan-path → 游戏目录。</summary>
+        public static string FindChusan()
+        {
+            var p = StateGet("chusan_path");
+            if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
+
+            foreach (var legacy in LegacyMarkers(".chusan-path"))
+            {
+                try
+                {
+                    var q = File.ReadAllText(legacy).Trim().Trim('"');
+                    if (q.Length > 0 && File.Exists(q)) return q;
+                }
+                catch { }
+            }
+
+            var bin = StateGet("game_bin");
+            if (string.IsNullOrEmpty(bin) || !Directory.Exists(bin))
+            {
+                var env = Environment.GetEnvironmentVariable("CSK_GAME_BIN");
+                bin = !string.IsNullOrEmpty(env) ? env : DefaultGameBin;
+            }
+            foreach (var cand in new[]
+                     {
+                         Path.Combine(bin, "chusanApp.exe"),
+                         Path.Combine(bin, "..", "chusanApp.exe")
+                     })
+            {
+                var full = Path.GetFullPath(cand);
+                if (File.Exists(full)) return full;
+            }
+            return null;
+        }
+
+        public static string FindSegatools()
+        {
+            var p = StateGet("segatools_path");
+            if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
+
+            foreach (var legacy in LegacyMarkers(".segatools-path"))
+            {
+                try
+                {
+                    var q = File.ReadAllText(legacy).Trim().Trim('"');
+                    if (q.Length > 0 && File.Exists(q)) return q;
+                }
+                catch { }
+            }
+
+            var bin = GameBin;
+            foreach (var cand in new[]
+                     {
+                         Path.Combine(bin, "segatools.ini"),
+                         Path.Combine(bin, "..", "segatools.ini")
+                     })
+            {
+                var full = Path.GetFullPath(cand);
+                if (File.Exists(full)) return full;
+            }
+            return null;
+        }
+
+        private static IEnumerable<string> LegacyMarkers(string name)
+        {
+            yield return Path.Combine(Root, "design", name);
+            yield return Path.Combine(ExeDir, name);
+        }
+
+        public static bool GameRunning =>
+            Process.GetProcessesByName("chusanApp").Length > 0;
+
+        /// <summary>amdaemon 是 start.bat 起的网络/服务进程，它不在的话游戏会连不上网。</summary>
+        public static bool AmdaemonRunning =>
+            Process.GetProcessesByName("amdaemon").Length > 0;
+
+    }
+
+    internal static class Log
+    {
+        public static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        private static readonly object Gate = new object();
+
+        /// <summary>带毫秒偏移的启动计时，用来量"为什么开得慢"。</summary>
+        public static void T(string marker)
+        {
+            Write("t=" + Clock.ElapsedMilliseconds.ToString().PadLeft(5) + "ms  " + marker);
+        }
+        public static string LogPath => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Paths.AppName, "launcher.log");
+
+        public static void Write(string line)
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(LogPath));
+                    var info = new FileInfo(LogPath);
+                    if (info.Exists && info.Length > 512 * 1024) File.Delete(LogPath);
+                    File.AppendAllText(LogPath,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
+                }
+            }
+            catch { }
+        }
+    }
+}

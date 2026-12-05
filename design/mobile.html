@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StreamKit · 手机</title>
+<style>
+  :root{
+    --bg:#0a0c18; --card:rgba(12,15,28,.96); --line:rgba(255,255,255,.10);
+    --ink:#eef2ff; --ink2:#c3c9da; --ink3:#8a91a8;
+    --y:#ffd400; --ok:#4ade80; --bad:#ff5a5a;
+    --m:#b06cff; --e:#ff5252; --u:#e0bd3a;
+    --soft:rgba(255,255,255,.06);
+    --soft2:rgba(255,255,255,.10);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:#05060c;font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--ink);display:flex;justify-content:center}
+  .phone{width:390px;height:844px;background:var(--bg);display:flex;flex-direction:column;
+    overflow:hidden;position:relative}
+
+  .bar{flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 14px;
+    background:rgba(255,255,255,.03);border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:10}
+  .bar .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);
+    box-shadow:0 0 0 3px rgba(74,222,128,.15)}
+  .bar .st{font-size:12.5px;font-weight:700}
+  .bar .src{margin-left:auto;display:flex;gap:4px}
+  .bar .cnt{font-size:11px;color:var(--ink3)}
+
+  .plat{display:inline-block;font-size:9.5px;font-weight:800;line-height:1;padding:2px 4px;
+    border-radius:3px;letter-spacing:.4px}
+  .plat.bl{background:rgba(255,102,153,.16);color:#ff8ab3}
+  .plat.tw{background:rgba(169,112,255,.18);color:#b98cff}
+
+  main{flex:1 1 auto;overflow-y:auto;padding:10px 12px 100px;display:flex;flex-direction:column;gap:10px}
+  main::-webkit-scrollbar{width:0}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;
+    box-shadow:0 4px 24px rgba(0,0,0,.35)}
+  .ch{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--ink3);
+    letter-spacing:.3px;margin-bottom:8px}
+  .ch::before{content:"";width:3px;height:11px;border-radius:2px;background:var(--y)}
+
+  .song{display:flex;gap:12px;align-items:center}
+  .jacket{width:64px;height:64px;border-radius:12px;flex:0 0 64px;
+    background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+    display:grid;place-items:center;color:var(--ink3);font-size:10px;font-weight:700}
+  .song .t{min-width:0}
+  .song h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.3px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .song .sub{margin-top:4px;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+  .diff{font-size:10px;font-weight:800;letter-spacing:.3px}
+  .diff.m{color:var(--m)} .diff.e{color:var(--e)} .diff.u{color:var(--u)}
+  .song .state{margin-top:6px;font-size:11.5px;font-weight:700;color:var(--ok)}
+
+  .big{font-size:38px;font-weight:800;letter-spacing:-1.2px;line-height:1.05;
+    font-variant-numeric:tabular-nums}
+  .big small{font-size:13px;font-weight:700;color:var(--ink3);letter-spacing:0;margin-left:4px}
+  .srow{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .rk{font-size:15px;font-weight:800;color:var(--y);text-shadow:0 0 12px rgba(255,212,0,.35)}
+  .tag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--soft);color:var(--ink2)}
+  .tag.ok{background:rgba(74,222,128,.14);color:var(--ok)}
+  .combo{margin-left:auto;font-size:12px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .bar{height:7px;border-radius:4px;background:var(--soft2);margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;
+    background:linear-gradient(90deg,#ff9d00,var(--y));width:86%}
+
+  .jg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .jcell{background:var(--soft);border-radius:11px;padding:8px 11px;display:flex;
+    align-items:baseline;justify-content:space-between}
+  .jcell .k{font-size:10.5px;color:var(--ink3);letter-spacing:.3px}
+  .jcell .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+  .jcell.jc .v{color:#ffc233}
+  .jcell.ju .v{color:#ff5252}
+  .jcell.at .v{color:#5b9bff}
+  .jcell.mi .v{color:var(--ink3)}
+  .fl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:10.5px;color:var(--ink3)}
+  .fl .tr{flex:1;height:8px;border-radius:4px;background:var(--soft2);position:relative;overflow:hidden}
+  .fl .tr i{position:absolute;top:0;bottom:0;background:#ffc233;left:50%;width:14%}
+  .fl .tr i.l{left:30%;width:20%;background:#5b9bff}
+
+  .q{display:flex;flex-direction:column}
+  .qrow{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--soft)}
+  .qrow:last-child{border-bottom:none}
+  .qrow .grab{flex:0 0 16px;color:rgba(255,255,255,.22);font-size:14px;line-height:1}
+  .qrow .n{flex:0 0 17px;height:17px;border-radius:5px;background:var(--soft2);color:var(--ink3);
+    font-size:10px;font-weight:800;display:grid;place-items:center}
+  .qrow .t{flex:1 1 auto;min-width:0}
+  .qrow .tt{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qrow .uu{font-size:10.5px;color:var(--ink3);margin-top:1px}
+  .qrow .del{flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:none;
+    background:var(--soft);color:var(--ink3);font-size:14px;cursor:pointer}
+
+  .cl{display:flex;flex-direction:column;gap:7px}
+  .crow{display:flex;align-items:baseline;gap:7px;font-size:12.5px}
+  .crow .u{flex:0 0 auto;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:#ff8ab3;font-weight:700;font-size:12px}
+  .crow .u.b{color:#ff8ab3}
+  .crow .x{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--ink2)}
+
+  .send{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(10,12,24,.98);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+  .send input{flex:1 1 auto;min-width:0;height:40px;border-radius:11px;border:1px solid var(--line);
+    background:var(--soft);color:var(--ink);padding:0 12px;font-size:13px;outline:none}
+  .send input::placeholder{color:var(--ink3)}
+  .send input:focus{background:rgba(255,255,255,.10);border-color:rgba(255,212,0,.55)}
+  .sendto{position:relative;flex:0 0 auto}
+  .sendto button{height:40px;padding:0 10px;border-radius:11px;border:1px solid var(--line);
+    background:var(--soft);font-size:11.5px;font-weight:700;color:var(--ink2);
+    display:flex;align-items:center;gap:5px}
+  .sendto .caret{font-size:9px;color:var(--ink3)}
+  .sendto .menu{position:absolute;right:0;bottom:calc(100% + 6px);min-width:132px;
+    background:#141829;border:1px solid var(--line);border-radius:12px;
+    box-shadow:0 16px 36px -14px rgba(0,0,0,.7);padding:5px;display:none}
+  .sendto .menu.on{display:block}
+  .sendto .menu button{width:100%;height:34px;justify-content:flex-start;border:none;
+    background:none;border-radius:8px;padding:0 9px}
+  .sendto .menu button:active{background:var(--soft2)}
+  .gobtn{flex:0 0 auto;height:40px;padding:0 16px;border:none;border-radius:11px;
+    background:var(--y);font-size:13px;font-weight:800;color:#1a1a1a}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="bar">
+    <span class="dot"></span><span class="st">已连接</span>
+    <span class="src"><span class="plat bl">B</span><span class="plat tw">T</span></span>
+    <span class="cnt">2 / 2 台</span>
+  </div>
+
+  <main>
+    <div class="card">
+      <div class="ch">当前曲目</div>
+      <div class="song">
+        <div class="jacket">JACKET</div>
+        <div class="t">
+          <h1>天火明命</h1>
+          <div class="sub"><span class="diff m">MASTER</span><span>定数 14.5</span></div>
+          <div class="state">正在游玩</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">SCORE</div>
+      <div class="big">1,008,314<small>/ 1,010,000</small></div>
+      <div class="srow">
+        <span class="rk">S+</span>
+        <span class="tag ok">AJ</span>
+        <span class="tag">极限 +2,145</span>
+        <span class="tag">BEST 1,009,120</span>
+        <span class="combo">COMBO 1,240</span>
+      </div>
+      <div class="bar"><i></i></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">JUDGE</div>
+      <div class="jg">
+        <div class="jcell jc"><span class="k">J-CRITICAL</span><span class="v">1,182</span></div>
+        <div class="jcell ju"><span class="k">JUSTICE</span><span class="v">58</span></div>
+        <div class="jcell at"><span class="k">ATTACK</span><span class="v">0</span></div>
+        <div class="jcell mi"><span class="k">MISS</span><span class="v">0</span></div>
+      </div>
+      <div class="fl"><span>FAST 12</span><span class="tr"><i class="l"></i><i></i></span><span>LATE 6</span></div>
+    </div>
+
+    <div class="card">
+      <div class="ch">点歌队列 · 3 / 12</div>
+      <div class="q">
+        <div class="qrow"><span class="grab">⣿</span><span class="n">1</span>
+          <div class="t"><div class="tt">World Vanquisher</div><div class="uu">player_one · EXPERT 13.9</div></div>
+          <button class="del">✕</button></div>
+        <div class="qrow"><span class="grab">⣿</span><span class="n">2</span>
+          <div class="t"><div class="tt">Grievous Lady</div><div class="uu">夜猫 · MASTER 14.7</div></div>
+          <button class="del">✕</button></div>
+        <div class="qrow"><span class="grab">⣿</span><span class="n">3</span>
+          <div class="t"><div class="tt">Barely Alive</div><div class="uu">mochi_dev · ULTIMA 15.0</div></div>
+          <button class="del">✕</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">弹幕</div>
+      <div class="cl">
+        <div class="crow"><span class="plat bl">B</span><span class="u">小星星</span><span class="x">这判定也太稳了吧</span></div>
+        <div class="crow"><span class="plat tw">T</span><span class="u">player_one</span><span class="x">点歌 天火明命</span></div>
+        <div class="crow"><span class="plat bl">B</span><span class="u">路人A</span><span class="x">欢迎来到直播间～</span></div>
+        <div class="crow"><span class="plat tw">T</span><span class="u">mochi_dev</span><span class="x">MISS 0 是真的吗</span></div>
+        <div class="crow"><span class="plat bl">B</span><span class="u">夜猫</span><span class="x">这首 AP 冲一下</span></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="send">
+    <input placeholder="发弹幕…">
+    <div class="sendto">
+      <button>发到 Twitch <span class="caret">▴</span></button>
+      <div class="menu">
+        <button><span class="plat bl">B</span> B站</button>
+        <button><span class="plat tw">T</span> Twitch</button>
+        <button>全部平台</button>
+      </div>
+    </div>
+    <button class="gobtn">发送</button>
+  </div>
+</div>
+</body>
+</html>

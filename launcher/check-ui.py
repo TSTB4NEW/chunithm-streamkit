@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""界面自检：三个场景跑一遍 DOM 审计，断言「DOM 真值 == ini 真值」+ 锁定规则 + 点击行为。
+
+    python launcher/check-ui.py [--exe 路径]
+
+场景 A 原样；B 计分板关（下级必须锁、点了不许翻）；C 插件总闸关（下级全锁，但总闸还能点）。
+改了 ini 会在结束时原样还原。
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AUDIT_JS = os.path.join(HERE, "tools", "ui-audit.js")
+DEFAULT_EXES = [
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe"),
+    os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe"),
+]
+LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmBililiveKit", "launcher.log")
+GAME_BIN = os.environ.get("CSK_GAME_BIN", r"X:\Game\Chunithm\SDHD - MATE\bin")
+INI = os.path.join(GAME_BIN, "chunithm_streamkit", "chunithm_streamkit.ini")
+
+if os.name == "nt":
+    try:
+        os.system("chcp 65001 >nul")
+    except Exception:
+        pass
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+passed, failed = 0, 0
+
+
+def ok(name, cond, detail=""):
+    global passed, failed
+    if cond:
+        passed += 1
+        print("  [ok]   %s" % name)
+    else:
+        failed += 1
+        print("  [FAIL] %s %s" % (name, detail))
+
+
+def read_lines(n=4000):
+    try:
+        with open(LOG, "r", encoding="utf-8", errors="replace") as f:
+            return f.readlines()[-n:]
+    except Exception:
+        return []
+
+
+def grab(tag, lines):
+    pat = re.compile(r"ui: " + tag + r" (\{.*\})\s*$")
+    for line in reversed(lines):
+        m = pat.search(line)
+        if m:
+            try:
+                return json.loads(m.group(1))
+            except Exception:
+                pass
+    return None
+
+
+def set_ini(key_section, key, value):
+    """按段改一个键；键不存在就补到段末，段不存在就新建。"""
+    with open(INI, "r", encoding="utf-8-sig") as f:
+        lines = f.read().splitlines()
+    cur, found, last = None, False, None
+    for i, raw in enumerate(lines):
+        s = raw.strip()
+        if s.startswith("["):
+            cur = s.strip("[]")
+            continue
+        if cur == key_section:
+            if s.startswith(key + "="):
+                lines[i] = key + "=" + value
+                found = True
+                break
+            if s:
+                last = i
+    if not found:
+        if last is not None:
+            lines.insert(last + 1, key + "=" + value)
+        else:
+            lines += ["", "[" + key_section + "]", key + "=" + value]
+    with open(INI, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def log_size():
+    try:
+        return os.path.getsize(LOG)
+    except Exception:
+        return 0
+
+
+def lines_since(off):
+    """从上次的字节位置往后读。以前是"读最后 4000 行 + 前后长度差"，
+    日志一旦超过 4000 行 before 就恒等于 4000，切片永远只剩最后几行，
+    新写的 UI_AUDIT 根本进不来 —— 表现就是"日志里明明有，脚本说没有"。"""
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(off)
+            data = f.read()
+        return data.decode("utf-8", "replace").splitlines()
+    except Exception:
+        return []
+
+
+def run(exe, tag):
+    """跑一次启动器，返回 (audit, probe, master)。"""
+    off = log_size()
+    shot = os.path.join(tempfile.gettempdir(), "csk-ui-%s.png" % tag)
+    subprocess.run([exe, "--multi", "--port=8955", "--jsfile=" + AUDIT_JS, "--shot=" + shot], timeout=150)
+    lines = lines_since(off)
+    return grab("UI_AUDIT", lines), grab("UI_PROBE", lines), grab("UI_MASTER", lines)
+
+
+def check_scene(name, audit, probe, master, want_probe_blocked, want_master_clickable):
+    print("== %s ==" % name)
+    if audit is None:
+        ok("%s 拿到审计结果" % name, False, "没有 UI_AUDIT")
+        return
+    ok("ini 已加载", audit.get("ready") is True)
+
+    maps = audit.get("mappings") or []
+    missing = [m["sel"] for m in maps if m.get("dom") is None]
+    ok("映射选择器都能找到", not missing, str(missing))
+    bad = [m for m in maps if m.get("ok") is not True]
+    ok("开关状态 == ini 真值", not bad,
+       "; ".join("%s DOM=%s ini=%s" % (m["sel"], m["dom"], m["want"]) for m in bad))
+
+    badl = [l for l in audit.get("locks") or [] if l.get("ok") is False]
+    ok("锁定态符合规则", not badl,
+       "; ".join("%s 期望=%s 实际=%s" % (l["sel"], l["expect"], l["actual"]) for l in badl))
+
+    ok("failures 为空", not (audit.get("failures") or []), "; ".join(audit.get("failures") or []))
+
+    if want_probe_blocked is None:
+        pass
+    elif probe and probe.get("skipped"):
+        ok("有锁定项可测点击", False, "没有 .locked .sw（该场景本应存在）")
+    elif probe:
+        ok("锁定项点击不翻转", probe.get("before") == probe.get("after"),
+           "%s before=%s after=%s" % (probe.get("sel"), probe.get("before"), probe.get("after")))
+    else:
+        ok("拿到点击探针", False, "no UI_PROBE")
+
+    if master is None:
+        ok("拿到总闸探针", False, "no UI_MASTER")
+    elif not master.get("inLocked"):
+        ok("总闸未被锁（无需探针）", True)
+    else:
+        ok("总闸在被锁容器里仍可点", master.get("before") != master.get("after"),
+           "before=%s after=%s" % (master.get("before"), master.get("after")))
+
+
+def main():
+    exe = None
+    args = sys.argv[1:]
+    for i, a in enumerate(args):
+        if a == "--exe" and i + 1 < len(args):
+            exe = args[i + 1]
+    if not exe:
+        for c in DEFAULT_EXES:
+            if os.path.isfile(c):
+                exe = c
+                break
+    if not exe or not os.path.isfile(exe):
+        print("[ERROR] 找不到启动器可执行文件，先跑 build-launcher.cmd")
+        return 2
+    if not os.path.isfile(AUDIT_JS):
+        print("[ERROR] 缺少 launcher/tools/ui-audit.js")
+        return 2
+    if not os.path.isfile(INI):
+        print("[ERROR] 找不到插件 ini：%s" % INI)
+        return 2
+
+    print("exe  %s" % exe)
+    print("ini  %s" % INI)
+    backup = INI + ".ui-check-backup"
+    shutil.copy2(INI, backup)
+    try:
+        print("")
+        check_scene("A 默认状态", *run(exe, "a"), None, None)
+
+        set_ini("feature", "scoreboard", "0")
+        print("")
+        check_scene("B 关掉计分板", *run(exe, "b"), True, None)
+
+        set_ini("general", "enabled", "0")
+        set_ini("feature", "scoreboard", "1")
+        print("")
+        check_scene("C 关掉插件总闸", *run(exe, "c"), True, True)
+    finally:
+        shutil.copy2(backup, INI)
+        os.remove(backup)
+        print("\n(ini 已还原)")
+
+    print("")
+    print("%d passed, %d failed" % (passed, failed))
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

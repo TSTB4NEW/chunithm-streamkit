@@ -1,0 +1,284 @@
+/* 启动器窗口补丁 —— 只在 WebView2 里生效（由 Server.ShellTransform 注入）。
+   设计稿 design/launcher.html 本身保持不变，浏览器预览照旧。 */
+
+html.app,html.app body{margin:0;height:100%;overflow:hidden}
+html.app body{display:block;background:var(--bg,#f6f6f8)}
+html.app .win{width:100vw;height:100vh;border:0;border-radius:0;box-shadow:none}
+
+html.app .titlebar{user-select:none}
+html.app .titlebar .tb-btn{cursor:pointer}
+html.app .tb-btn.ismax{color:var(--ink)}
+html.app .tb-btn.close:hover{background:#d4433f;color:#fff}
+
+/* 窗口没有系统边框，滚动条贴边不好点，放宽一点 */
+html.app .content::-webkit-scrollbar{width:12px}
+
+/* 弹幕栏预览的状态标（跨源 iframe 读不到内容，只能自己标一下现在是什么模式） */
+html.app #pvwChat{position:relative}
+html.app #pvwChat .chat-chip{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;
+  font-size:11px;line-height:1.7;letter-spacing:.2px;color:#5e5f68;background:rgba(255,255,255,.86);
+  border:1px solid #e7e7ec;pointer-events:none;backdrop-filter:blur(2px)}
+html.app #pvwChat .chat-chip.ok{color:#0d7a55;border-color:#c8e8da;background:rgba(242,251,247,.9)}
+html.app #pvwChat .chat-chip.bad{color:#b23b3b;border-color:#f0d0d0;background:rgba(255,244,244,.92)}
+
+/* 所有预览画布统一：灰白透明棋盘格（叠层本身是透明底，正好露出来） */
+html.app #pages #pvw,
+html.app #pages #pvwChat,
+html.app #pages #pg-live .qprev,
+html.app #pages .bigprev{
+  background-color:#fbfbfc;
+  background-image:
+    linear-gradient(45deg, #e9ebf0 25%, transparent 25%, transparent 75%, #e9ebf0 75%),
+    linear-gradient(45deg, #e9ebf0 25%, transparent 25%, transparent 75%, #e9ebf0 75%);
+  background-size:16px 16px;
+  background-position:0 0, 8px 8px;
+  background-repeat:repeat;
+}
+
+/* 计分板页：整页不滚动，左右等高一屏；右侧控制卡内部滚动 */
+/* 只对"当前页"生效：写成 section.bpage 会把所有页都设成 flex，导致每个页面看起来都一样 */
+html.app #pages > section.bpage.on{display:flex;flex-direction:column;min-height:0}
+html.app #pages > section.bpage > h1{flex:0 0 auto;margin-bottom:8px}
+/* 直接按视口算高度，别依赖一层层 flex 撑开（撑不住就塌成一条） */
+html.app #pg-board .bgrid{height:calc(100vh - 158px) !important;min-height:380px}
+html.app #pages .bcard{height:100%;min-height:0;display:flex;flex-direction:column}
+html.app #pages .bcard > .cap{flex:0 0 auto}
+html.app #pages .bcol-left .pvonly{flex:1 1 auto;min-height:0;max-height:none;aspect-ratio:auto}
+
+html.app #pages .bcol-right{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+/* 左侧导航展开后内容区变窄：整体内边距收一点，别把卡片挤变形 */
+html.app #pages .content{padding:12px 14px 16px}
+
+/* 左侧导航：常态显示文字（设计稿那种 64px 图标条 + 悬停才出字，分不清） */
+html.app .rail{flex:0 0 132px !important;padding:12px 8px !important;align-items:stretch !important}
+html.app .rail-item{width:auto !important;height:auto !important;min-height:38px;
+  justify-content:flex-start !important;padding:9px 10px !important;position:relative;
+  border-radius:8px;gap:10px}
+html.app .rail-item .ic{font-size:14px !important;width:16px !important;text-align:center}
+html.app .rail-item .lb{position:static !important;transform:none !important;opacity:1 !important;
+  background:transparent !important;color:inherit !important;padding:0 !important;border-radius:0 !important;
+  font-size:12.5px;font-weight:500;pointer-events:auto;white-space:nowrap;transition:none}
+html.app .rail-item.on .lb{font-weight:700}
+html.app .rail-item.on::before{left:-10px !important;top:8px !important;bottom:8px !important}
+html.app .rail-item .badge{position:static !important;margin-left:auto !important;
+  top:auto;right:auto;font-size:11px;line-height:16px;padding:0 6px !important}
+html.app .rail-foot{font-size:11.5px}
+
+/* 预览框：内容包一层，只动内容（框不动）；标题栏右侧 适应 / 1:1 / 百分比 */
+html.app #pages #pvw,html.app #pages #pvwChat,html.app #pages .qprev.has-embed{
+  position:relative;overflow:hidden}
+html.app #pages .pv-wrap{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+/* iframe 会把鼠标事件全吃掉（跨文档不冒泡），不关掉就拖不动、滚轮也没反应 */
+/* 默认让预览内容可交互；只有切到"拖动模式"才把事件让给外层 */
+html.app #pages .pv-wrap > iframe{pointer-events:auto}
+html.app #pages .pan-mode .pv-wrap > iframe,
+html.app #pages .pan-mode > iframe,
+html.app #pages .pan-mode iframe{pointer-events:none !important}
+/* 点歌卡那张卡别再 flex 布局（否则 URL 行会被钉在底部，压在卡片上） */
+html.app #pg-live .card:has(.qprev){display:block !important}
+html.app #pg-live .card:has(.qprev) > .row{margin-top:10px !important}
+
+/* 点歌卡用 zoom 缩放，容器高度跟着内容走；iframe 必须在流里（否则和下面的复制行重叠） */
+html.app #pg-live .qprev.has-embed iframe.qembed-frame{pointer-events:auto}
+html.app #pg-live .qprev.pan-mode iframe.qembed-frame{pointer-events:none !important}
+html.app #pages .pvbar button.mode{margin-left:4px}
+html.app #pages .pvbar button.mode.on{background:var(--y);color:#1a1a1a}
+
+html.app #pg-live .qprev.has-embed iframe.qembed-frame{
+  position:relative !important;left:auto !important;top:auto !important;
+  width:532px !important;
+  border:0;display:block;transform-origin:0 0}
+html.app #pages .pvbar{margin-left:auto;display:flex;gap:4px;align-items:center;font-size:11px}
+html.app #pages .pvbar button{border:0;background:#f2f3f6;color:#5e5f68;border-radius:6px;
+  padding:2px 8px;font-size:11px;cursor:pointer;font-weight:600}
+html.app #pages .pvbar button:hover{background:#e9ebf0}
+html.app #pages .pvbar button.on{background:var(--y);color:#1a1a1a}
+html.app #pages .pvbar span{color:#8f909a;min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* 预览框可缩放/拖动的观感：滚轮缩放 · 拖动平移 · 双击复位 */
+html.app #pg-board #pvw,html.app #pvwChat,html.app #pg-live .qprev.has-embed{
+  transition:box-shadow .15s ease}
+html.app #pg-board #pvw:hover,html.app #pvwChat:hover,html.app #pg-live .qprev.has-embed:hover{
+  box-shadow:0 0 0 2px rgba(255,212,0,.55)}
+html.app .zoomed{box-shadow:0 0 0 2px var(--y) !important}
+
+/* 点歌卡：启动器里按主题重画（不裁 iframe） */
+html.app #pg-live .qprev{padding:10px !important;height:auto !important;overflow:hidden !important;
+  background-color:#fbfbfc !important;background-image:
+    linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%),
+    linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%) !important;
+  background-size:16px 16px !important;background-position:0 0,8px 8px !important;border-radius:12px}
+html.app .qcard{position:relative;border-radius:16px;padding:56px 16px 18px;
+  border:3px solid #fff;background:linear-gradient(155deg,#fdfdfd,#f3f4f7);
+  box-shadow:0 4px 16px rgba(120,110,100,.14);overflow:hidden}
+html.app .qcard.demo{border-style:dashed;border-color:#e7e7ec}
+html.app .qcard-banner{position:absolute;left:-3px;top:-3px;height:44px;line-height:44px;
+  padding:0 42px 0 20px;font:900 28px/44px "Microsoft YaHei UI",system-ui;color:#fff;
+  letter-spacing:1px;background:linear-gradient(95deg,#2b2f36,#4c5360);
+  clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%);border-radius:14px 0 0 0}
+html.app .qcard-count{position:absolute;right:16px;top:12px;font-size:12px;color:#8f909a;
+  display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+html.app .qtag{background:#f2f3f6;color:#7a7d86;border-radius:5px;padding:1px 6px;font-size:10.5px;
+  font-weight:700;letter-spacing:.3px}
+html.app .qcard.live .qtag{background:#f2fbf7;color:#0d7a55}
+html.app .qcard-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+html.app .qcard-tiles.more{grid-template-columns:repeat(4,1fr) 46px}
+html.app .qcard-empty{padding:26px 0;text-align:center;color:#8f909a;font-size:12.5px}
+
+html.app .qtile{position:relative;min-height:120px;border-radius:12px;border:3px solid #d9d9e0;
+  background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(240,241,245,.9));
+  display:flex;flex-direction:column;justify-content:flex-end;padding:8px;overflow:hidden}
+html.app .qtile .qtop{position:absolute;left:8px;top:6px;font-size:10.5px;color:#b4b8c0;font-weight:700}
+html.app .qtile .qtitle{font-size:12px;font-weight:800;color:#16161a;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html.app .qtile .qmeta{font-size:11px;font-weight:700;margin-top:2px}
+html.app .qtile .quser{position:absolute;right:8px;top:6px;font-size:10px;color:#9b9ea6;
+  max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app .qtile.qmore{align-items:center;justify-content:center;border-style:dashed;
+  color:#8f909a;font-weight:800;font-size:14px;background:rgba(255,255,255,.6)}
+
+/* 难度色（对齐叠层） */
+html.app .qtile.d0{border-color:#3fd07f} html.app .qtile.d0 .qmeta{color:#22a35f}
+html.app .qtile.d1{border-color:#46a6ff} html.app .qtile.d1 .qmeta{color:#1d7fd6}
+html.app .qtile.d2{border-color:#ff5d52} html.app .qtile.d2 .qmeta{color:#d5352a}
+html.app .qtile.d3{border-color:#b25cff} html.app .qtile.d3 .qmeta{color:#8a2bd6}
+html.app .qtile.d4{border-color:#ff7ad9} html.app .qtile.d4 .qmeta{color:#c22f9b}
+html.app .qtile.d5{border-color:#9aa3b8} html.app .qtile.d5 .qmeta{color:#6b7280}
+
+/* 点歌卡：旧 iframe 裁切方式留作参考，不再使用 */
+html.app #pg-live .qprev.has-embed{position:relative;overflow:hidden;width:100%;height:auto;
+  border-radius:14px;background-color:#fbfbfc;background-image:
+    linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%),
+    linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px;
+  margin-bottom:8px}
+html.app #pg-live .qprev.has-embed > .qhead,
+html.app #pg-live .qprev.has-embed > .qrow{display:none !important}
+
+/* 成绩表列宽：卡片内宽约 470，五列加起来不能超，否则「定数」会被挤成两行 */
+html.app #pages .hc-score .score-tbl{width:100% !important}
+html.app #pages .hc-score .score-tbl th:nth-child(1){width:auto}
+html.app #pages .hc-score .score-tbl th:nth-child(2){width:52px}
+html.app #pages .hc-score .score-tbl th:nth-child(3){width:34px}
+html.app #pages .hc-score .score-tbl th:nth-child(4){width:70px}
+html.app #pages .hc-score .score-tbl th:nth-child(5){width:62px}
+html.app #pages .hc-score .score-tbl th{white-space:nowrap}
+html.app #pages .hc-score .score-tbl td.c-delta{white-space:nowrap}
+
+/* 插件设置页：真 ini 的键名/说明比设计稿长，压住不让它把两列撑出横向滚动 */
+html.app #pg-plugin .cols{min-width:0}
+html.app #pg-plugin .card{min-width:0;overflow:hidden}
+html.app #pg-plugin .prow{min-width:0}
+html.app #pg-plugin .prow .k{flex:0 0 172px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #pg-plugin .prow input{flex:0 0 152px;width:152px}
+html.app #pg-plugin .prow .d{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #pg-plugin .prow[hidden]{display:none}
+html.app #pg-plugin .prow.dirty input{border-color:var(--y);background:#fffdf0}
+html.app #pg-plugin .card-h .tag{margin-left:auto}
+
+/* 长路径/长 URL 一律允许断行，否则会把内容区顶出横向滚动 */
+html.app #pages .hint,html.app #pages .card-h{overflow-wrap:anywhere}
+html.app #profCard .hint,html.app #bakCard .chk span,html.app #logCard .hint{overflow-wrap:anywhere;min-width:0}
+
+/* 锁定态：开关本身也给个"不能点"的观感（点击由 app.js 捕获阶段拦下） */
+html.app #pages .locked .sw{cursor:not-allowed;opacity:.55}
+html.app #pages .locked .sw.on{opacity:.55}
+
+/* 未联机时给预览框一条提示，别让人以为页面坏了 */
+.preview-off{display:grid;place-items:center;height:100%;color:#8f909a;
+  font:12.5px/1.7 "Microsoft YaHei UI",system-ui,sans-serif;text-align:center;padding:0 18px}
+/* 直播页两张预览卡：标题行不能被挤成三行，工具按钮宁可换行 */
+html.app #pg-live > .cols:first-child > .card > .card-h { flex-wrap: wrap; row-gap: 4px; }
+html.app #pg-live > .cols:first-child > .card > .card-h > .hint { white-space: nowrap; }
+html.app #pg-live > .cols:first-child > .card > .card-h { white-space: nowrap; }
+html.app #pg-live > .cols:first-child > .card > .card-h .pvbar { margin-left: auto; }
+
+/* 弹幕平台卡：一段一件事（直播间 / 身份 / 能力），点的颜色就是真实状态 */
+html.app .dm-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd4; }
+html.app .dm-dot.on  { background: #23a55a; box-shadow: 0 0 0 3px rgba(35,165,90,.16); }
+html.app .dm-dot.warn{ background: #e0a516; box-shadow: 0 0 0 3px rgba(224,165,22,.16); }
+html.app .dm-dot.off { background: #d24a4a; box-shadow: 0 0 0 3px rgba(210,74,74,.14); }
+
+html.app .dm-item { padding: 10px 2px 6px; }
+html.app .dm-item:first-child { padding-top: 2px; }
+html.app .dm-item + .dm-item { border-top: 1px solid rgba(0,0,0,.06); }
+html.app .dm-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+html.app .dm-n { font-size: 12.5px; font-weight: 700; color: #3a3a42; flex: 0 0 auto; }
+html.app .dm-st { display: flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 11.5px; color: #6b6b75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+html.app .dm-ctl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+html.app .dm-ctl input { flex: 1 1 auto; min-width: 0; width: auto; height: 30px; }
+html.app .dm-ctl .pri, html.app .dm-ctl .sm { flex: 0 0 auto; }
+
+html.app .dm-token { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+html.app .dm-token[hidden] { display: none; }
+html.app .dm-token input { flex: 1 1 auto; min-width: 0; width: auto; height: 30px;
+  font-family: ui-monospace, Consolas, monospace; letter-spacing: .5px; }
+
+html.app .dm-qr { margin: 8px 0 2px; width: 104px; height: 104px; border: 1px solid #e7e7ec;
+  border-radius: 10px; display: grid; place-items: center; background: #fff; overflow: hidden; }
+html.app .dm-qr[hidden] { display: none; }
+html.app .dm-qr img { width: 96px; height: 96px; display: block; }
+
+html.app .dm-cap { display: flex; align-items: center; gap: 16px; margin-top: 8px;
+  padding-top: 8px; border-top: 1px dashed rgba(0,0,0,.09); }
+html.app .dm-c { font-size: 11.5px; color: #8b8b95; }
+html.app .dm-c.ok { color: #1f8f4e; }
+html.app .dm-c.off { color: #a56a6a; }
+
+html.app .dm-help { margin-top: 8px; }
+html.app .dm-help > summary { font-size: 11.5px; color: #7f82a0; cursor: pointer;
+  user-select: none; list-style: none; }
+html.app .dm-help > summary::-webkit-details-marker { display: none; }
+html.app .dm-help > summary::before { content: "▸ "; }
+html.app .dm-help[open] > summary::before { content: "▾ "; }
+html.app .dm-help ol { margin: 7px 0 2px 17px; padding: 0; font-size: 11.5px;
+  line-height: 1.7; color: #75757f; }
+html.app .dm-help li + li { margin-top: 3px; }
+html.app .dm-help code { font-size: 11px; background: #f1f2f5; border-radius: 4px;
+  padding: 1px 4px; word-break: break-all; }
+
+/* 弹幕预览：尺寸由 layoutChatFrame() 按 452×236 画布算，这里只管底色和裁切 */
+html.app #pvwChat { position: relative; background: #f1f3f8; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; }
+/* iframe 一直是绝对定位（老裁切方案留下的），缩放到 78% 后会从框中心往右下长。
+   改成在流里、尺寸随内容，再让框把它居中 —— 和点歌卡一样"整张卡缩小摆在中间"。 */
+html.app #pvwChat .pv-wrap { position: relative; width: max-content; height: max-content; }
+html.app #pvwChat .pv-wrap > iframe,
+html.app #pvwChat > iframe { position: relative; left: 0; top: 0; }
+/* 直播页顶栏：左列「预览 + 发送」上下紧贴，右列「点歌卡」跨两行 */
+html.app #pg-live .cols.live-top {
+  display: grid;
+  /* 必须 minmax(0,1fr)：纯 1fr 的下限是 min-content，点歌卡预览里的封面会把右列撑宽，
+     左列就被挤窄。加 0 下限才是真正的对半。 */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 11px;
+  align-items: stretch;
+}
+html.app #pg-live .cols > .card { min-width: 0; }
+html.app #pg-live .cols.live-top > .chatcard { grid-column: 1; grid-row: 1; }
+html.app #pg-live .cols.live-top > .queuecard { grid-column: 2; grid-row: 1; }
+/* 发送弹幕独占一行，输入框能吃满整个窗口宽度 */
+html.app #pg-live .cols.live-top > .sendcard { grid-column: 1 / -1; grid-row: 2; }
+/* 弹幕预览比点歌卡矮，拉伸后让预览在卡片里垂直居中，别贴顶留一大块白 */
+html.app #pg-live .chatcard { display: flex; flex-direction: column; }
+/* 预览撑满卡片剩下的高度：CHAT 卡在 OBS 里高度也是由源决定，拉高不会失真 */
+html.app #pg-live .chatcard > .pvwwide { flex: 1 1 auto; min-height: 0; }
+/* 合并后的细节开关卡：分两组，组间一条小标题 */
+/* 开关行里的小数字输入：不抢宽度，紧贴"首"字 */
+html.app .srow .num-in { width: 52px; height: 26px; padding: 0 6px; text-align: center;
+  border: 1px solid #e4e6ec; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+  color: #3a3a42; background: #fff; }
+html.app .srow .num-in:disabled { background: #f6f7f9; color: #a9adb8; }
+html.app .ctlgrp { font-size: 11.5px; font-weight: 800; letter-spacing: .4px;
+  color: #8b8b95; margin: 12px 0 2px; }
+html.app .ctlgrp:first-of-type { margin-top: 4px; }
+
+/* 发送框贴着弹幕预览：和预览同一张卡，发完抬头就看得到 */
+html.app .sendbar.attach { margin-top: 10px; }
+html.app .sendbar.attach .send-in,
+html.app .sendbar.attach .sendto-btn,
+html.app .sendbar.attach .send-go { height: 32px; }
+html.app .sendbar.attach .send-in { border-radius: 9px; }

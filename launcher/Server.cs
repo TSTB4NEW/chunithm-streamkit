@@ -1,0 +1,2891 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace StreamKit.Launcher
+{
+    /// <summary>
+    /// 启动器内建的本机服务。接口契约与 design/serve.py 完全一致，
+    /// 所以 design/launcher.html 一行不改也能跑在真后端上。
+    /// 新增：/api/status、/api/launch。
+    /// </summary>
+    internal sealed class Server
+    {
+        private readonly LaunchOptions _opt;
+        private HttpListener _listener;
+        private CancellationTokenSource _cts;
+        private int _port;
+        private string _prefix;
+
+        public Server(LaunchOptions opt) { _opt = opt; }
+
+        public string Url => "http://127.0.0.1:" + _port + "/";
+        public string EntryUrl => Url + Paths.LauncherRelPath + "?app";
+
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(1200) };
+
+        private bool _dmWired;
+
+        /// <summary>事件只挂一次。以前挂在 StartDanmaku 里，而保存房间/扫码登录/清理登录都会再调一次，
+        /// 于是同一条弹幕被追加 N 次，列表里成对出现（看着像 B 站重复发）。</summary>
+        private void WireDanmaku()
+        {
+            if (_dmWired) return;
+            _dmWired = true;
+            _bili.OnState += st => Log.Write("dm state: " + st);
+            _bili.OnMessage += (user, text) =>
+            {
+                lock (_chatLog)
+                {
+                    _chatLog.Add(user + "\t" + text + "\t" + "bili" + "\t" + Ms());
+                    while (_chatLog.Count > 20) _chatLog.RemoveAt(0);
+                }
+                Log.Write("dm: " + user + ": " + text);
+                SongRequestFromChat(text, user, "bili");
+            };
+            _tw.OnState += st => Log.Write("tw state: " + st);
+            _tw.OnMessage += (user, text) =>
+            {
+                lock (_chatLog)
+                {
+                    _chatLog.Add(user + "\t" + text + "\t" + "twitch" + "\t" + Ms());
+                    while (_chatLog.Count > 20) _chatLog.RemoveAt(0);
+                }
+                Log.Write("tw: " + user + ": " + text);
+                SongRequestFromChat(text, user, "twitch");
+            };
+        }
+
+        private void StartDanmaku()
+        {
+            WireDanmaku();
+            // 重连前先关旧连接：否则旧 socket 还在收，新 socket 也收，同一条会进来两遍
+            try { _bili.Stop(); } catch { }
+            try { _tw.Stop(); } catch { }
+            try
+            {
+                var ini = Paths.PluginIni;
+                if (!File.Exists(ini)) { Log.Write("dm: no ini, skip"); return; }
+                var vals = IniFile.AllValues(ini);
+                string Get(string k) => vals.TryGetValue(k, out var v) ? v : "";
+                var plat = Get("danmaku.platform");
+                if (plat.IndexOf("bili", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("dm: bili disabled"); return; }
+                if (Get("feature.danmaku") == "0") { Log.Write("dm: feature.danmaku=0 (总闸关闭)"); return; }
+                if (Get("danmaku.enabled") == "0") { Log.Write("dm: disabled"); return; }
+                // 示例 ini 写明「两处都填时 [bili] 优先」，这里照着来
+                var room = Get("bili.room_id");
+                if (string.IsNullOrWhiteSpace(room)) room = Get("danmaku.room_id");
+                uint rid = 0;
+                uint.TryParse(room, out rid);
+                if (rid == 0) { _bili.RoomId = 0; Log.Write("dm: room_id empty"); return; }
+                _bili.RoomId = rid;
+                var ck = Danmaku.BiliSender.LoadCookie();
+                if (!string.IsNullOrEmpty(ck))
+                {
+                    _bili.Cookie = ck;
+                    foreach (var part in ck.Split(';'))
+                    {
+                        var kv = part.Trim();
+                        if (kv.StartsWith("DedeUserID=", StringComparison.Ordinal))
+                        {
+                            uint u2;
+                            if (uint.TryParse(kv.Substring("DedeUserID=".Length), out u2)) _bili.Uid = u2;
+                        }
+                    }
+                    Log.Write("dm: auth.txt found (uid " + _bili.Uid + ")");   // 不打 cookie 内容
+                }
+                else Log.Write("dm: no auth.txt — 匿名连接，昵称会打码");
+                _bili.Start();
+                Log.Write("dm: starting bili room " + rid);
+
+                // Twitch：同一个 chat 列表，plat=twitch
+                var twCh = Get("twitch.channel");
+                if (!string.IsNullOrWhiteSpace(twCh))
+                {
+                    _tw.Channel = twCh;
+                    _tw.OAuth = Get("twitch.oauth");
+                    _tw.Start();
+                    Log.Write("dm: starting twitch #" + twCh);
+                }
+                else _tw.Channel = "";   // 清掉频道时别留着旧值骗状态
+            }
+            catch (Exception e) { Log.Write("dm start failed: " + e.Message); }
+        }
+
+        /// <summary>
+        /// 点歌配置要在 EnsureLoaded 之前读：队列加载会按 Max 截断，
+        /// 以前先加载（默认 12）再读 ini，把上限调到 20 的历史队列每次重启都被砍回 12。
+        /// </summary>
+        private void ApplySongReqConfig()
+        {
+            try
+            {
+                var ini = System.IO.Path.Combine(Paths.PluginConfigDir, "chunithm_streamkit.ini");
+                if (!File.Exists(ini)) return;
+                var vals = IniFile.AllValues(ini);
+                string Get(string k) => vals.TryGetValue(k, out var v) ? v : "";
+                _req.Max = Math.Max(1, Math.Min(30, ParseIntOr(Get("songrequest.max"), 12)));
+                _req.MaxPerUser = Math.Max(0, ParseIntOr(Get("songrequest.max_per_user"), 0));   // 默认不限
+                _req.CooldownSecs = Math.Max(0, ParseIntOr(Get("songrequest.cooldown_secs"), 20));
+                // 行级开关 + [feature] 总闸，两个都得开
+                _req.Enabled = Get("songrequest.enabled") != "0" && Get("feature.songrequest") != "0";
+            }
+            catch (Exception e) { Log.Write("songreq cfg: " + e.Message); }
+        }
+
+        public void Start()
+        {
+            ApplySongReqConfig();    // 先读 ini（含 Max），再加载队列
+            _req.EnsureLoaded();     // 曲库/别名先加载，点歌不依赖游戏是否开着
+            _req.FetchOnlineAliases();   // 落雪别名后台拉一次（和插件同一个接口）
+            StartDanmaku();
+            _port = PickPort(_opt.Port);
+            _prefix = "http://127.0.0.1:" + _port + "/";
+            _listener = new HttpListener();
+            _listener.Prefixes.Add(_prefix);
+            _listener.Start();
+            _cts = new CancellationTokenSource();
+            Task.Run(() => Loop(_cts.Token));
+            Log.Write("http listening " + _prefix);
+        }
+
+        public void Stop()
+        {
+            try { _cts?.Cancel(); } catch { }
+            try { _listener?.Stop(); _listener?.Close(); } catch { }
+        }
+
+        private static int PickPort(int preferred)
+        {
+            for (int p = preferred; p < preferred + 40; p++)
+            {
+                try
+                {
+                    var l = new TcpListener(IPAddress.Loopback, p);
+                    l.Start();
+                    l.Stop();
+                    return p;
+                }
+                catch { }
+            }
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int free = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return free;
+        }
+
+        private async Task Loop(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await _listener.GetContextAsync(); }
+                catch { break; }
+
+                _ = Task.Run(() =>
+                {
+                    try { Dispatch(ctx); }
+                    catch (Exception e)
+                    {
+                        Log.Write("request failed: " + ctx.Request.RawUrl + " :: " + e.Message);
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                    }
+                });
+            }
+        }
+
+        // ---------------- 路由 ----------------
+
+        private void Dispatch(HttpListenerContext ctx)
+        {
+            var req = ctx.Request;
+            var path = req.Url.AbsolutePath;
+            var method = req.HttpMethod.ToUpperInvariant();
+
+            if (path.StartsWith("/api/", StringComparison.Ordinal))
+            {
+                Route(ctx, path.Substring("/api/".Length).TrimEnd('/'), method);
+                return;
+            }
+
+            // ---------------- 演示点歌队列（游戏没开时也能真交互） ----------------
+            if (path.Equals("/state", StringComparison.OrdinalIgnoreCase)) { DemoState(ctx); return; }
+            if (path.Equals("/events", StringComparison.OrdinalIgnoreCase)) { Events(ctx); return; }
+            if (path.Equals("/queue/remove", StringComparison.OrdinalIgnoreCase)) { DemoQueueRemove(ctx, req); return; }
+            if (path.Equals("/queue/add", StringComparison.OrdinalIgnoreCase)) { DemoQueueAdd(ctx, req); return; }
+            if (path.Equals("/chat/simulate", StringComparison.OrdinalIgnoreCase)) { DemoChatSimulate(ctx, req); return; }
+            if (path.Equals("/chat/send", StringComparison.OrdinalIgnoreCase)) { DanmakuSend(ctx, req); return; }
+            if (path.Equals("/queue/move", StringComparison.OrdinalIgnoreCase)) { DemoQueueMove(ctx, req); return; }
+            // 候选面板：点卡片就选中（叠层里点的是这两个地址）
+            if (path.Equals("/pending/choose", StringComparison.OrdinalIgnoreCase)) { PendingChoose(ctx, req); return; }
+            if (path.Equals("/pending/move", StringComparison.OrdinalIgnoreCase)) { PendingMove(ctx, req); return; }
+            if (path.Equals("/songreq/limit", StringComparison.OrdinalIgnoreCase)) { SongLimit(ctx, req); return; }
+            if (path.Equals("/songrequest/toggle", StringComparison.OrdinalIgnoreCase)) { DemoQueueToggle(ctx); return; }
+            // 叠层右上角那个「点歌板」开关走的是 enable/disable 两个接口
+            if (path.Equals("/songrequest/enable", StringComparison.OrdinalIgnoreCase)) { DemoQueueEnabled(ctx, true); return; }
+            if (path.Equals("/songrequest/disable", StringComparison.OrdinalIgnoreCase)) { DemoQueueEnabled(ctx, false); return; }
+
+            // 预览用的是 /web/（静态根），而开关写的是游戏目录那份；这里直通过去
+            if (path.Equals("/web/ui-flags.json", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var json = File.Exists(UiFlagsPath)
+                        ? File.ReadAllText(UiFlagsPath)
+                        : "{\"songinfo\":true,\"jacket\":true,\"best\":true,\"diffbar\":true,\"rank\":true,\"badge\":true,\"scorecard\":true,\"judgecard\":true,\"queue\":true}";
+                    var bytes = new UTF8Encoding(false).GetBytes(json);
+                    var res0 = ctx.Response;
+                    res0.StatusCode = 200;
+                    res0.ContentType = "application/json; charset=utf-8";
+                    res0.Headers["Cache-Control"] = "no-store";
+                    res0.ContentLength64 = bytes.Length;
+                    res0.OutputStream.Write(bytes, 0, bytes.Length);
+                    res0.OutputStream.Close();
+                }
+                catch { TryText(ctx, 500, "read ui-flags failed"); }
+                return;
+            }
+
+            // 曲绘：优先本地缓存，其次向插件要（8770），拿到就落盘
+            if (path.StartsWith("/jacket/", StringComparison.OrdinalIgnoreCase))
+            {
+                ServeJacket(ctx, path.Substring("/jacket/".Length));
+                return;
+            }
+
+            if (path.StartsWith("/ui-shell/", StringComparison.Ordinal))
+            {
+                ServeFile(ctx, Paths.ShellDir, path.Substring("/ui-shell/".Length));
+                return;
+            }
+
+            if (path == "/" || path.Length == 0)
+            {
+                Redirect(ctx, "/" + Paths.LauncherRelPath);
+                return;
+            }
+
+            ServeFile(ctx, Paths.Root, path.TrimStart('/'));
+        }
+
+        // ---------------- 演示点歌队列 ----------------
+        // 游戏/插件没开时，点歌卡预览里的「删除 / 拖动排序 / 折叠」也要真的生效：
+        // 这里维护一份内存队列，形状和插件的 /state 一致；预览页读它、点它。
+        private static readonly object DemoLock = new object();
+
+        // 直播弹幕（第一步：先把 B 站的接进来，以后 /state 的 chat 就从这里来）
+        /// <summary>点歌：曲库 + 别名 + 插件同款匹配/队列规则</summary>
+        private readonly SongReq _req = new SongReq();
+        private readonly Danmaku.BiliChat _bili = new Danmaku.BiliChat();
+        private readonly Danmaku.TwitchChat _tw = new Danmaku.TwitchChat();
+        private readonly List<string> _chatLog = new List<string>();
+
+        /// <summary>点歌相关的反馈写进聊天列表（sys = 不带平台角标的系统行）</summary>
+        private void NoteSystem(string text)
+        {
+            lock (_chatLog)
+            {
+                _chatLog.Add("系统	" + text + "	" + "sys" + "	" + Ms());
+                while (_chatLog.Count > 20) _chatLog.RemoveAt(0);
+            }
+            Log.Write("songreq: " + text);
+        }
+
+        /// <summary>弹幕里所有人可见的「点歌」指令（规则照搬插件 main.cpp）</summary>
+        private void SongRequestFromChat(string text, string user, string plat)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            try { HandleDanmaku(text.Trim(), user ?? "", plat ?? "bili"); }
+            catch (Exception e) { Log.Write("songreq failed: " + e.Message); }
+        }
+
+        private void SongRequestFromChat(string text, string user)
+        {
+            SongRequestFromChat(text, user, "bili");
+        }
+
+        /// <summary>
+        /// 匿名连接拿不到真实 uid，只能用昵称做代理。
+        /// 但匿名时 B 站把昵称打成 <c>时***</c> —— 全房间的人都是同一个名字，
+        /// 用它对 hash 会让「每人最多 2 首」变成「全房间一共 2 首」，第二个人点歌直接被拒。
+        /// 所以昵称里带打码星号（或为空）时返回 0，表示"不计入个人限流"。
+        /// </summary>
+        private static uint DanmakuUid(string user)
+        {
+            if (string.IsNullOrEmpty(user)) return 0;
+            if (user.IndexOf('*') >= 0 || user.IndexOf('＊') >= 0) return 0;   // 打码昵称 → 不限流
+            uint h = 2166136261;
+            foreach (var c in user) { h ^= c; h *= 16777619; }
+            return h == 0 ? 1 : h;
+        }
+
+        private void HandleDanmaku(string t, string user, string plat)
+        {
+            uint uid = DanmakuUid(user);
+            bool owner = IsQueueOwner(user, uid, plat);
+
+            // 房主开关点歌
+            string[] kOff = { "关闭点歌", "关点歌", "点歌关闭", "停止点歌" };
+            string[] kOn = { "开启点歌", "开点歌", "点歌开启", "恢复点歌" };
+            if (Array.IndexOf(kOff, t) >= 0 || Array.IndexOf(kOn, t) >= 0)
+            {
+                if (!owner) { Log.Write("songreq: denied switch by " + user); return; }
+                _req.Enabled = Array.IndexOf(kOn, t) >= 0;
+                Log.Write("songreq: owner switched to " + _req.Enabled);
+                return;
+            }
+            if (!_req.Enabled) return;
+
+            // 待选择：点歌人回复 1-6
+            if (t.Length == 1 && t[0] >= '1' && t[0] <= '9')
+            {
+                if (_req.TakeSelection(uid, t[0] - '0')) return;
+            }
+
+            // 观众取消自己的点歌
+            string[] kCancel = { "取消点歌", "撤销点歌", "取消歌曲" };
+            if (Array.IndexOf(kCancel, t) >= 0)
+            {
+                _req.RemoveByUid(uid);
+                return;
+            }
+
+            // 房主清空 / 删歌
+            string[] kClear = { "清空点歌", "清空歌曲", "清空队列" };
+            if (Array.IndexOf(kClear, t) >= 0)
+            {
+                if (owner) _req.Clear();
+                else Log.Write("songreq: denied clear by " + user);
+                return;
+            }
+            string[] kDel = { "删除歌曲", "删除点歌", "删歌曲", "删歌" };
+            foreach (var d in kDel)
+            {
+                if (!t.StartsWith(d, StringComparison.Ordinal)) continue;
+                if (!owner) { Log.Write("songreq: denied delete by " + user); return; }
+                var arg = t.Substring(d.Length).Trim();
+                int idx;
+                if (int.TryParse(arg, out idx))
+                {
+                    var snap = _req.Snapshot();
+                    if (idx >= 1 && idx <= snap.Count) _req.RemoveById(snap[idx - 1].Id);
+                }
+                else
+                {
+                    var hits = _req.FindCandidates(arg, 1);
+                    if (hits.Count > 0)
+                        foreach (var it in _req.Snapshot())
+                            if (it.SongId == hits[0].Song.Id) { _req.RemoveById(it.Id); break; }
+                }
+                return;
+            }
+
+            // 点歌 / !点歌 / 随机点歌
+            string[] kRand = { "随机点歌", "!随机点歌", "/随机点歌", "！随机点歌" };
+            foreach (var p in kRand)
+            {
+                if (!t.StartsWith(p, StringComparison.Ordinal)) continue;
+                var cond = t.Substring(p.Length).Trim();
+                _req.RandomRequest(user, uid, cond, plat);
+                if (!string.IsNullOrEmpty(_req.NoticeText)) NoteSystem(_req.NoticeText);
+                return;
+            }
+
+            string[] kPrefix = { "点歌", "!点歌", "/点歌", "！点歌" };
+            foreach (var p in kPrefix)
+            {
+                if (!t.StartsWith(p, StringComparison.Ordinal)) continue;
+                var q = t.Substring(p.Length).Trim();
+                if (q.StartsWith("随机", StringComparison.Ordinal))
+                {
+                    _req.RandomRequest(user, uid, q.Substring(2).Trim(), plat);   // 「点歌 随机 紫」
+                    if (!string.IsNullOrEmpty(_req.NoticeText)) NoteSystem(_req.NoticeText);
+                    return;
+                }
+                if (q.Length > 0)
+                {
+                    _req.Add(user, uid, q, plat);
+                    // 启动器没有叠层那条 notice 提示，就把结果写进弹幕栏，别让人对着没反应发呆
+                    if (!string.IsNullOrEmpty(_req.NoticeText)) NoteSystem(_req.NoticeText);
+                }
+                return;
+            }
+        }
+
+        /// <summary>房主：B站 uid 或 Twitch 频道名（对应 ini 的 owner_uid / twitch.owner）</summary>
+        private bool IsQueueOwner(string user, uint uid, string plat)
+        {
+            try
+            {
+                var ini = System.IO.Path.Combine(Paths.PluginConfigDir, "chunithm_streamkit.ini");
+                if (!File.Exists(ini)) return false;
+                var vals = IniFile.AllValues(ini);
+                string twOwner, biliOwner;
+                vals.TryGetValue("twitch.owner", out twOwner);
+                vals.TryGetValue("songrequest.owner_uid", out biliOwner);
+                // B 站房主：ini 里是 uid，这里拿得到的是 uid，直接比；以前只比 twitch，B 站房主永远没权限
+                if (!string.IsNullOrEmpty(biliOwner) && uid != 0 &&
+                    string.Equals(biliOwner.Trim(), uid.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                    return true;
+                if (!string.IsNullOrEmpty(twOwner) &&
+                    string.Equals(twOwner.Trim(), (user ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+                return false;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>「点歌 曲名 [难度]」→ 单匹配就入队，多匹配就出候选（和插件流程一致）</summary>
+        private void SimulateSongRequest(string text, string user)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(text.Trim(),
+                @"^(?:点歌|點歌|request)\s+(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return;
+            var rest = m.Groups[1].Value.Trim();
+            if (rest.Length == 0) return;
+
+            // 走 SongReq 的真实匹配 / 难度解析 / 候选面板 / 队列规则。
+            // 以前这里另有一套曲库匹配 + DemoItems + DemoPendingJson，两边长期不同步：
+            // 模拟点歌入的是没人读的队列，候选也进不了叠层。
+            // uid=0 在 Add 里天然跳过冷却与每人上限，正好适合本地/演示。
+            var st = _req.Add(string.IsNullOrEmpty(user) ? "本地" : user, 0, rest, "local");
+            if (!string.IsNullOrEmpty(_req.NoticeText)) NoteSystem(_req.NoticeText);
+            Log.T("simulate song: " + rest + " -> " + st);
+        }
+        // ---------------- 曲绘：本地 DDS -> PNG（插件没开也能显示） ----------------
+        private static Dictionary<int, string> _jacketIndex;
+        private static readonly object JacketLock = new object();
+
+        private static Dictionary<int, string> JacketIndex()
+        {
+            lock (JacketLock)
+            {
+                if (_jacketIndex != null) return _jacketIndex;
+                // 清掉 v1 的旧解码结果（红蓝互换那批），避免继续被读到
+                try
+                {
+                    var legacy = System.IO.Path.Combine(Paths.PluginDataDir, "cache", "jacket");
+                    if (Directory.Exists(legacy))
+                    {
+                        int n = 0;
+                        foreach (var f in Directory.GetFiles(legacy, "*.png")) { try { File.Delete(f); n++; } catch { } }
+                        if (n > 0) Log.T("jacket cache: removed legacy v1 files=" + n);
+                    }
+                }
+                catch { }
+                var map = new Dictionary<int, string>();
+                try
+                {
+                    var bin = Paths.GameBin;
+                    var roots = new List<string>();
+                    var opt = System.IO.Path.Combine(bin, "option");
+                    if (Directory.Exists(opt))
+                        foreach (var d in Directory.GetDirectories(opt)) roots.Add(d);
+                    var gameRoot = System.IO.Path.GetDirectoryName(bin);
+                    if (gameRoot != null) roots.Add(System.IO.Path.Combine(gameRoot, "data", "A000"));
+                    foreach (var root in roots)
+                    {
+                        var music = System.IO.Path.Combine(root, "music");
+                        if (!Directory.Exists(music)) continue;
+                        string[] files;
+                        try { files = Directory.GetFiles(music, "CHU_UI_Jacket_*.dds", SearchOption.AllDirectories); }
+                        catch { continue; }
+                        foreach (var f in files)
+                        {
+                            var name = System.IO.Path.GetFileNameWithoutExtension(f);   // CHU_UI_Jacket_3056
+                            var digits = name.Substring(name.LastIndexOf('_') + 1);
+                            int id;
+                            if (int.TryParse(digits, out id) && !map.ContainsKey(id)) map[id] = f;
+                        }
+                    }
+                    Log.T("jacket index: " + map.Count);
+                }
+                catch (Exception ex) { Log.T("jacket index failed: " + ex.Message); }
+                _jacketIndex = map;
+                return map;
+            }
+        }
+
+        /// <summary>DXT1(DDS) -> PNG。封面都是 300x300 DXT1，够用。</summary>
+        private static byte[] DdsToPng(byte[] dds, int w, int h, int dataOffset, bool dxt1)
+        {
+            var rgba = new byte[w * h * 4];
+            int bw = (w + 3) / 4, bh = (h + 3) / 4;
+            int p = dataOffset;
+            for (int by = 0; by < bh; by++)
+            {
+                for (int bx = 0; bx < bw; bx++)
+                {
+                    if (p + 8 > dds.Length) break;
+                    ushort c0 = (ushort)(dds[p] | (dds[p + 1] << 8));
+                    ushort c1 = (ushort)(dds[p + 2] | (dds[p + 3] << 8));
+                    uint bits = (uint)(dds[p + 4] | (dds[p + 5] << 8) | (dds[p + 6] << 16) | (dds[p + 7] << 24));
+                    p += 8;
+                    byte[] col = new byte[16];
+                    Rgb565(c0, col, 0);
+                    Rgb565(c1, col, 4);
+                    if (dxt1 && c0 <= c1)
+                    {
+                        for (int i = 0; i < 4; i++) { col[8 + i] = (byte)((col[i] + col[4 + i]) / 2); }
+                        col[15] = 0; col[11] = 0; col[7] = 0; col[3] = 0;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < 4; i++)
+                        {
+                            col[8 + i] = (byte)((2 * col[i] + col[4 + i]) / 3);
+                            col[12 + i] = (byte)((col[i] + 2 * col[4 + i]) / 3);
+                        }
+                    }
+                    for (int py = 0; py < 4; py++)
+                    {
+                        for (int px = 0; px < 4; px++)
+                        {
+                            int idx = (int)((bits >> (2 * (py * 4 + px))) & 3);
+                            int x = bx * 4 + px, y = by * 4 + py;
+                            if (x >= w || y >= h) continue;
+                            int o = (y * w + x) * 4;
+                            // Format32bppArgb 在内存里是 B,G,R,A —— 直接按 RGB 写会红蓝互换（看起来像反色）
+                            rgba[o] = col[idx * 4 + 2];
+                            rgba[o + 1] = col[idx * 4 + 1];
+                            rgba[o + 2] = col[idx * 4];
+                            rgba[o + 3] = 255;
+                        }
+                    }
+                }
+            }
+            using (var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                var rect = new System.Drawing.Rectangle(0, 0, w, h);
+                var data = bmp.LockBits(rect, System.Drawing.Imaging.ImageLockMode.WriteOnly,
+                                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try { System.Runtime.InteropServices.Marshal.Copy(rgba, 0, data.Scan0, rgba.Length); }
+                finally { bmp.UnlockBits(data); }
+                using (var ms = new MemoryStream())
+                {
+                    bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    return ms.ToArray();
+                }
+            }
+        }
+
+        private static void Rgb565(ushort c, byte[] dst, int o)
+        {
+            int r = ((c >> 11) & 0x1F) * 255 / 31;
+            int g = ((c >> 5) & 0x3F) * 255 / 63;
+            int b = (c & 0x1F) * 255 / 31;
+            dst[o] = (byte)r; dst[o + 1] = (byte)g; dst[o + 2] = (byte)b; dst[o + 3] = 255;
+        }
+
+        private static byte[] JacketPng(int id)
+        {
+            string ddsPath;
+            if (!JacketIndex().TryGetValue(id, out ddsPath) || !File.Exists(ddsPath)) return null;
+            try
+            {
+                var raw = File.ReadAllBytes(ddsPath);
+                if (raw.Length < 128 || raw[0] != 'D' || raw[1] != 'D' || raw[2] != 'S') return null;
+                int h = BitConverter.ToInt32(raw, 12), w = BitConverter.ToInt32(raw, 16);
+                bool dxt1 = raw[84] == 'D' && raw[85] == 'X' && raw[86] == 'T' && raw[87] == '1';
+                if (w <= 0 || h <= 0 || w > 1024 || h > 1024) return null;
+                return DdsToPng(raw, w, h, 128, dxt1);
+            }
+            catch (Exception ex) { Log.T("jacket decode failed " + id + ": " + ex.Message); return null; }
+        }
+        private void ServeJacket(HttpListenerContext ctx, string name)
+        {
+            name = name.Replace("..", "").Replace("/", "").Replace(@"\", "");
+            int id;
+            var digits = System.IO.Path.GetFileNameWithoutExtension(name);
+            if (!int.TryParse(digits, out id)) { TryText(ctx, 404, "bad jacket id"); return; }
+
+            // v2：旧的解码结果（红蓝互换）不能再用，换目录隔离
+            var cached = System.IO.Path.Combine(Paths.PluginDataDir, "cache", "jacket", "v2", name);
+            try
+            {
+                if (File.Exists(cached)) { ServeBytes(ctx, File.ReadAllBytes(cached)); return; }
+                var png = JacketPng(id);                     // 本机 DDS 解码（游戏没开也行）
+                if (png == null) png = FetchPng("http://127.0.0.1:8770/jacket/" + name);  // 再问插件
+                if (png != null)
+                {
+                    try { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cached)); File.WriteAllBytes(cached, png); } catch { }
+                    ServeBytes(ctx, png);
+                    return;
+                }
+            }
+            catch (Exception ex) { Log.T("jacket failed " + name + ": " + ex.Message); }
+            TryText(ctx, 404, "no jacket");
+        }
+
+        private static byte[] FetchPng(string url)
+        {
+            try
+            {
+                using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) })
+                {
+                    var data = http.GetByteArrayAsync(url).GetAwaiter().GetResult();
+                    return (data != null && data.Length > 0) ? data : null;
+                }
+            }
+            catch { return null; }
+        }
+
+        private static void ServeBytes(HttpListenerContext ctx, byte[] bytes)
+        {
+            var res = ctx.Response;
+            res.StatusCode = 200;
+            res.ContentType = "image/png";
+            res.Headers["Cache-Control"] = "no-store, max-age=0";   // 解错的图别被 WebView2 缓存
+            res.ContentLength64 = bytes.Length;
+            res.OutputStream.Write(bytes, 0, bytes.Length);
+            res.OutputStream.Close();
+        }
+
+        // 空对象 / 缺字段会让叠层渲染成 "Music #undefined"，所以给一份全字段的兜底
+        private const string DefaultGameJson =
+            "{\"in_game\":false,\"music_id\":0,\"difficulty\":-1,\"score\":0,\"best_score\":0,\"max_score\":0," +
+            "\"combo\":0,\"max_combo\":0,\"justice_crit\":0,\"justice\":0,\"attack\":0,\"miss\":0," +
+            "\"fast\":0,\"late\":0,\"note_total\":0}";
+        private const string DefaultSongJson =
+            "{\"known\":false,\"title\":\"\",\"artist\":\"\",\"bpm\":0,\"difficulty_name\":\"\"," +
+            "\"consts\":[0,0,0,0,0,0],\"we_tag\":\"\"}";
+        private const string DefaultFlowJson = "{\"ok\":false,\"index\":-1}";
+
+        private static string _asiGame = "", _asiSong = "", _asiFlow = "", _asiHint = "";
+        private static long _asiAt;
+        private static readonly object AsiLock = new object();
+
+        /// <summary>
+        /// 游戏数据只有插件（ASI，8770）有。叠层由启动器提供时必须把 game/song/flow 一起带上，
+        /// 否则永远停在待机牌（这里以前写死 in_game:false + 全 0）。800ms 缓存，避免每个叠层轮询都打一趟。
+        /// </summary>
+        private static bool RefreshAsi()
+        {
+            lock (AsiLock)
+            {
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (now - _asiAt < 800) return _asiGame.Length > 0;
+                _asiAt = now;
+                var st = FetchJson("http://127.0.0.1:8770/state");
+                if (st == null) { _asiGame = _asiSong = _asiFlow = _asiHint = ""; return false; }
+                _asiGame = st["game"] != null ? st["game"].ToJsonString() : "";
+                _asiSong = st["song"] != null ? st["song"].ToJsonString() : "";
+                _asiFlow = st["flow"] != null ? st["flow"].ToJsonString() : "";
+                // 插件把提示放在 plugin.hint（也有版本放顶层），两处都认
+                var hintNode = st["hint"] ?? (st["plugin"] != null ? st["plugin"]["hint"] : null);
+                _asiHint = hintNode != null ? hintNode.ToString() : "";
+                return true;
+            }
+        }
+
+        /// <summary>/state 与 /events 共用的 JSON 构造。</summary>
+        private string BuildStateJson()
+        {
+            bool asi = RefreshAsi();
+            var gameJson = asi && _asiGame.Length > 0 ? _asiGame : DefaultGameJson;
+            var songJson = asi && _asiSong.Length > 0 ? _asiSong : DefaultSongJson;
+            var flowJson = asi && _asiFlow.Length > 0 ? _asiFlow : DefaultFlowJson;
+            lock (DemoLock)
+            {
+                var sb = new StringBuilder();
+                // asi 连通时 demo=false：前端会走 flow/in_game 判断，不再当成离线演示
+                sb.Append("{\"ok\":true,\"demo\":").Append(asi ? "false" : "true").Append(',');
+                sb.Append("\"game\":").Append(gameJson).Append(',');
+                sb.Append("\"song\":").Append(songJson).Append(',');
+                sb.Append("\"flow\":").Append(flowJson).Append(',');
+                // 叠层的 #pluginHint 读这个字段（插件未生效时的提示条）
+                sb.Append("\"hint\":\"").Append(JsonEscape(asi ? _asiHint : "")).Append("\",");
+                sb.Append("\"request\":{"); _req.AppendJson(sb); sb.Append("},");
+                // chat 直接用启动器自己收到的 B 站弹幕（不再回放演示数据）
+                var chatLines = new List<string>();
+                lock (_chatLog) { chatLines.AddRange(_chatLog); }
+                sb.Append("\"chat\":{\"items\":[");
+                for (int ci = 0; ci < chatLines.Count; ci++)
+                {
+                    var line = chatLines[ci];
+                    var parts = line.Split('\t');
+                    var u = parts.Length > 0 ? parts[0] : "";
+                    var txt = parts.Length > 1 ? parts[1] : "";
+                    var plat = parts.Length > 2 ? parts[2] : "bili";
+                    var ts = parts.Length > 3 ? parts[3] : "0";
+                    if (ci > 0) sb.Append(',');
+                    // t 用时间戳：插件那边就是这个语义，而且位置一变（队列滚动）序号全变，
+                    // 聊天页拿 t 当去重键，会整屏重建、动画乱闪
+                    long tMs = 0;
+                    long.TryParse(ts, out tMs);
+                    var tStr = tMs > 0 ? ts : (ci + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    sb.Append("{\"t\":").Append(tStr)
+                      .Append(",\"ts\":").Append(ts)
+                      .Append(",\"plat\":\"").Append(JsonEscape(plat)).Append('"')
+                      .Append(",\"user\":\"").Append(JsonEscape(u)).Append('"')
+                      .Append(",\"text\":\"").Append(JsonEscape(txt)).Append("\"}");
+                }
+                sb.Append("]},");
+                // 前端用 ts 算「流程胶囊」停留秒数（插件那边也有这个字段）
+                sb.Append("\"ts\":").Append(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Append(',');
+                sb.Append("\"pending\":"); _req.AppendPending(sb); sb.Append("}");
+                return sb.ToString();
+            }
+        }
+
+        private void DemoState(HttpListenerContext ctx)
+        {
+            TryRawJson(ctx, BuildStateJson());
+        }
+
+        /// <summary>
+        /// SSE：叠层页面用 EventSource('/events') 拿推送，插件时代就有这个口子，
+        /// 启动器这边一直没实现 —— 页面每 2 秒重连一次 404，纯噪音。
+        /// 这里按 700ms 推一帧，连接断开（写失败）就退出，客户端会自己重连。
+        /// </summary>
+        private void Events(HttpListenerContext ctx)
+        {
+            var res = ctx.Response;
+            res.StatusCode = 200;
+            res.ContentType = "text/event-stream; charset=utf-8";
+            res.Headers["Cache-Control"] = "no-cache";
+            res.SendChunked = true;
+            var enc = new UTF8Encoding(false);
+            try
+            {
+                while (true)
+                {
+                    var payload = enc.GetBytes("data: " + BuildStateJson() + "\n\n");
+                    res.OutputStream.Write(payload, 0, payload.Length);
+                    res.OutputStream.Flush();
+                    Thread.Sleep(700);
+                }
+            }
+            catch { }
+            finally { try { res.OutputStream.Close(); } catch { } }
+        }
+
+        /// <summary>清理登录：type=bili 删启动器 auth.txt；type=twitch 清 ini 里的 oauth；all 两边都清</summary>
+        private void DmLogout(HttpListenerContext ctx)
+        {
+            var type = (ctx.Request.QueryString["type"] ?? "all").ToLowerInvariant();
+            var done = new JsonObject { ["ok"] = true, ["bili"] = false, ["twitch"] = false };
+            try
+            {
+                if (type == "bili" || type == "all")
+                {
+                    if (File.Exists(Paths.AuthFile)) { File.Delete(Paths.AuthFile); done["bili"] = true; }
+                    Log.Write("logout: bili cookie removed");
+                }
+                if (type == "twitch" || type == "all")
+                {
+                    var ini = Paths.PluginIni;
+                    if (File.Exists(ini))
+                    {
+                        var ch = new Dictionary<string, string>(StringComparer.Ordinal) { ["twitch.oauth"] = "" };
+                        List<string> added;
+                        IniFile.Save(ini, ch, out added);
+                        done["twitch"] = true;
+                    }
+                    Log.Write("logout: twitch oauth cleared");
+                }
+            }
+            catch (Exception e) { Log.Write("logout failed: " + e.Message); }
+            try { _bili.Stop(); } catch { }
+            _bili.ResetSession();
+            Task.Delay(200).Wait();
+            StartDanmaku();
+            TryJson(ctx, 200, done);
+        }
+
+        /// <summary>登录成功后重新读凭据连接（不用重开启动器）</summary>
+        private void DmReload(HttpListenerContext ctx)
+        {
+            try { _bili.Stop(); } catch { }
+            _bili.ResetSession();      // token 跟 Cookie 绑，登录态变了就得重拿
+            Task.Delay(300).Wait();
+            StartDanmaku();
+            TryJson(ctx, 200, new JsonObject { ["ok"] = true });
+        }
+
+        private void DmLoginGenerate(HttpListenerContext ctx)
+        {
+            var r = Danmaku.BiliLogin.GenerateAsync(CancellationToken.None).GetAwaiter().GetResult();
+            TryJson(ctx, r.ok ? 200 : 502, new JsonObject
+            {
+                ["ok"] = r.ok,
+                ["url"] = r.url,
+                ["key"] = r.key,
+                ["error"] = r.err
+            });
+        }
+
+        private void DmLoginPoll(HttpListenerContext ctx)
+        {
+            var key = ctx.Request.QueryString["key"] ?? "";
+            if (string.IsNullOrEmpty(key)) { TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "missing key" }); return; }
+            var r = Danmaku.BiliLogin.PollAsync(key, CancellationToken.None).GetAwaiter().GetResult();
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["code"] = r.code,
+                ["msg"] = r.msg,
+                ["logged_in"] = r.loggedIn
+            });
+        }
+
+        /// <summary>自己发出去的弹幕补一条到本地列表：台上的接口不会把自己的回传回来</summary>
+        private static string Ms()
+        {
+            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private void EchoChat(string user, string text, string plat)
+        {
+            lock (_chatLog)
+            {
+                _chatLog.Add(user + "\t" + text + "\t" + plat + "\t" + Ms());
+                while (_chatLog.Count > 20) _chatLog.RemoveAt(0);
+            }
+        }
+
+        /// <summary>弹幕两个平台的真实状态（启动器自己的，不问插件）</summary>
+        private void DmStatus(HttpListenerContext ctx)
+        {
+            var cookie = Danmaku.BiliSender.LoadCookie();
+            string uid = "";
+            foreach (var part in cookie.Split(';'))
+            {
+                var kv = part.Trim();
+                if (kv.StartsWith("DedeUserID=", StringComparison.Ordinal)) uid = kv.Substring("DedeUserID=".Length);
+            }
+            var roomSet = IniGet("danmaku.room_id");
+            var twChSet = IniGet("twitch.channel");
+            var oauthLen = IniGet("twitch.oauth").Length;   // 只回长度，绝不回内容
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["bili"] = new JsonObject
+                {
+                    ["logged_in"] = cookie.Length > 0,
+                    ["uid"] = uid,
+                    ["room"] = _bili.RoomId,
+                    ["room_set"] = roomSet,
+                    ["online"] = _bili.Online,
+                    ["state"] = _bili.LastState,
+                    // 发弹幕走 HTTP 接口，跟 WS 连没连上没有关系，只要有登录 cookie 就能发
+                    ["can_send"] = cookie.Length > 0
+                },
+                ["songreq"] = new JsonObject
+                {
+                    ["enabled"] = _req.Enabled,
+                    ["max"] = _req.Max,
+                    ["max_per_user"] = _req.MaxPerUser
+                },
+                ["twitch"] = new JsonObject
+                {
+                    ["channel"] = _tw.JoinedChannel,
+                    ["channel_set"] = twChSet,
+                    ["joined"] = _tw.Ready,
+                    ["authed"] = _tw.Authed,
+                    ["oauth_set"] = oauthLen > 0,
+                    ["oauth_len"] = oauthLen,
+                    ["can_send"] = oauthLen > 0 && _tw.Authed
+                }
+            });
+        }
+
+        // ---- 直播间 / 频道 / 令牌：统一写 ini，留空 = 清除，写完立刻按新配置重连 ----
+        private static string IniPath
+        {
+            get { return Paths.PluginIni; }
+        }
+
+        private static string IniGet(string key)
+        {
+            try
+            {
+                if (!File.Exists(IniPath)) return "";
+                var all = IniFile.AllValues(IniPath);
+                string v;
+                return all.TryGetValue(key, out v) ? (v ?? "").Trim() : "";
+            }
+            catch { return ""; }
+        }
+
+        private static bool IniSet(Dictionary<string, string> changes)
+        {
+            try
+            {
+                if (!File.Exists(IniPath)) return false;
+                List<string> added;
+                IniFile.Save(IniPath, changes, out added);
+                return true;
+            }
+            catch (Exception e) { Log.Write("ini save failed: " + e.Message); return false; }
+        }
+
+        /// <summary>保存卡上的三项：room / channel / token。空字符串 = 清掉。日志只记字段名，不记值。</summary>
+        private void DmSave(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            ReadBody(ctx, body =>
+            {
+                var ch = new Dictionary<string, string>(StringComparer.Ordinal);
+                var touched = new List<string>();
+
+                if (body.ContainsKey("room"))
+                {
+                    var room = (body["room"] == null ? "" : body["room"].ToString()).Trim();
+                    ulong probe;
+                    if (room.Length > 0 && !ulong.TryParse(room, out probe))
+                    {
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "直播间号只能是数字" });
+                        return;
+                    }
+                    ch["danmaku.room_id"] = room;
+                    touched.Add("room");
+                }
+                if (body.ContainsKey("channel"))
+                {
+                    var c = (body["channel"] == null ? "" : body["channel"].ToString()).Trim().TrimStart('#', '@').ToLowerInvariant();
+                    ch["twitch.channel"] = c;
+                    ch["twitch.owner"] = c;                     // 房主默认就是频道本人
+                    touched.Add("channel");
+                }
+                if (body.ContainsKey("token"))
+                {
+                    var t = (body["token"] == null ? "" : body["token"].ToString()).Trim();
+                    if (t.Length > 0 && !t.StartsWith("oauth:", StringComparison.Ordinal)) t = "oauth:" + t;
+                    ch["twitch.oauth"] = t;
+                    touched.Add("token");
+                }
+                if (ch.Count == 0)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "没有要保存的项" });
+                    return;
+                }
+
+                var ok = IniSet(ch);
+                Log.Write("dm save: " + string.Join(",", touched.ToArray()) + " ok=" + ok);
+                try { _bili.Stop(); } catch { }
+                try { _tw.Stop(); } catch { }
+                Task.Delay(250).Wait();
+                StartDanmaku();
+                Task.Delay(300).Wait();
+                TryJson(ctx, 200, new JsonObject { ["ok"] = ok, ["error"] = ok ? "" : "ini 写不进去" });
+            });
+        }
+
+        private void DemoQueueRemove(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            int id = ParseInt(req.QueryString["id"]);
+            bool removed = _req.RemoveById(id);
+            Log.T("demo queue: remove id=" + id + " ok=" + removed);
+            TryRawJson(ctx, removed ? "{\"ok\":true}" : "{\"ok\":false}");
+        }
+
+        private void DemoQueueMove(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            int id = ParseInt(req.QueryString["id"]);
+            int to = ParseInt(req.QueryString["to"]);
+            bool moved = _req.Move(id, to);
+            Log.T("demo queue: move id=" + id + " to=" + to + " ok=" + moved);
+            TryRawJson(ctx, moved ? "{\"ok\":true}" : "{\"ok\":false}");
+        }
+
+        /// <summary>候选面板点选：index 从 0 开始（叠层传的是 dataset.idx）</summary>
+        private void PendingChoose(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            int idx = ParseInt(req.QueryString["index"]);
+            bool okChoose = _req.TakeSelection(0, idx + 1);   // 内部按 1..N 计
+            Log.Write("pending choose: index=" + idx + " ok=" + okChoose);
+            if (!string.IsNullOrEmpty(_req.NoticeText) && okChoose) NoteSystem(_req.NoticeText);
+            TryRawJson(ctx, okChoose ? "{\"ok\":true}" : "{\"ok\":false}");
+        }
+
+        /// <summary>候选面板拖动排序（只是给人看得舒服，不影响最终选择）</summary>
+        private void PendingMove(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            int from = ParseInt(req.QueryString["from"]);
+            int to = ParseInt(req.QueryString["to"]);
+            bool moved = _req.MovePending(from, to);
+            TryRawJson(ctx, moved ? "{\"ok\":true}" : "{\"ok\":false}");
+        }
+
+        /// <summary>每人点歌上限：0 = 不限。改完立刻写回 ini 并生效</summary>
+        private void SongLimit(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            ReadBody(ctx, body =>
+            {
+                int n;
+                if (!int.TryParse((body?["max_per_user"]?.ToString() ?? "0").Trim(), out n)) n = 0;
+                if (n < 0) n = 0;
+                if (n > 9) n = 9;
+                var ok = IniSet(new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["songrequest.max_per_user"] = n.ToString()
+                });
+                _req.MaxPerUser = n;
+                Log.Write("songreq: max_per_user=" + n + " ini=" + ok);
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["max_per_user"] = n });
+            });
+        }
+
+        private void DemoQueueEnabled(HttpListenerContext ctx, bool on)
+        {
+            _req.Enabled = on;
+            // 反向：叠层里点开关，把 ini 也改掉，启动器界面上的开关跟着走
+            try
+            {
+                var ini = Paths.PluginIni;
+                if (File.Exists(ini))
+                {
+                    var ch = new Dictionary<string, string>(StringComparer.Ordinal);
+                    ch["songrequest.enabled"] = on ? "1" : "0";
+                    List<string> added;
+                    IniFile.Save(ini, ch, out added);
+                }
+            }
+            catch { }
+            Log.T("demo queue: enabled=" + on);
+            TryRawJson(ctx, "{\"ok\":true}");
+        }
+
+        private void DemoQueueToggle(HttpListenerContext ctx)
+        {
+            // 走和 enable/disable 同一条路：翻转的同时写 ini，不然重启后自己又开回来了
+            DemoQueueEnabled(ctx, !_req.Enabled);
+        }
+
+        private void DemoQueueAdd(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            ReadBody(ctx, body =>
+            {
+                // 文档写的是 GET /queue/add?title=&user=，这里两种都给
+                var title = body?["title"]?.ToString() ?? req.QueryString["title"] ?? "";
+                var user = body?["user"]?.ToString() ?? req.QueryString["user"] ?? "";
+                int added = 0;
+                if (!string.IsNullOrWhiteSpace(title))
+                {
+                    var st = _req.Add(string.IsNullOrEmpty(user) ? "本地" : user, 0, title, "local");
+                    added = _req.Snapshot().Count;
+                    Log.T("queue: add " + title + " -> " + st);
+                }
+                Log.T("demo queue: add ok=" + (added > 0) + " count=" + added);
+                TryRawJson(ctx, added > 0 ? "{\"ok\":true,\"count\":" + added + "}" : "{\"ok\":false}");
+            });
+        }
+
+        private void DemoChatSimulate(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            ReadBody(ctx, body =>
+            {
+                var text = body?["text"]?.ToString() ?? "";
+                var user = body?["user"]?.ToString() ?? "";
+                var plat = body?["plat"]?.ToString() ?? "bili";
+                if (string.IsNullOrWhiteSpace(text)) { TryRawJson(ctx, "{\"ok\":false}"); return; }
+                // 以前写进 DemoChats，但 /state 的 chat 是从 _chatLog 出的，
+                // 于是"模拟发一条"在叠层里永远看不到 —— 直接写真正的聊天日志
+                lock (_chatLog)
+                {
+                    _chatLog.Add((string.IsNullOrEmpty(user) ? "我" : user) + "\t" + text + "\t" + plat + "\t" + Ms());
+                    while (_chatLog.Count > 20) _chatLog.RemoveAt(0);
+                }
+                var wantSong = true;
+                try { if (body != null && body["song"] != null) wantSong = body["song"].GetValue<bool>(); }
+                catch { wantSong = true; }
+                if (wantSong) SimulateSongRequest(text, user);
+                Log.T("demo chat: simulate " + plat + ": " + text);
+                TryRawJson(ctx, "{\"ok\":true}");
+            });
+        }
+
+        /// <summary>发弹幕：转给插件的 /chat/send（插件没开就报错，不会静默失败）</summary>
+        private void DanmakuSend(HttpListenerContext ctx, HttpListenerRequest req)
+        {
+            var msg = req.QueryString["msg"] ?? "";
+            var plat = (req.QueryString["plat"] ?? "bili").ToLowerInvariant();   // bili / twitch / all
+            if (string.IsNullOrWhiteSpace(msg))
+            {
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "没有内容" });
+                return;
+            }
+            try
+            {
+                if (plat == "twitch" || plat == "all")
+                {
+                    var tw = _tw.SendAsync(msg).GetAwaiter().GetResult();
+                    Log.Write("tw send: " + (tw.ok ? "ok" : tw.msg) + " | " + msg);
+                    if (tw.ok)
+                    {
+                        var who = string.IsNullOrEmpty(_tw.JoinedChannel) ? "我" : _tw.JoinedChannel;
+                        EchoChat(who, msg, "twitch");
+                        SongRequestFromChat(msg, who);   // Twitch 不回传自己的发言，本地自己入队
+                    }
+                    if (!tw.ok && plat == "twitch")
+                    {
+                        TryJson(ctx, 502, new JsonObject { ["ok"] = false, ["error"] = tw.msg });
+                        return;
+                    }
+                    if (tw.ok && plat == "twitch")
+                    {
+                        TryJson(ctx, 200, new JsonObject { ["ok"] = true });
+                        return;
+                    }
+                }
+                var res = Danmaku.BiliSender.SendAsync(_bili.RoomId, msg, CancellationToken.None)
+                                          .GetAwaiter().GetResult();
+                if (res.ok)
+                {
+                    Log.Write("dm send: ok " + msg);
+                    // B 站会通过 WS 把自己发的弹幕回传回来（昵称是打码的），所以只有 WS 断着
+                    // 的时候才需要本地补一条，否则同一句会出现两次。
+                    if (!_bili.Online) { EchoChat("我", msg, "bili"); SongRequestFromChat(msg, "我"); }
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true });
+                    return;
+                }
+                Log.Write("dm send failed: " + res.msg);
+                if (res.msg.IndexOf("未登录", StringComparison.Ordinal) < 0)
+                {
+                    TryJson(ctx, 502, new JsonObject { ["ok"] = false, ["error"] = res.msg });
+                    return;
+                }
+            }
+            catch (Exception e) { Log.Write("dm send exception: " + e.Message); }
+            try
+            {
+                using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) })
+                {
+                    var r = http.PostAsync("http://127.0.0.1:8770/chat/send?msg=" + Uri.EscapeDataString(msg), null)
+                                .GetAwaiter().GetResult();
+                    var text = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    TryRawJson(ctx, string.IsNullOrEmpty(text) ? "{\"ok\":true}" : text);
+                }
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 503, new JsonObject { ["ok"] = false, ["error"] = "插件没开：" + e.Message });
+            }
+        }
+
+        private static int ParseInt(string s)
+        {
+            int v;
+            return int.TryParse(s, out v) ? v : -1;
+        }
+
+        private static int ParseIntOr(string s, int fallback)
+        {
+            int v;
+            return int.TryParse((s ?? "").Trim(), out v) ? v : fallback;
+        }
+
+        private static string JsonEscape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        private static void TryRawJson(HttpListenerContext ctx, string json)
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(json);
+            var res = ctx.Response;
+            res.StatusCode = 200;
+            res.ContentType = "application/json; charset=utf-8";
+            res.Headers["Cache-Control"] = "no-store";
+            res.ContentLength64 = bytes.Length;
+            res.OutputStream.Write(bytes, 0, bytes.Length);
+            res.OutputStream.Close();
+        }
+
+        private void Route(HttpListenerContext ctx, string route, string method)
+        {
+            switch (route)
+            {
+                case "status": Status(ctx); return;
+                case "launch": Launch(ctx, method); return;
+                case "session": Session(ctx); return;
+                case "open": Open(ctx, method); return;
+                case "display": Display(ctx, method); return;
+                case "patch": Patch(ctx, method); return;
+                case "segatools": Segatools(ctx, method); return;
+                case "segatools/presets": SegatoolsPresets(ctx, method); return;
+                case "segatools/locate": SegatoolsLocate(ctx, method); return;
+                case "plugin/health": PluginHealth(ctx); return;
+                case "plugin/doctor": PluginDoctor(ctx); return;
+                case "plugin/config": PluginConfig(ctx, method); return;
+                case "plugin/profiles": PluginProfiles(ctx, method); return;
+                case "best": BestScores(ctx); return;
+                case "state": PluginState(ctx); return;
+                case "chat/status": ChatStatus(ctx); return;
+                case "ui/flags": UiFlags(ctx, method); return;
+                case "dm/status": DmStatus(ctx); return;
+                case "dm/save": DmSave(ctx, ctx.Request); return;
+                case "songreq/limit": SongLimit(ctx, ctx.Request); return;
+                case "dm/login/generate": DmLoginGenerate(ctx); return;
+                case "dm/login/poll": DmLoginPoll(ctx); return;
+                case "dm/reload": DmReload(ctx); return;
+                case "dm/logout": DmLogout(ctx); return;
+                case "display/boot": DisplayBoot(ctx, method); return;
+            }
+            TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "未知接口 /api/" + route });
+        }
+
+        // ---------------- 各自的分支 ----------------
+
+        // ---- 真实运行数据：游戏进程起止 + 内存 ----
+        private static bool _wasRunning;
+        private static DateTime _runStart;
+        private static int _memPeak;
+        private static long _lastStartMs, _lastEndMs, _lastReadyMs;
+
+        private static long MTimeMs(string path)
+        {
+            try { return File.Exists(path) ? new DateTimeOffset(File.GetLastWriteTime(path)).ToUnixTimeMilliseconds() : 0; }
+            catch { return 0; }
+        }
+
+        private static int MemMbOf(string procName)
+        {
+            try
+            {
+                int total = 0;
+                foreach (var p in Process.GetProcessesByName(procName))
+                {
+                    try { total += (int)(p.WorkingSet64 / (1024 * 1024)); } catch { }
+                    p.Dispose();
+                }
+                return total;
+            }
+            catch { return 0; }
+        }
+
+        private void TrackRun()
+        {
+            bool running = Paths.GameRunning;
+            if (running && !_wasRunning)
+            {
+                _runStart = DateTime.Now;
+                _memPeak = 0;
+                _lastReadyMs = 0;
+            }
+            if (!running && _wasRunning)
+            {
+                _lastStartMs = new DateTimeOffset(_runStart).ToUnixTimeMilliseconds();
+                _lastEndMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                Paths.StateSet("last_run_start", _lastStartMs.ToString());
+                Paths.StateSet("last_run_end", _lastEndMs.ToString());
+                Paths.StateSet("last_ready_ms", _lastReadyMs.ToString());
+                Log.T("run: ended, span=" + (_lastEndMs - _lastStartMs) / 1000 + "s");
+            }
+            if (running)
+            {
+                int mb = MemMbOf("chusanApp");
+                if (mb > _memPeak) _memPeak = mb;
+                // 到就绪：进程起来后第一次能读到 amdaemon 算就绪
+                if (_lastReadyMs == 0 && Paths.AmdaemonRunning)
+                {
+                    _lastReadyMs = (long)(DateTime.Now - _runStart).TotalMilliseconds;
+                    Log.T("run: ready in " + _lastReadyMs + "ms");
+                }
+            }
+            _wasRunning = running;
+        }
+
+        private void Status(HttpListenerContext ctx)
+        {
+            TrackRun();
+            long lastStart, lastEnd, lastReady;
+            long.TryParse(Paths.StateGet("last_run_start"), out lastStart);
+            long.TryParse(Paths.StateGet("last_run_end"), out lastEnd);
+            long.TryParse(Paths.StateGet("last_ready_ms"), out lastReady);
+
+            var obj = new JsonObject
+            {
+                ["ok"] = true,
+                ["game_running"] = Paths.GameRunning,
+                ["amdaemon_running"] = Paths.AmdaemonRunning,
+                ["plugin_up"] = false,
+                // 内存：当前 chusanApp 工作集（MB）+ 本次运行峰值
+                ["queue_enabled"] = _req.Enabled,
+                ["mem_mb"] = Paths.GameRunning ? MemMbOf("chusanApp") : 0,
+                ["mem_peak_mb"] = _memPeak,
+                // 运行区间：本次（进行中）或上次（已结束）
+                ["run"] = new JsonObject
+                {
+                    ["running"] = Paths.GameRunning,
+                    ["start"] = _wasRunning ? new DateTimeOffset(_runStart).ToUnixTimeMilliseconds() : lastStart,
+                    ["end"] = Paths.GameRunning ? 0 : lastEnd,
+                    ["ready_ms"] = _lastReadyMs > 0 ? _lastReadyMs : lastReady
+                },
+                ["game_bin"] = Paths.GameBin,
+                ["exe"] = Paths.FindChusan(),
+                ["launch_target"] = LaunchCommand().file,
+                ["launch_note"] = LaunchCommand().note,
+                ["port"] = _port,
+                ["version"] = "1.2.0",
+                ["game_bin_ok"] = Paths.GameBinExists,
+                ["ini_mtime"] = MTimeMs(Paths.PluginIni),
+                // 真正读的是数据目录下的 web\best.json（见 BestScores），以前取的是游戏目录那份，永远是 0
+                ["best_mtime"] = MTimeMs(System.IO.Path.Combine(Paths.PluginDataDir, "web", "best.json"))
+            };
+
+            var health = FetchJson("http://127.0.0.1:8770/health");
+            if (health != null)
+            {
+                obj["plugin_up"] = true;
+                obj["health"] = health;
+            }
+            TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 安装体检。新用户「装完没反应」时先看这个，不用翻日志。
+        /// verdict: not_installed / not_loaded / hooks_missing / ok
+        /// </summary>
+        private void PluginDoctor(HttpListenerContext ctx)
+        {
+            var bin = Paths.GameBin;
+            var cfgDir = Paths.PluginConfigDir;
+            var dataDir = Paths.PluginDataDir;
+
+            var obj = new JsonObject
+            {
+                ["ok"] = true,
+                ["game_bin"] = bin,
+                ["config_dir"] = cfgDir,
+                ["data_dir"] = dataDir,
+                ["data_in_game_dir"] = dataDir.StartsWith(bin, StringComparison.OrdinalIgnoreCase),
+            };
+
+            // 1) 插件本体：必须在 bin\ 根，loader 只扫 bin\*.asi
+            var asi = System.IO.Path.Combine(bin, "chunithm_streamkit.asi");
+            bool asiOk = File.Exists(asi);
+            obj["asi"] = asiOk;
+            obj["asi_path"] = asi;
+            // 放进 chunithm_streamkit\ 子目录是典型误装，这里单独点出来
+            obj["asi_stray"] = File.Exists(System.IO.Path.Combine(cfgDir, "chunithm_streamkit.asi"));
+
+            // 2) ASI loader：插件不会自己加载自己，必须有外部 loader
+            var hints = new List<string>();
+            foreach (var f in new[] { "chusanhook.dll", "segatools.ini", "inject.exe", "chusanApp.exe" })
+                if (File.Exists(System.IO.Path.Combine(bin, f))) hints.Add(f);
+            var hintsArr = new JsonArray();
+            foreach (var h in hints) hintsArr.Add(h);
+            obj["loader_hints"] = hintsArr;
+            bool loaderOk = hints.Contains("chusanhook.dll") || hints.Contains("segatools.ini");
+            obj["loader"] = loaderOk;
+
+            // 3) 插件是否真的活着：能在游戏进程里应答 /diag，说明 loader 已生效
+            var diag = FetchJson("http://127.0.0.1:8770/diag");
+            obj["plugin_up"] = diag != null;
+            if (diag != null)
+            {
+                obj["diag"] = diag;
+                bool hooksOk = diag["hooks_ok"] is JsonNode hn && hn.GetValue<bool>();
+                obj["verdict"] = hooksOk ? "ok" : "hooks_missing";
+            }
+            else
+            {
+                obj["verdict"] = asiOk ? "not_loaded" : "not_installed";
+            }
+            TryJson(ctx, 200, obj);
+        }
+
+        /// <summary>
+        /// 叠层「显示哪些卡片」的开关。原来只是预览 URL 参数，OBS 源地址固定，
+        /// 所以关掉也不影响实际画面。这里落成 web\ui-flags.json（插件静态目录里），
+        /// index.html 每 5 秒读一次 —— OBS 里也就跟着变了。
+        /// </summary>
+        private static readonly string[] UiFlagKeys =
+        {
+            "songinfo", "jacket", "best", "diffbar", "rank", "badge",
+            "scorecard", "judgecard", "queue"
+        };
+
+        private static string UiFlagsPath =>
+            System.IO.Path.Combine(Paths.PluginDataDir, "web", "ui-flags.json");
+
+        private void UiFlags(HttpListenerContext ctx, string method)
+        {
+            var flags = new JsonObject();
+            if (method == "GET")
+            {
+                try
+                {
+                    if (File.Exists(UiFlagsPath))
+                    {
+                        var node = JsonNode.Parse(File.ReadAllText(UiFlagsPath)) as JsonObject;
+                        if (node != null)
+                            foreach (var kv in node) flags[kv.Key] = kv.Value != null && Bool(kv.Value);
+                    }
+                }
+                catch (Exception e) { Log.Write("ui-flags read failed: " + e.Message); }
+
+                foreach (var k in UiFlagKeys)
+                    if (flags[k] == null) flags[k] = true;      // 没写过的默认显示
+
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["flags"] = flags, ["path"] = UiFlagsPath });
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                // 先读旧值，再合并这次传上来的
+                var cur = new JsonObject();
+                try
+                {
+                    if (File.Exists(UiFlagsPath))
+                    {
+                        var node = JsonNode.Parse(File.ReadAllText(UiFlagsPath)) as JsonObject;
+                        if (node != null) foreach (var kv in node) cur[kv.Key] = kv.Value != null && Bool(kv.Value);
+                    }
+                }
+                catch { }
+
+                var patch = body["flags"] as JsonObject;
+                if (patch != null)
+                    foreach (var kv in patch)
+                        if (Array.IndexOf(UiFlagKeys, kv.Key) >= 0)
+                            cur[kv.Key] = kv.Value != null && Bool(kv.Value);
+
+                foreach (var k in UiFlagKeys) if (cur[k] == null) cur[k] = true;
+
+                try
+                {
+                    var dir = System.IO.Path.GetDirectoryName(UiFlagsPath);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    File.WriteAllText(UiFlagsPath, cur.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "写 ui-flags.json 失败：" + e.Message });
+                    return;
+                }
+
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["flags"] = cur, ["path"] = UiFlagsPath });
+            });
+        }
+
+        /// <summary>
+        /// 各弹幕平台到底连上没有：插件把这件事写在自己的日志里，这里只读日志尾部。
+        /// （/state 里只有 chat.items，没有"连接状态"，"已连接"曾经误导过）
+        /// </summary>
+        private void ChatStatus(HttpListenerContext ctx)
+        {
+            var log = System.IO.Path.Combine(Paths.PluginDataDir, "logs", "chunithm_streamkit.log");
+            if (!File.Exists(log))
+            {
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = false,
+                    ["bili"] = new JsonObject { ["state"] = "unknown" },
+                    ["twitch"] = new JsonObject { ["state"] = "unknown" },
+                    ["error"] = "还没有插件日志"
+                });
+                return;
+            }
+
+            string tail;
+            try
+            {
+                using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    long start = Math.Max(0, fs.Length - 300 * 1024);
+                    fs.Seek(start, SeekOrigin.Begin);
+                    using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8))
+                        tail = sr.ReadToEnd();
+                }
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                return;
+            }
+
+            var lines = tail.Split('\n');
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["bili"] = MatchState(lines, new[]
+                {
+                    ("ok", "source bili up"), ("ok", "reconnect room"),
+                    ("fail", "bili enabled but room_id empty"), ("fail", "bili: ")
+                }),
+                ["twitch"] = MatchState(lines, new[]
+                {
+                    ("ok", "twitch: joined #"), ("ok", "twitch: login sent"),
+                    ("fail", "twitch: connect failed"), ("fail", "twitch: login failed"),
+                    ("fail", "twitch: connection closed"), ("fail", "twitch: server requested reconnect")
+                })
+            });
+        }
+
+        /// <summary>取最后一条命中的日志行，判断该平台当前是 ok 还是 fail。</summary>
+        private static JsonNode MatchState(string[] lines, (string state, string needle)[] patterns)
+        {
+            string bestState = null, bestLine = null;
+            int bestIdx = -1;
+            for (int i = lines.Length - 1; i >= 0 && bestIdx < 0; i--)
+            {
+                var line = lines[i];
+                if (line.Length == 0) continue;
+                foreach (var p in patterns)
+                {
+                    if (line.IndexOf(p.needle, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    bestState = p.state;
+                    bestLine = line.Trim();
+                    bestIdx = i;
+                    break;
+                }
+            }
+            return new JsonObject
+            {
+                ["state"] = bestState ?? "unknown",
+                ["line"] = bestLine ?? ""
+            };
+        }
+
+        /// <summary>代理插件的 /state（预览是 8770 的跨源 iframe，父页面读不到，只能自己取一份）。</summary>
+        private void PluginState(HttpListenerContext ctx)
+        {
+            var st = FetchJson("http://127.0.0.1:8770/state");
+            if (st == null)
+            {
+                TryJson(ctx, 200, new JsonObject { ["ok"] = false, ["error"] = "插件没在监听 8770" });
+                return;
+            }
+            TryJson(ctx, 200, st);
+        }
+
+        private void PluginHealth(HttpListenerContext ctx)
+        {
+            var health = FetchJson("http://127.0.0.1:8770/health");
+            TryJson(ctx, 200, health ?? new JsonObject { ["ok"] = false, ["error"] = "插件没在监听 8770" });
+        }
+
+        /// <summary>
+        /// 本地成绩表：bin\chunithm_streamkit\web\best.json（1589 条）+ plays.json（游玩次数）
+        /// 用 music_db.tsv 补曲名/曲师。给仪表盘「本地成绩推分」用，不需要游戏在跑。
+        /// key = "musicId_difficulty"，值 = [score, ?, 定数, 音符数, ?, is_new, is_all_jc]
+        /// </summary>
+        private void BestScores(HttpListenerContext ctx)
+        {
+            var dataDir = Paths.PluginDataDir;
+            var bestPath = System.IO.Path.Combine(dataDir, "web", "best.json");
+            var playsPath = System.IO.Path.Combine(dataDir, "web", "plays.json");
+            var dbPath = System.IO.Path.Combine(dataDir, "music_db.tsv");
+
+            if (!File.Exists(bestPath))
+            {
+                TryJson(ctx, 404, new JsonObject
+                {
+                    ["ok"] = false,
+                    ["error"] = "还没有本地成绩表",
+                    ["expect"] = bestPath
+                });
+                return;
+            }
+
+            var titles = new Dictionary<int, string[]>(2048);
+            try
+            {
+                if (File.Exists(dbPath))
+                {
+                    foreach (var line in File.ReadLines(dbPath))
+                    {
+                        var p = line.Split('\t');
+                        if (p.Length < 3) continue;
+                        int id;
+                        if (!int.TryParse(p[0], out id)) continue;
+                        titles[id] = new[] { p[1], p[2] };
+                    }
+                }
+            }
+            catch (Exception e) { Log.Write("music_db read failed: " + e.Message); }
+
+            var plays = new Dictionary<string, int>(2056);
+            try
+            {
+                if (File.Exists(playsPath))
+                {
+                    var node = JsonNode.Parse(File.ReadAllText(playsPath)) as JsonObject;
+                    if (node != null)
+                        foreach (var kv in node)
+                        {
+                            var arr = kv.Value as JsonArray;
+                            if (arr != null && arr.Count > 1 && arr[1] != null)
+                                plays[kv.Key] = int.TryParse(arr[1].ToString(), out var n) ? n : 0;
+                        }
+                }
+            }
+            catch (Exception e) { Log.Write("plays.json read failed: " + e.Message); }
+
+            var rows = new List<(int id, int diff, long score, int level, int notes, bool isNew, bool aj, int play)>();
+            try
+            {
+                var obj = JsonNode.Parse(File.ReadAllText(bestPath)) as JsonObject;
+                if (obj == null) throw new InvalidOperationException("best.json 不是对象");
+                foreach (var kv in obj)
+                {
+                    var arr = kv.Value as JsonArray;
+                    if (arr == null || arr.Count < 4) continue;
+                    var parts = kv.Key.Split('_');
+                    if (parts.Length != 2) continue;
+                    int id, diff;
+                    if (!int.TryParse(parts[0], out id) || !int.TryParse(parts[1], out diff)) continue;
+
+                    long score = (long)Num(arr[0]);
+                    if (score <= 0) continue;
+                    int level = (int)Num(arr[2]);
+                    int notes = (int)Num(arr[3]);
+                    bool isNew = arr.Count > 5 && Bool(arr[5]);
+                    bool aj = arr.Count > 6 && Bool(arr[6]);
+                    int play;
+                    plays.TryGetValue(kv.Key, out play);
+                    rows.Add((id, diff, score, level, notes, isNew, aj, play));
+                }
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "解析 best.json 失败：" + e.Message });
+                return;
+            }
+
+            // 推分视角：先按定数从高到低，同定数里分数低的排前面（离满分越远越该推）
+            rows.Sort((a, b) =>
+            {
+                int c = b.level.CompareTo(a.level);
+                return c != 0 ? c : a.score.CompareTo(b.score);
+            });
+
+            var names = new[] { "BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA" };
+            var items = new JsonArray();
+            int limit = 60;
+            foreach (var r in rows)
+            {
+                if (items.Count >= limit) break;
+                string[] t;
+                titles.TryGetValue(r.id, out t);
+                items.Add(new JsonObject
+                {
+                    ["id"] = r.id,
+                    ["diff"] = r.diff,
+                    ["diff_name"] = r.diff >= 0 && r.diff < names.Length ? names[r.diff] : ("D" + r.diff),
+                    ["title"] = t != null ? t[0] : ("Music #" + r.id),
+                    ["artist"] = t != null ? t[1] : "",
+                    ["level"] = r.level > 0 ? r.level.ToString("0.#") : "",
+                    ["score"] = r.score,
+                    ["notes"] = r.notes,
+                    ["plays"] = r.play,
+                    ["is_new"] = r.isNew,
+                    ["all_justice"] = r.aj
+                });
+            }
+
+            JsonNode updated = null;
+            try
+            {
+                var fi = new FileInfo(bestPath);
+                updated = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
+            }
+            catch { }
+
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["source"] = "best.json",
+                ["path"] = bestPath,
+                ["total"] = rows.Count,
+                ["updated"] = updated,
+                ["items"] = items
+            });
+        }
+
+        private static double Num(JsonNode n)
+        {
+            if (n == null) return 0;
+            double v;
+            return double.TryParse(n.ToString(), out v) ? v : 0;
+        }
+
+        private static bool Bool(JsonNode n)
+        {
+            if (n == null) return false;
+            var s = n.ToString().ToLowerInvariant();
+            return s == "true" || s == "1";
+        }
+
+        /// <summary>插件自己的 ini（bin\chunithm_streamkit\chunithm_streamkit.ini）。</summary>
+        private void PluginConfig(HttpListenerContext ctx, string method)
+        {
+            var path = Paths.PluginIni;
+            if (!File.Exists(path))
+            {
+                TryJson(ctx, 404, new JsonObject
+                {
+                    ["ok"] = false,
+                    ["need_init"] = true,
+                    ["hint"] = "还没有插件配置，先部署一次或复制 ini 模板",
+                    ["expect"] = path
+                });
+                return;
+            }
+
+            if (method == "GET")
+            {
+                var obj = IniFile.ToJson(path);
+                var values = new JsonObject();
+                foreach (var kv in IniFile.AllValues(path)) values[kv.Key] = kv.Value;
+                obj["values"] = values;
+                obj["dir"] = Path.GetDirectoryName(path);
+                obj["bak"] = FileMeta(path + ".bak");
+                obj["backups"] = BackupList(path);
+                obj["log"] = FileMeta(Path.Combine(Path.GetDirectoryName(path), "logs", "chunithm_streamkit.log"));
+                obj["profiles"] = ProfilesDir();
+                TryJson(ctx, 200, obj);
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                bool wantRestore = false;
+                try { wantRestore = body["restore"] != null && body["restore"].GetValue<bool>(); }
+                catch { wantRestore = false; }
+                var wantFile = body["file"]?.ToString();
+
+                // 手动备份一份（游戏设置页的「备份 ini」）——就是 ini 旁边再存一个 .bak-时间戳
+                bool wantBackup = false;
+                try { wantBackup = body["backup"] != null && body["backup"].GetValue<bool>(); }
+                catch { wantBackup = false; }
+                if (wantBackup)
+                {
+                    try
+                    {
+                        var stamp = path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        File.Copy(path, stamp, true);
+                        // File.Copy 会连源文件的修改时间一起复制，备份列表按时间排序就会排到后面去
+                        try { File.SetLastWriteTime(stamp, DateTime.Now); } catch { }
+                        TryJson(ctx, 200, new JsonObject
+                        {
+                            ["ok"] = true,
+                            ["file"] = System.IO.Path.GetFileName(stamp),
+                            ["backups"] = BackupList(path)
+                        });
+                    }
+                    catch (Exception e)
+                    {
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                    }
+                    return;
+                }
+
+                if (wantRestore || !string.IsNullOrEmpty(wantFile))
+                {
+                    string bak;
+                    if (!string.IsNullOrEmpty(wantFile))
+                    {
+                        // 只允许 ini 同目录下、名字以 <ini>.bak 开头的文件
+                        var dir = System.IO.Path.GetDirectoryName(path);
+                        var cand = System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, wantFile));
+                        var okName = System.IO.Path.GetFileName(cand).StartsWith(
+                            System.IO.Path.GetFileName(path) + ".bak", StringComparison.OrdinalIgnoreCase);
+                        if (!okName || !cand.StartsWith(System.IO.Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+                        {
+                            TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "备份文件名不合法" });
+                            return;
+                        }
+                        bak = cand;
+                    }
+                    else
+                    {
+                        bak = path + ".bak";
+                        if (!File.Exists(bak))
+                        {
+                            var list = BackupList(path);
+                            if (list.Count > 0) bak = list[0]["path"]?.ToString();
+                        }
+                    }
+                    if (string.IsNullOrEmpty(bak) || !File.Exists(bak))
+                    {
+                        TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "没有备份文件" });
+                        return;
+                    }
+                    try
+                    {
+                        File.Copy(bak, path, true);
+                        TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["restored"] = true, ["from"] = bak });
+                    }
+                    catch (Exception e)
+                    {
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "还原失败：" + e.Message });
+                    }
+                    return;
+                }
+
+                var changes = new Dictionary<string, string>(StringComparer.Ordinal);
+                var raw = body["changes"] as JsonObject ?? body["values"] as JsonObject;
+                if (raw != null)
+                    foreach (var kv in raw) changes[kv.Key] = kv.Value?.ToString() ?? "";
+
+                var reject = ValidatePluginChanges(changes);
+                if (reject != null)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = reject });
+                    return;
+                }
+
+                List<string> added;
+                var applied = IniFile.Save(path, changes, out added);
+                // 启动器这边的「点歌队列」开关也要和叠层那个「点歌板」开关联动
+                if (changes.ContainsKey("songrequest.enabled"))
+                {
+                    _req.Enabled = changes["songrequest.enabled"] == "1";
+                    Log.T("queue switch (ini) -> enabled=" + _req.Enabled);
+                }
+                // 改了总闸/弹幕相关键：重新算门禁，必要时重连弹幕（以前这些改了要重启整只启动器）
+                bool needDmRestart = false;
+                foreach (var k in changes.Keys)
+                {
+                    if (k.StartsWith("feature.", StringComparison.Ordinal)) ApplySongReqConfig();
+                    if (k.StartsWith("danmaku.", StringComparison.Ordinal) ||
+                        k.StartsWith("feature.danmaku", StringComparison.Ordinal)) needDmRestart = true;
+                }
+                if (needDmRestart)
+                {
+                    try { _bili.Stop(); } catch { }
+                    try { _tw.Stop(); } catch { }
+                    Task.Delay(200).Wait();
+                    StartDanmaku();
+                    Log.T("config: danmaku restarted");
+                }
+                var arr = new JsonArray();
+                foreach (var a in applied) arr.Add(a);
+                var addArr = new JsonArray();
+                foreach (var a in added) addArr.Add(a);
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["applied"] = arr,
+                    ["added"] = addArr,
+                    ["backup"] = path + ".bak",
+                    ["at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    // 只有插件启动时读一次的键才需要重启；songrequest.* 启动器自己即时生效
+                    ["restart_needed"] = HasRestartKey(changes)
+                });
+            });
+        }
+
+        /// <summary>哪些键改了必须重启插件才生效（插件只在启动时读它们）。</summary>
+        private static bool HasRestartKey(IDictionary<string, string> changes)
+        {
+            foreach (var k in changes.Keys)
+            {
+                if (k.StartsWith("danmaku.", StringComparison.Ordinal) ||
+                    k.StartsWith("twitch.", StringComparison.Ordinal) ||
+                    k.StartsWith("server.", StringComparison.Ordinal) ||
+                    k.StartsWith("feature.", StringComparison.Ordinal) ||
+                    k.StartsWith("general.", StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        private static JsonNode FileMeta(string p)
+        {
+            if (!File.Exists(p)) return null;
+            var fi = new FileInfo(p);
+            return new JsonObject
+            {
+                ["path"] = fi.FullName,
+                ["size"] = fi.Length,
+                ["time"] = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+            };
+        }
+
+        /// <summary>ini 旁边所有 .bak / .bak-时间戳 的副本，新的在前。</summary>
+        private static JsonArray BackupList(string iniPath)
+        {
+            var arr = new JsonArray();
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(iniPath);
+                var stem = System.IO.Path.GetFileName(iniPath);
+                if (dir == null || !Directory.Exists(dir)) return arr;
+                var files = new List<FileInfo>();
+                foreach (var f in new DirectoryInfo(dir).GetFiles(stem + ".bak*"))
+                {
+                    if (!f.Name.StartsWith(stem + ".bak", StringComparison.OrdinalIgnoreCase)) continue;
+                    files.Add(f);
+                }
+                files.Sort((a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
+                foreach (var f in files)
+                    arr.Add(new JsonObject
+                    {
+                        ["name"] = f.Name,
+                        ["path"] = f.FullName,
+                        ["size"] = f.Length,
+                        ["time"] = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+                    });
+            }
+            catch (Exception e) { Log.Write("backup list failed: " + e.Message); }
+            return arr;
+        }
+
+        private static string ProfilesDir()
+        {
+            return System.IO.Path.Combine(Paths.GameBin, "chunithm_streamkit", "profiles");
+        }
+
+        /// <summary>配置档案：把 ini 存成 profiles\名.ini，可应用/删除。</summary>
+        private void PluginProfiles(HttpListenerContext ctx, string method)
+        {
+            var dir = ProfilesDir();
+            var ini = Paths.PluginIni;
+
+            if (method == "GET")
+            {
+                var items = new JsonArray();
+                try
+                {
+                    if (Directory.Exists(dir))
+                    {
+                        var files = new DirectoryInfo(dir).GetFiles("*.ini");
+                        Array.Sort(files, (a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
+                        foreach (var f in files)
+                            items.Add(new JsonObject
+                            {
+                                ["name"] = System.IO.Path.GetFileNameWithoutExtension(f.Name),
+                                ["file"] = f.Name,
+                                ["size"] = f.Length,
+                                ["time"] = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
+                                ["active"] = SameBytes(f.FullName, ini)
+                            });
+                    }
+                }
+                catch (Exception e) { Log.Write("profiles list failed: " + e.Message); }
+
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["dir"] = dir,
+                    ["has_ini"] = File.Exists(ini),
+                    ["items"] = items
+                });
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                var name = Sanitize((body["name"]?.ToString() ?? "").Trim());
+                var action = body["action"]?.ToString();
+                if (name.Length == 0)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "档案名不能为空" });
+                    return;
+                }
+
+                var target = System.IO.Path.Combine(dir, name + ".ini");
+                try
+                {
+                    switch (action)
+                    {
+                        case "save":
+                            if (!File.Exists(ini))
+                            {
+                                TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "当前没有 ini 可存" });
+                                return;
+                            }
+                            Directory.CreateDirectory(dir);
+                            File.Copy(ini, target, true);
+                            break;
+                        case "apply":
+                            if (!File.Exists(target))
+                            {
+                                TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "档案不存在" });
+                                return;
+                            }
+                            if (File.Exists(ini)) File.Copy(ini, ini + ".bak", true);
+                            File.Copy(target, ini, true);
+                            break;
+                        case "delete":
+                            if (File.Exists(target)) File.Delete(target);
+                            break;
+                        default:
+                            TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "未知动作" });
+                            return;
+                    }
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                    return;
+                }
+
+                Log.Write("profile " + action + " " + name);
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["action"] = action,
+                    ["name"] = name,
+                    ["restart_needed"] = action == "apply"
+                });
+            });
+        }
+
+        private static bool SameBytes(string a, string b)
+        {
+            try
+            {
+                if (!File.Exists(a) || !File.Exists(b)) return false;
+                var fa = new FileInfo(a); var fb = new FileInfo(b);
+                if (fa.Length != fb.Length) return false;
+                return string.Equals(File.ReadAllText(a), File.ReadAllText(b), StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        private static string Sanitize(string name)
+        {
+            var bad = System.IO.Path.GetInvalidFileNameChars();
+            var sb = new StringBuilder();
+            foreach (var ch in name)
+                if (Array.IndexOf(bad, ch) < 0 && ch != '.' && ch != '\\' && ch != '/')
+                    sb.Append(ch);
+            var s = sb.ToString().Trim();
+            return s.Length > 40 ? s.Substring(0, 40) : s;
+        }
+
+        /// <summary>写 ini 前的类型校验：只挡会让插件读崩的值，其余原样写入。</summary>
+        private static string ValidatePluginChanges(Dictionary<string, string> changes)
+        {
+            foreach (var kv in changes)
+            {
+                var v = kv.Value ?? "";
+                switch (kv.Key)
+                {
+                    case "server.port":
+                        int p;
+                        if (!int.TryParse(v, out p) || p < 1 || p > 65535) return "server.port 必须是 1-65535";
+                        break;
+                    case "danmaku.room_id":
+                        long room;
+                        if (!long.TryParse(v, out room) || room <= 0) return "danmaku.room_id 必须是正整数";
+                        break;
+                    case "danmaku.enabled":
+                    case "danmaku.allow_send":
+                    case "songrequest.enabled":
+                    case "scoreboard.hook":
+                        if (v != "0" && v != "1") return kv.Key + " 只能是 0 或 1";
+                        break;
+                }
+            }
+            return null;
+        }
+
+        private void Launch(HttpListenerContext ctx, string method)
+        {
+            if (method != "POST")
+            {
+                TryJson(ctx, 405, new JsonObject { ["ok"] = false, ["error"] = "只接受 POST" });
+                return;
+            }
+            ReadBody(ctx, body =>
+            {
+                if (Paths.GameRunning)
+                {
+                    TryJson(ctx, 409, new JsonObject { ["ok"] = false, ["error"] = "游戏已经在跑了", ["running"] = true });
+                    return;
+                }
+                // start.bat 要起 amdaemon + 注入，慢的时候 30-60s 才出画面；这期间别让人连点
+                var since = DateTime.Now - _lastLaunch;
+                if (since.TotalSeconds < 90)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["starting"] = true,
+                        ["error"] = "正在启动中（" + (int)since.TotalSeconds + "s）",
+                        ["wait"] = (int)(90 - since.TotalSeconds)
+                    });
+                    return;
+                }
+                // 真正的启动入口是 binstart.bat：它要起 amdaemon、注入 chusanhook、
+                // 切 1920x1080@120、退出后还原显示模式。直接拉 chusanApp.exe 是错的。
+                var plan = LaunchCommand();
+                if (plan.file == null)
+                {
+                    TryJson(ctx, 404, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["need_locate"] = true,
+                        ["error"] = "没找到 start.bat / chusanApp.exe",
+                        ["game_bin"] = Paths.GameBin
+                    });
+                    return;
+                }
+                if (body["dry"] != null)
+                {
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["dry"] = true,
+                        ["file"] = plan.file,
+                        ["workdir"] = plan.dir,
+                        ["note"] = plan.note
+                    });
+                    return;
+                }
+                try
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = plan.file,
+                        WorkingDirectory = plan.dir,
+                        UseShellExecute = true
+                    };
+                    var proc = Process.Start(psi);
+                    _lastLaunch = DateTime.Now;
+                    Log.Write("launch " + plan.file + " pid=" + (proc == null ? 0 : proc.Id) + " (" + plan.note + ")");
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["pid"] = proc == null ? 0 : proc.Id,
+                        ["file"] = plan.file,
+                        ["note"] = plan.note,
+                        ["at"] = DateTime.Now.ToString("HH:mm:ss")
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "启动失败：" + e.Message });
+                }
+            });
+        }
+
+        private static DateTime _lastLaunch = DateTime.MinValue;
+
+        /// <summary>启动入口：优先 bin\start.bat（含 amdaemon/inject/显示模式），退而求其次才是 chusanApp.exe。</summary>
+        private static (string file, string dir, string note) LaunchCommand()
+        {
+            var bin = Paths.GameBin;
+            var bat = System.IO.Path.Combine(bin, "start.bat");
+            if (File.Exists(bat)) return (bat, bin, "start.bat");
+            var nodbg = System.IO.Path.Combine(bin, "start_nodbg.bat");
+            if (File.Exists(nodbg)) return (nodbg, bin, "start_nodbg.bat");
+            var exe = Paths.FindChusan();
+            if (exe != null) return (exe, System.IO.Path.GetDirectoryName(exe), "chusanApp.exe（没找到 start.bat，缺 amdaemon/inject）");
+            return (null, bin, "");
+        }
+
+        private void Session(HttpListenerContext ctx)
+        {
+            // 真 token 在插件里；插件没起就退回本地占位码
+            if (ctx.Request.Headers["X-Rotate"] != null)
+            {
+                try
+                {
+                    using (var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) })
+                        http.PostAsync("http://127.0.0.1:8770/session/rotate", null).GetAwaiter().GetResult();
+                }
+                catch { }
+                Paths.StateSet("session_token", NewToken());
+            }
+
+            var live = FetchJson("http://127.0.0.1:8770/session");
+            string token;
+            int paired, max;
+            if (live != null)
+            {
+                token = live["token"]?.ToString() ?? "";
+                paired = live["paired"] == null ? 0 : (int)live["paired"];
+                max = live["max"] == null ? 2 : (int)live["max"];
+            }
+            else
+            {
+                token = Paths.StateGet("session_token");
+                if (string.IsNullOrEmpty(token))
+                {
+                    token = NewToken();
+                    Paths.StateSet("session_token", token);
+                }
+                paired = 0;
+                max = 2;
+            }
+
+            var ip = LanIp();
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["token"] = token,
+                ["paired"] = paired,
+                ["max"] = max,
+                ["ip"] = ip,
+                ["port"] = 8770,
+                ["url"] = "http://" + ip + ":8770/pair?k=" + token,
+                ["live"] = live != null
+            });
+        }
+
+        private void Open(HttpListenerContext ctx, string method)
+        {
+            ReadBody(ctx, body =>
+            {
+                if (method != "POST")
+                {
+                    TryJson(ctx, 405, new JsonObject { ["ok"] = false, ["error"] = "只接受 POST" });
+                    return;
+                }
+                var target = body["path"]?.ToString();
+                if (string.IsNullOrWhiteSpace(target)) target = Paths.GameBin;
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = "\"" + target + "\"",
+                        UseShellExecute = true
+                    });
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = target });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        /// <summary>
+        /// 「启动游戏时」的分辨率其实是 bin\start.bat 里写死的 DISP_W/H/HZ（它自己 save→apply→restore）。
+        /// 这里读写那三行，让启动器上的选择真正生效。
+        /// </summary>
+        private void DisplayBoot(HttpListenerContext ctx, string method)
+        {
+            var bat = System.IO.Path.Combine(Paths.GameBin, "start.bat");
+            if (!File.Exists(bat))
+            {
+                TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 start.bat", ["expect"] = bat });
+                return;
+            }
+
+            var text = IniFile.ReadAllText(bat);
+            if (method == "GET")
+            {
+                var cur = DisplayModes.Current();
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["path"] = bat,
+                    ["w"] = BootValue(text, "W"),
+                    ["h"] = BootValue(text, "H"),
+                    ["hz"] = BootValue(text, "HZ"),
+                    ["current"] = cur
+                });
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                int w = IntOf(body, "w", 0), h = IntOf(body, "h", 0), hz = IntOf(body, "hz", 0);
+                bool enabled = true;
+                try { if (body["enabled"] != null) enabled = body["enabled"].GetValue<bool>(); } catch { }
+                if (!enabled)
+                {
+                    var cur = DisplayModes.Current();
+                    if (cur == null)
+                    {
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "读不到当前显示模式" });
+                        return;
+                    }
+                    w = (int)cur["width"]; h = (int)cur["height"]; hz = (int)cur["hz"];
+                }
+                if (w < 640 || w > 7680 || h < 480 || h > 4320 || hz < 24 || hz > 360)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "分辨率/刷新率不合法" });
+                    return;
+                }
+
+                var modes = DisplayModes.ModesFor(w, h);
+                if (modes.Count > 0 && !modes.Contains(hz))
+                {
+                    var sup = new JsonArray();
+                    foreach (var m in modes) sup.Add(m);
+                    TryJson(ctx, 400, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["error"] = w + "×" + h + " 不支持 " + hz + "Hz",
+                        ["modes"] = sup
+                    });
+                    return;
+                }
+
+                var newText = SetBootValue(SetBootValue(SetBootValue(text, "W", w), "H", h), "HZ", hz);
+                try
+                {
+                    var bak = bat + ".bak-display";
+                    if (!File.Exists(bak)) File.Copy(bat, bak, true);
+                    IniFile.WriteAtomic(bat, newText);
+                    Log.Write("display boot -> " + w + "x" + h + "@" + hz + (enabled ? "" : " (auto off: 用当前模式)"));
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = "写 start.bat 失败：" + e.Message });
+                    return;
+                }
+
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true, ["w"] = w, ["h"] = h, ["hz"] = hz, ["enabled"] = enabled, ["path"] = bat
+                });
+            });
+        }
+
+        private static int BootValue(string text, string key)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(text,
+                "set\\s+\"DISP_" + key + "=(\\d+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return 0;
+            int v;
+            return int.TryParse(m.Groups[1].Value, out v) ? v : 0;
+        }
+
+        private static string SetBootValue(string text, string key, int value)
+        {
+            // 注意用 ${1}：写成 "$1" + 2560 会被当成 $12560 这种组引用，把整行吃掉
+            var outText = System.Text.RegularExpressions.Regex.Replace(text,
+                "(set\\s+\"DISP_" + key + "=)(\\d+)",
+                "${1}" + value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            // 兜底：改完必须还能找到这一行，否则别写
+            if (outText.IndexOf("DISP_" + key + "=", StringComparison.Ordinal) < 0)
+                throw new InvalidOperationException("改写 DISP_" + key + " 失败，已放弃写入");
+            return outText;
+        }
+
+        private void Display(HttpListenerContext ctx, string method)
+        {
+            if (method == "GET")
+            {
+                var cur = DisplayModes.Current();
+                var q = ctx.Request.QueryString;
+                int w = int.TryParse(q["w"] ?? "", out var ww) ? ww : (cur == null ? 1920 : (int)cur["width"]);
+                int h = int.TryParse(q["h"] ?? "", out var hh) ? hh : (cur == null ? 1080 : (int)cur["height"]);
+                var modes = new JsonArray();
+                foreach (var hz in DisplayModes.ModesFor(w, h)) modes.Add(hz);
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["current"] = cur,
+                    ["modes"] = modes,
+                    ["saved"] = DisplayModes.HasSaved
+                });
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                var act = body["action"]?.ToString();
+                if (act == "apply")
+                {
+                    DisplayModes.Save();
+                    int w = IntOf(body, "w", 1920), h = IntOf(body, "h", 1080), hz = IntOf(body, "hz", 120);
+                    bool ok = DisplayModes.Apply(w, h, hz, out var msg);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = ok, ["msg"] = msg });
+                    return;
+                }
+                if (act == "restore")
+                {
+                    bool ok = DisplayModes.Restore(out var msg);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = ok, ["msg"] = msg });
+                    return;
+                }
+                if (act == "save")
+                {
+                    var saved = DisplayModes.Save();
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["saved"] = saved });
+                    return;
+                }
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "未知动作" });
+            });
+        }
+
+        private void Patch(HttpListenerContext ctx, string method)
+        {
+            if (method == "GET")
+            {
+                TryJson(ctx, 200, PatchEngine.Status());
+                return;
+            }
+            ReadBody(ctx, body =>
+            {
+                var act = body["action"]?.ToString();
+                if (act == "locate")
+                {
+                    var p = (body["path"]?.ToString() ?? "").Trim().Trim('"');
+                    if (p.Length == 0 || !File.Exists(p))
+                    {
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "这个路径下没有文件" });
+                        return;
+                    }
+                    Paths.StateSet("chusan_path", p);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = p });
+                    return;
+                }
+                var sel = body["sel"] as JsonObject;
+                TryJson(ctx, 200, PatchEngine.Apply(sel, act == "revert"));
+            });
+        }
+
+        private void Segatools(HttpListenerContext ctx, string method)
+        {
+            var ini = Paths.FindSegatools();
+            if (method == "GET")
+            {
+                if (ini == null)
+                {
+                    TryJson(ctx, 404, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["need_locate"] = true,
+                        ["hint"] = "游戏目录里没有 segatools.ini，请手动指定",
+                        ["game_bin"] = Paths.GameBin
+                    });
+                    return;
+                }
+                TryJson(ctx, 200, IniFile.ToJson(ini));
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                if (ini == null || !File.Exists(ini))
+                {
+                    TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 segatools.ini" });
+                    return;
+                }
+                if (body["restore"] != null && (bool)body["restore"])
+                {
+                    var bak = ini + ".bak";
+                    if (!File.Exists(bak))
+                    {
+                        TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "没有备份文件" });
+                        return;
+                    }
+                    File.Copy(bak, ini, true);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["restored"] = true, ["from"] = bak });
+                    return;
+                }
+
+                var changes = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (body["changes"] is JsonObject ch)
+                    foreach (var kv in ch) changes[kv.Key] = kv.Value?.ToString() ?? "";
+
+                List<string> added;
+                var applied = IniFile.Save(ini, changes, out added);
+                var arr = new JsonArray();
+                foreach (var a in applied) arr.Add(a);
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["applied"] = arr,
+                    ["backup"] = ini + ".bak",
+                    ["at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                });
+            });
+        }
+
+        private void SegatoolsLocate(HttpListenerContext ctx, string method)
+        {
+            ReadBody(ctx, body =>
+            {
+                var p = (body["path"]?.ToString() ?? "").Trim().Trim('"');
+                if (p.Length == 0 || !File.Exists(p))
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "这个路径下没有文件" });
+                    return;
+                }
+                Paths.StateSet("segatools_path", p);
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = p });
+            });
+        }
+
+        private static string PresetsFile()
+        {
+            var ini = Paths.FindSegatools();
+            var dir = ini != null ? Path.GetDirectoryName(ini) : Paths.GameBin;
+            return Path.Combine(dir, "segatools.presets.json");
+        }
+
+        private static JsonObject LoadPresets()
+        {
+            try
+            {
+                var f = PresetsFile();
+                if (File.Exists(f))
+                {
+                    var node = JsonNode.Parse(File.ReadAllText(f));
+                    if (node is JsonObject o) return o;
+                }
+            }
+            catch (Exception e) { Log.Write("presets read failed: " + e.Message); }
+            return new JsonObject();
+        }
+
+        private static void SavePresets(JsonObject data)
+        {
+            try
+            {
+                File.WriteAllText(PresetsFile(), data.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception e) { Log.Write("presets write failed: " + e.Message); }
+        }
+
+        private static JsonObject CountsOf(JsonObject data)
+        {
+            var counts = new JsonObject();
+            foreach (var kv in data)
+                counts[kv.Key] = kv.Value is JsonObject o ? o.Count : 0;
+            return counts;
+        }
+
+        private void SegatoolsPresets(HttpListenerContext ctx, string method)
+        {
+            if (method == "GET")
+            {
+                var data = LoadPresets();
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["presets"] = CountsOf(data),
+                    ["file"] = PresetsFile()
+                });
+                return;
+            }
+
+            ReadBody(ctx, body =>
+            {
+                var act = body["action"]?.ToString();
+                var name = (body["name"]?.ToString() ?? "").Trim();
+                var data = LoadPresets();
+                var ini = Paths.FindSegatools();
+
+                if (act == "save")
+                {
+                    if (name.Length == 0)
+                    {
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "预设名不能为空" });
+                        return;
+                    }
+                    if (ini == null || !File.Exists(ini))
+                    {
+                        TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 segatools.ini" });
+                        return;
+                    }
+                    var obj = new JsonObject();
+                    foreach (var kv in IniFile.AllValues(ini)) obj[kv.Key] = kv.Value;
+                    data[name] = obj;
+                    SavePresets(data);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["saved"] = name, ["presets"] = CountsOf(data) });
+                    return;
+                }
+
+                if (act == "apply")
+                {
+                    var preset = data[name] as JsonObject;
+                    if (preset == null)
+                    {
+                        TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "预设不存在" });
+                        return;
+                    }
+                    if (ini == null || !File.Exists(ini))
+                    {
+                        TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 segatools.ini" });
+                        return;
+                    }
+                    var changes = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var kv in preset) changes[kv.Key] = kv.Value?.ToString() ?? "";
+                    List<string> added;
+                    var applied = IniFile.Save(ini, changes, out added);
+                    var arr = new JsonArray();
+                    foreach (var a in applied) arr.Add(a);
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["applied"] = arr,
+                        ["preset"] = name,
+                        ["backup"] = ini + ".bak"
+                    });
+                    return;
+                }
+
+                if (act == "rename")
+                {
+                    var nn = (body["new"]?.ToString() ?? "").Trim();
+                    if (data[name] == null || nn.Length == 0)
+                    {
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "预设不存在或新名为空" });
+                        return;
+                    }
+                    var val = JsonNode.Parse(data[name].ToJsonString());
+                    data.Remove(name);
+                    data[nn] = val;
+                    SavePresets(data);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["presets"] = CountsOf(data) });
+                    return;
+                }
+
+                if (act == "delete")
+                {
+                    data.Remove(name);
+                    SavePresets(data);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["presets"] = CountsOf(data) });
+                    return;
+                }
+
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "未知动作" });
+            });
+        }
+
+        // ---------------- 静态文件 ----------------
+
+        private static readonly Dictionary<string, string> Mime = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { ".html", "text/html; charset=utf-8" },
+            { ".css", "text/css; charset=utf-8" },
+            { ".js", "application/javascript; charset=utf-8" },
+            { ".json", "application/json; charset=utf-8" },
+            { ".png", "image/png" },
+            { ".jpg", "image/jpeg" },
+            { ".jpeg", "image/jpeg" },
+            { ".webp", "image/webp" },
+            { ".svg", "image/svg+xml" },
+            { ".ico", "image/x-icon" },
+            { ".woff2", "font/woff2" },
+            { ".txt", "text/plain; charset=utf-8" }
+        };
+
+        private void ServeFile(HttpListenerContext ctx, string root, string rel)
+        {
+            rel = Uri.UnescapeDataString(rel).Replace('/', Path.DirectorySeparatorChar);
+            var full = Path.GetFullPath(Path.Combine(root, rel));
+            if (!full.StartsWith(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
+            {
+                TryText(ctx, 403, "forbidden");
+                return;
+            }
+            if (!File.Exists(full))
+            {
+                TryText(ctx, 404, "not found: " + rel);
+                return;
+            }
+
+            var ext = Path.GetExtension(full);
+            string type;
+            if (!Mime.TryGetValue(ext, out type)) type = "application/octet-stream";
+
+            byte[] bytes;
+            if (ext.Equals(".html", StringComparison.OrdinalIgnoreCase))
+            {
+                var html = File.ReadAllText(full);
+                if (Path.GetFileName(full).Equals("launcher.html", StringComparison.OrdinalIgnoreCase))
+                    html = ShellTransform(html);
+                bytes = new UTF8Encoding(false).GetBytes(html);
+            }
+            else
+            {
+                bytes = File.ReadAllBytes(full);
+            }
+
+            var res = ctx.Response;
+            res.StatusCode = 200;
+            res.ContentType = type;
+            res.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+            res.ContentLength64 = bytes.Length;
+            try { res.OutputStream.Write(bytes, 0, bytes.Length); } catch { }
+            try { res.OutputStream.Close(); } catch { }
+        }
+
+        /// <summary>
+        /// 只对启动器窗口做这一次注入：摘掉调试工具条，挂上 app.css / app.js。
+        /// design/launcher.html 本身保持干净，浏览器预览仍然是原样。
+        /// </summary>
+        private static string ShellTransform(string html)
+        {
+            html = html.Replace("<link rel=\"stylesheet\" href=\"dev.css\">", "");
+            html = html.Replace("<script src=\"dev.js\"></script>", "");
+            html = html.Replace("</head>",
+                "<link rel=\"stylesheet\" href=\"/ui-shell/app.css\">\n</head>");
+            html = html.Replace("</body>",
+                "<script src=\"/ui-shell/app.js\"></script>\n</body>");
+            return html;
+        }
+
+        // ---------------- 小工具 ----------------
+
+        private static string NewToken()
+        {
+            var sb = new StringBuilder();
+            var rnd = new Random();
+            const string hex = "0123456789abcdef";
+            for (int i = 0; i < 16; i++) sb.Append(hex[rnd.Next(hex.Length)]);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 手机能连上的地址。跟插件 /net/info 用同一套跳过规则：
+        /// 127/169.254/198.18-19(代理 TUN)/172.17(docker)/10.211(VMware) 以及
+        /// 名字里带 tap/tun/virtual/clash/wireguard/vpn 的网卡都不算。
+        /// </summary>
+        public static string LanIp()
+        {
+            // 插件在跑就听它的推荐值（它已经做了 pref 排序）
+            var info = FetchJson("http://127.0.0.1:8770/net/info");
+            if (info != null && info["lan"] is JsonArray lan && lan.Count > 0)
+            {
+                var ip0 = lan[0]?["ip"]?.ToString();
+                if (!string.IsNullOrEmpty(ip0) && ip0 != "127.0.0.1") return ip0;
+            }
+
+            string best = null;
+            int bestScore = int.MaxValue;
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                    var name = (ni.Name + " " + ni.Description).ToLowerInvariant();
+                    bool virtualCard = false;
+                    foreach (var bad in new[] { "tap", "tun", "virtual", "clash", "wireguard", "vpn", "vmware", "loopback", "vethernet" })
+                        if (name.Contains(bad)) { virtualCard = true; break; }
+                    if (virtualCard) continue;
+
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        var ip = ua.Address.ToString();
+                        if (ip.StartsWith("127.") || ip.StartsWith("169.254.")) continue;
+                        if (ip.StartsWith("198.18.") || ip.StartsWith("198.19.")) continue;
+                        if (ip.StartsWith("172.17.")) continue;
+                        if (ip.StartsWith("10.211.")) continue;
+
+                        int score = ip.StartsWith("192.168.") ? 0
+                            : ip.StartsWith("10.") ? 1
+                            : ip.StartsWith("172.") ? 2 : 3;
+                        if (score < bestScore) { bestScore = score; best = ip; }
+                    }
+                }
+            }
+            catch (Exception e) { Log.Write("lan ip enum failed: " + e.Message); }
+
+            if (best != null) return best;
+
+            try
+            {
+                using (var sk = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    sk.Connect("8.8.8.8", 80);
+                    return ((IPEndPoint)sk.LocalEndPoint).Address.ToString();
+                }
+            }
+            catch { return "127.0.0.1"; }
+        }
+
+        private static JsonObject FetchJson(string url)
+        {
+            try
+            {
+                var text = Http.GetStringAsync(url).GetAwaiter().GetResult();
+                var node = JsonNode.Parse(text);
+                return node as JsonObject;
+            }
+            catch { return null; }
+        }
+
+        private static int IntOf(JsonObject o, string key, int fallback)
+        {
+            var v = o[key];
+            if (v == null) return fallback;
+            int n;
+            return int.TryParse(v.ToString(), out n) ? n : fallback;
+        }
+
+        private static void ReadBody(HttpListenerContext ctx, Action<JsonObject> handler)
+        {
+            string text = "";
+            try
+            {
+                if (ctx.Request.HasEntityBody)
+                    using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                        text = reader.ReadToEnd();
+            }
+            catch { }
+
+            JsonObject body;
+            try
+            {
+                var node = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text);
+                body = node as JsonObject ?? new JsonObject();
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "参数解析失败: " + e.Message });
+                return;
+            }
+            handler(body);
+        }
+
+        private static void TryJson(HttpListenerContext ctx, int code, JsonNode obj)
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(obj.ToJsonString(new JsonSerializerOptions
+            {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            }));
+            var res = ctx.Response;
+            try
+            {
+                res.StatusCode = code;
+                res.ContentType = "application/json; charset=utf-8";
+                res.Headers["Cache-Control"] = "no-store";
+                res.Headers["Access-Control-Allow-Origin"] = "*";
+                res.ContentLength64 = bytes.Length;
+                res.OutputStream.Write(bytes, 0, bytes.Length);
+                res.OutputStream.Close();
+            }
+            catch { }
+        }
+
+        private static void TryText(HttpListenerContext ctx, int code, string text)
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(text);
+            var res = ctx.Response;
+            try
+            {
+                res.StatusCode = code;
+                res.ContentType = "text/plain; charset=utf-8";
+                res.ContentLength64 = bytes.Length;
+                res.OutputStream.Write(bytes, 0, bytes.Length);
+                res.OutputStream.Close();
+            }
+            catch { }
+        }
+
+        private static void Redirect(HttpListenerContext ctx, string to)
+        {
+            var res = ctx.Response;
+            try
+            {
+                res.StatusCode = 302;
+                res.Headers["Location"] = to;
+                res.ContentLength64 = 0;
+                res.OutputStream.Close();
+            }
+            catch { }
+        }
+    }
+}

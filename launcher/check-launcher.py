@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""launcher 冒烟检查：起一次启动器，逐条断言接口与渲染。
+
+    python launcher/check-launcher.py [--port 8899] [--exe 路径]
+
+不需要游戏在跑；不点「启动游戏」（那条会真的拉起 chusanApp.exe）。
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+# cmd 窗口默认 GBK，中文断言名会乱码
+if os.name == "nt":
+    try:
+        os.system("chcp 65001 >nul")
+    except Exception:
+        pass
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_EXES = [
+    os.path.join(HERE, "dist", "ChunithmBililiveKit.Launcher.exe"),
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmBililiveKit.Launcher.exe"),
+]
+
+passed, failed = 0, 0
+
+
+def ok(name, cond, detail=""):
+    global passed, failed
+    if cond:
+        passed += 1
+        print("  [ok]   %s" % name)
+    else:
+        failed += 1
+        print("  [FAIL] %s %s" % (name, detail))
+
+
+def get(port, path, timeout=3.0):
+    """取 JSON；HTTP 错误返回带 _status 的对象，让断言自己报，不炸栈。"""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return {"_status": e.code, "_body": e.read().decode("utf-8", "replace")[:200]}
+    except Exception as e:
+        return {"_error": str(e)}
+
+
+def post(port, path, body=None, timeout=5.0):
+    data = json.dumps(body or {}).encode("utf-8")
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=data,
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.getcode(), json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return e.code, {"error": "non-json response"}
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+
+def free_port():
+    """拿一个当前空闲的本地端口，避免和 serve.py / 另一个启动器抢 8899。"""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    finally:
+        s.close()
+
+
+def main():
+    port = None
+    exe = None
+    args = sys.argv[1:]
+    for i, a in enumerate(args):
+        if a == "--port" and i + 1 < len(args):
+            port = int(args[i + 1])
+        if a == "--exe" and i + 1 < len(args):
+            exe = args[i + 1]
+    if port is None:
+        port = free_port()
+    if not exe:
+        for c in DEFAULT_EXES:
+            if os.path.isfile(c):
+                exe = c
+                break
+    if not exe or not os.path.isfile(exe):
+        print("[ERROR] 没找到启动器可执行文件，先跑 build-launcher.cmd")
+        return 2
+
+    print("exe  %s" % exe)
+    # --multi：并行跑多个套件时别被单实例锁挡掉
+    proc = subprocess.Popen([exe, "--multi", "--dev", "--port=%d" % port])
+    try:
+        deadline = time.time() + 25
+        status = None
+        while time.time() < deadline:
+            probe = get(port, "/api/status", 1.0)
+            if probe.get("ok") is True:
+                status = probe
+                break
+            time.sleep(0.5)
+
+        print("== 接口 ==")
+        ok("/api/status 起来了", status is not None)
+        if status:
+            ok("status.ok", status.get("ok") is True)
+            ok("有 game_bin", bool(status.get("game_bin")))
+            ok("有 exe 字段", "exe" in status)
+
+        seg = get(port, "/api/segatools")
+        ok("/api/segatools ok 或 need_locate",
+           seg.get("ok") is True or seg.get("need_locate") is True,
+           json.dumps(seg, ensure_ascii=False)[:120])
+        if seg.get("ok"):
+            ok("segatools 有 sections", isinstance(seg.get("sections"), list) and len(seg["sections"]) > 0)
+            ok("每个 section 都有 keys", all("keys" in s for s in seg["sections"]))
+            ok("解析到 path", bool(seg.get("path")))
+
+        pat = get(port, "/api/patch")
+        ok("/api/patch 不报错", "error" not in pat or pat.get("need_locate") is True,
+           json.dumps(pat, ensure_ascii=False)[:140])
+
+        disp = get(port, "/api/display")
+        ok("/api/display ok", disp.get("ok") is True)
+        ok("display.current 有宽高", bool((disp.get("current") or {}).get("width")))
+
+        sess = get(port, "/api/session")
+        ok("/api/session ok", sess.get("ok") is True)
+        ok("session 有 token", len(sess.get("token") or "") >= 8)
+        ok("session 有配对 url", "/pair?k=" in (sess.get("url") or ""))
+        ip = sess.get("ip") or ""
+        ok("推荐 IP 不是代理 TUN", not ip.startswith("198.18.") and not ip.startswith("198.19."), ip)
+
+        pre = get(port, "/api/segatools/presets")
+        ok("/api/segatools/presets ok", pre.get("ok") is True)
+
+        pcfg = None
+        try:
+            pcfg = get(port, "/api/plugin/config")
+        except Exception:
+            pass
+        ok("/api/plugin/config 可用或有明确提示",
+           pcfg is None or pcfg.get("ok") is True or pcfg.get("need_init") is True)
+        if pcfg and pcfg.get("ok"):
+            ok("有 values 扁平表", isinstance(pcfg.get("values"), dict) and len(pcfg["values"]) > 5)
+            ok("sections 里每项都有 keys",
+               all("keys" in s and "name" in s for s in pcfg.get("sections", [])))
+            ok("backups 是数组", isinstance(pcfg.get("backups"), list))
+            ok("给得出插件目录", bool(pcfg.get("dir")))
+
+        code, _ = post(port, "/api/plugin/config", {"changes": {"server.port": "abc"}})
+        ok("写 ini 会挡非法端口", code in (400, 404), "code=%s" % code)
+
+        prof = get(port, "/api/plugin/profiles")
+        ok("/api/plugin/profiles ok", prof.get("ok") is True)
+        ok("profiles 有 items 数组", isinstance(prof.get("items"), list))
+
+        # /api/launch 不测：会真的把 chusanApp.exe 拉起来
+        ok("（跳过 /api/launch，避免真的拉起游戏）", True)
+
+        print("== 首页 ==")
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=5) as r:
+            body = r.read().decode("utf-8", "replace")
+        ok("launcher.html 能取到", "Chunithm BililiveKit" in body)
+        ok("已摘掉 dev.js", "dev.js" not in body)
+        ok("已摘掉 dev.css", "dev.css" not in body)
+        ok("已注入 app.js", "/ui-shell/app.js" in body)
+        ok("已注入 app.css", "/ui-shell/app.css" in body)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=8)
+        except Exception:
+            proc.kill()
+
+    print("")
+    print("%d passed, %d failed" % (passed, failed))
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
