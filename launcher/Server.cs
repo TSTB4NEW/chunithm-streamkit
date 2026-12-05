@@ -134,7 +134,8 @@ namespace StreamKit.Launcher
                 var vals = IniFile.AllValues(ini);
                 string Get(string k) => vals.TryGetValue(k, out var v) ? v : "";
                 _req.Max = Math.Max(1, Math.Min(30, ParseIntOr(Get("songrequest.max"), 12)));
-                _req.MaxPerUser = Math.Max(0, ParseIntOr(Get("songrequest.max_per_user"), 0));   // 默认不限
+                // 默认值和插件侧 main.cpp 保持一致（2），否则 ini 缺这个键时启动器显示「不限」、插件却在限流
+            _req.MaxPerUser = Math.Max(0, ParseIntOr(Get("songrequest.max_per_user"), 2));
                 _req.CooldownSecs = Math.Max(0, ParseIntOr(Get("songrequest.cooldown_secs"), 20));
                 // 行级开关 + [feature] 总闸，两个都得开
                 _req.Enabled = Get("songrequest.enabled") != "0" && Get("feature.songrequest") != "0";
