@@ -364,3 +364,11 @@ html.app .content{overflow-x:hidden}
 html.app body{overflow:hidden}
 html.app .win{width:100% !important;height:100% !important;border-radius:0 !important;
   box-shadow:none !important;max-width:none !important}
+/* 测试模式说明条：贴在标题栏下面 */
+html.app .csk-fresh{position:relative;z-index:40;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:8px 16px;background:#fff8e1;color:#6b5300;font-size:12px;line-height:1.5;
+  border-bottom:1px solid #f3e5b5}
+html.app .csk-fresh b{font-weight:800;color:#5a4500}
+html.app .csk-fresh span{color:#8a7330}
+html.app .csk-fresh-x{margin-left:auto;border:0;background:transparent;color:#a08a45;font-size:15px;
+  line-height:1;cursor:pointer;padding:0 4px}

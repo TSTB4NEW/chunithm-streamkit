@@ -19,6 +19,24 @@
   // 连总闸一起拦就再也开不回来（死锁）
   var ALWAYS_CLICKABLE = { masterSw: 1 };
 
+  /// 测试模式说明条：贴在标题栏下面，页面滚动也不会跑
+  function showFreshBanner() {
+    if (document.getElementById('cskFresh')) return;
+    var bar = document.createElement('div');
+    bar.id = 'cskFresh';
+    bar.className = 'csk-fresh';
+    bar.innerHTML = '<b>测试模式</b>：不读也不写真实配置（状态目录是临时的），所以' +
+      '<b>没有绑定游戏目录</b> —— 插件配置、叠层预览、计分板数据都不会加载，这是预期行为。' +
+      '<span>要测这些请用正常模式打开启动器。</span>' +
+      '<button class="csk-fresh-x" title="知道了">×</button>';
+    var host = document.querySelector('.titlebar');
+    if (host && host.parentNode) host.parentNode.insertBefore(bar, host.nextSibling);
+    else document.body.appendChild(bar);
+    bar.querySelector('.csk-fresh-x').addEventListener('click', function () {
+      if (bar.parentNode) bar.parentNode.removeChild(bar);
+    });
+  }
+
   /* ---------------- 窗口按钮 ---------------- */
   (function () {
     var bar = document.querySelector('.titlebar');
@@ -333,11 +351,14 @@
         }
         paintCard();
       }
-      // 测试模式（--fresh）：标题栏直接标出来，别让人以为这是正常版本
+      // 测试模式（--fresh）：标题栏标出来，正文再挂一条说明条。
+      // 这个模式不绑定游戏目录，所以插件配置、叠层预览、计分板数据都是空的 ——
+      // 不解释清楚，看起来就像界面坏了。
       if (d.fresh) {
         var tbTitle = document.querySelector('.tb-title');
         if (tbTitle && tbTitle.textContent.indexOf('测试模式') < 0)
           tbTitle.textContent += ' · 测试模式（不保存）';
+        showFreshBanner();
       }
       // 标题栏版本 = 启动器自己的版本（csproj 的 <Version>），和插件版本是两回事
       var tbVer = document.getElementById('tbVer');
