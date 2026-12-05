@@ -2832,29 +2832,58 @@
     return box;
   }
 
+  /* 卡片上的按钮：点了干什么由这张表决定，不把路径直接写进 HTML 属性。 */
+  var DATA_ACTIONS = [];
+
+  function dataAct(label, act) {
+    DATA_ACTIONS.push(act);
+    return '<button class="sm ghost" data-dact="' + (DATA_ACTIONS.length - 1) + '">' + esc(label) + '</button>';
+  }
+
+  function wireDataActions() {
+    var box = document.getElementById('dataCards');
+    if (!box || box.getAttribute('data-wired')) return;
+    box.setAttribute('data-wired', '1');
+    box.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-dact]') : null;
+      if (!b) return;
+      var act = DATA_ACTIONS[+b.getAttribute('data-dact')];
+      if (!act) return;
+      if (act.open) {
+        postJson('/api/open', { path: act.open }).then(function (d) {
+          toastMessage(d && d.ok ? '已打开' : ((d && d.error) || '打不开这个位置'));
+        });
+      }
+    });
+  }
+
   function paintDataCards() {
     var S = READY_ST.settings;
     if (!S || !S.ok) return;
     if (!ensureDataCards()) return;
+    DATA_ACTIONS = [];
     var byName = {}, byDir = {};
     (S.files || []).forEach(function (f) { byName[f.name] = f; });
     (S.dirs || []).forEach(function (d) { byDir[d.name] = d; });
 
-    // 一行 = 名称 / 现在的状态 / 它是从哪来的。
-    // 不摆文件名和字节数：那些用户看不懂，也没法据此做决定。
-    function drow(name, state, ok, desc) {
+    // 每项两行：上排 名字 · 状态 ·（右侧按钮），下排整行写"它是什么"。
+    // 说明统一成三段：这是什么 · 从哪来/谁在维护 · 什么时候动的。
+    function drow(name, state, ok, desc, actHtml) {
       var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
-      // 每项占两行：上排"名字 · 状态 ·（右侧留给按钮）"，下排整行给来源说明。
-      // 说明独占一行，将来加按钮也不会把说明挤成两三个字。
       return '<div class="ditem"><div class="dtop">' +
              '<span class="dn">' + esc(name) + '</span>' +
              '<span class="ds' + cls + '">' + esc(state) + '</span>' +
-             '<span class="dact"></span>' +
+             '<span class="dact">' + (actHtml || '') + '</span>' +
              '</div><div class="dd">' + esc(desc || '') + '</div></div>';
     }
 
     function entries(f) {
       return (f && typeof f.entries === 'number' && f.entries >= 0) ? f.entries : null;
+    }
+
+    function when(f) {
+      var t = f && f.mtime ? fmtTime(f.mtime) : '';
+      return t ? (' · ' + t + ' 更新') : '';
     }
 
     var song = document.getElementById('dcSong');
@@ -2868,19 +2897,21 @@
         drow('曲库',
           dbF.exists ? (dbN != null ? ('已载入 ' + dbN + ' 首') : '已载入') : '未载入',
           dbF.exists === true,
-          dbF.exists
-            ? ('来源：游戏目录里的 music.xml 解析出来的 · ' + fmtTime(dbF.mtime))
-            : '来源：游戏目录的 music.xml（tools/build_music_db.py 生成），或游戏跑一次自己写出来') +
+          '游戏里所有歌曲的名册，曲名 / 难度 / 分类都在这。' +
+            '来源：游戏目录的 music.xml 解析出来的。' + when(dbF),
+          dbF.exists ? dataAct('打开位置', { open: dbF.path }) : '') +
         drow('别名表',
           (alF.exists ? (alN != null ? alN : '?') : '0') + ' 条本地' +
             (acF.exists ? (' + ' + (acN != null ? acN : '?') + ' 条在线') : ''),
           alF.exists === true || acF.exists === true,
-          '来源：落雪 lxns（maimai.lxns.net）；本地那份随发布包铺，在线那份在游戏运行时每 6 小时同步一次' +
-            (acF.exists ? (' · 上次同步 ' + fmtTime(acF.mtime)) : ' · 还没同步过')) +
+          '搜索用的歌名别名（英文名、简写、罗马音都靠它）。' +
+            '来源：落雪 lxns（maimai.lxns.net），本地那份随安装铺，在线那份游戏运行时每 6 小时同步。' +
+            (acF.exists ? ('上次 ' + fmtTime(acF.mtime)) : '还没同步过')) +
         drow('封面缓存',
           cache.exists ? ((cache.count | 0) + ' 个文件') : '没有缓存',
           cache.exists === true,
-          '看过的封面存本地；删掉只会重新下载，不影响别的东西');
+          '歌曲封面的本地副本，叠层靠它快速显示。' +
+            '来源：看过的封面自动存下来，不是下载的整包。可随便删，会重新下。');
     }
     var where = document.getElementById('dcWhere');
     if (where) where.textContent = (S.paths || {}).data ? ('以上都在 ' + S.paths.data) : '';
@@ -2894,15 +2925,14 @@
         drow('导入的成绩',
           bestF.exists ? ((bestN != null ? bestN : '—') + ' 首') : '还没导入',
           bestF.exists === true,
-          bestF.exists
-            ? ('来源：私服导出的 best.json · 导入于 ' + fmtTime(bestF.mtime))
-            : '用 tools/export_to_best.py 从私服导出，放进数据目录') +
+          '你从私服导出的最好成绩，叠层的 Best / 评级靠它显示。' +
+            '来源：tools/export_to_best.py 导出的 best.json。' + when(bestF),
+          bestF.exists ? dataAct('打开位置', { open: bestF.path }) : '') +
         drow('本机记录',
           playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
           playsF.exists === true,
-          playsF.exists
-            ? ('每局结束自动记一次 · 最近 ' + fmtTime(playsF.mtime))
-            : '打一局就会自动生成');
+          '每局打完自动记一次，记的是最高分和玩了几次。' +
+            '来源：插件自己写，不用你管。' + when(playsF));
     }
 
     var live = document.getElementById('dcLive');
@@ -2916,26 +2946,25 @@
         drow('登录凭据',
           authF.exists ? '已授权' : '未登录',
           authF.exists === true,
-          authF.exists
-            ? 'B 站 / Twitch 的令牌存本地，界面不显示内容；退出登录要确认'
-            : '扫码登录后生成，界面不会显示里面的令牌') +
+          'B 站 / Twitch 的登录令牌，发弹幕、收弹幕要用。' +
+            '来源：扫码登录后自动保存，界面永远不显示内容。' + when(authF)) +
         drow('点歌队列',
           qF.exists ? ((qN != null ? qN : '—') + ' 首在排队') : '队列为空',
           qF.exists === true,
-          '观众点歌累积在这里；清空要确认一次') +
+          '观众点歌排的队，主播开点歌时才有。' +
+            '来源：插件自己写。' + when(qF)) +
         drow('叠层布局',
           layF.exists ? '已自定义' : '默认布局',
           layF.exists === true,
-          layF.exists
-            ? ('叠层里拖过位置就会存 · ' + fmtTime(layF.mtime))
-            : '在叠层里拖动过位置后自动保存') +
+          '叠层里每个模块摆在哪、多大。' +
+            '来源：在叠层里拖过位置就自动存。' + when(layF)) +
         drow('显示开关',
           flagF.exists ? '已自定义' : '默认开关',
           flagF.exists === true,
-          flagF.exists
-            ? ('「显示 xx」那些开关的值 · ' + fmtTime(flagF.mtime))
-            : '改过「显示 xx」之后自动保存');
+          '叠层里「显示 xx」那一排开关的值，OBS 也读这份。' +
+            '来源：改过就自动存。' + when(flagF));
     }
+    wireDataActions();
   }
 
   function paintSettings() {
