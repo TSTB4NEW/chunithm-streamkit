@@ -124,15 +124,28 @@ namespace StreamKit.Launcher
         /// 设计稿按 1280×720 CSS px 画。窗口比这小的时候按比例缩一下页面，
         /// 宁可整体小一点，也不要触发侧栏塌缩、卡片换行。
         /// </summary>
-        private void FitToDesign()
+        /// <summary>
+        /// 按「页面实测的 CSS 视口」反过来算缩放。
+        /// 以前是 ClientSize / 假设的 DPI：机器上 WebView2 实际用的缩放和
+        /// Graphics.DpiX 对不上时（实测 1600px 客户区只给到 1123 CSS px），
+        /// 页面就比设计稿 1280 窄，横向滚动条出来、左边栏被截。
+        /// 实测值 + 反比换算，一次就能对齐。
+        /// </summary>
+        private async void FitToDesign()
         {
             try
             {
-                double cssW = ClientSize.Width / _dpiScale;
-                double cssH = ClientSize.Height / _dpiScale;
-                double zoom = Math.Min(1.0, Math.Min(cssW / DesignW, cssH / DesignH));
-                zoom = Math.Max(0.6, zoom);
-                _web.ZoomFactor = zoom;
+                if (_web?.CoreWebView2 == null) return;
+                string raw = await _web.CoreWebView2.ExecuteScriptAsync(
+                    "(function(){var d=document.documentElement;return d?d.clientWidth:0;})()");
+                double cssW;
+                if (!double.TryParse(raw, out cssW) || cssW <= 0) return;
+                double zoom = Math.Max(0.6, Math.Min(1.0, cssW / DesignW));
+                if (Math.Abs(zoom - _web.ZoomFactor) > 0.005)
+                {
+                    _web.ZoomFactor = zoom;
+                    Log.Write("fit zoom=" + zoom.ToString("0.000") + " cssW=" + cssW.ToString("0"));
+                }
             }
             catch (Exception e) { Log.Write("fit failed: " + e.Message); }
         }

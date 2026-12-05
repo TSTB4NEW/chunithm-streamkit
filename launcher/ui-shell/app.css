@@ -351,3 +351,12 @@ html.app .csk-consent .cc-sum{background:#f7f8fb;border-radius:12px;padding:10px
 html.app .csk-consent .cc-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 22px 18px;
   border-top:1px solid #f2f3f7}
 html.app .csk-consent .cc-foot button{height:36px;border-radius:12px;padding:0 16px;font-weight:800;font-size:12.5px}
+/* 溢出兜底：.kv 的值里有很长的 Windows 路径，早先用了 nowrap，
+   结果卡片被撑宽 → 整个页面出现横向滚动条、左边栏被推到屏幕外。
+   路径允许换行（break-all），卡片不许被内容撑破。 */
+html.app #pg-settings .card{min-width:0;max-width:100%;overflow:hidden}
+html.app #pg-settings .kv{flex-wrap:wrap}
+html.app #pg-settings .kv .v{white-space:normal;word-break:break-all;overflow:visible;text-overflow:clip}
+html.app #pg-settings .row{flex-wrap:wrap}
+html.app #pg-settings pre,html.app #pg-settings code{white-space:pre-wrap;word-break:break-all}
+html.app .content{overflow-x:hidden}
