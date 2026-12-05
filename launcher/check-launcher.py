@@ -286,6 +286,13 @@ def main():
         meta = get(port, "/api/songdb/meta")
         ok("/api/songdb/meta 回得来",
            meta.get("ok") is True and isinstance(meta.get("genres"), list) and isinstance(meta.get("versions"), list))
+        okd("meta 带等级清单（13 / 13+ 这种写法）",
+            isinstance(meta.get("levels"), list) and any("+" in str(x) for x in (meta.get("levels") or [])),
+            str((meta.get("levels") or [])[-6:]))
+        lv = get(port, "/api/songdb/search?level=14%2B&sort=level&limit=5")
+        okd("按等级筛选能用",
+            lv.get("ok") is True and isinstance(lv.get("total"), int),
+            "total=%s" % lv.get("total"))
         flt = get(port, "/api/songdb/search?diff=3&min=14&sort=level&limit=5")
         okd("曲库筛选 + 排序能用",
             flt.get("ok") is True and isinstance(flt.get("total"), int) and isinstance(flt.get("items"), list),

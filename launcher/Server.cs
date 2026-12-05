@@ -3019,6 +3019,7 @@ namespace StreamKit.Launcher
             var q = Param("q");
             var genre = Param("genre");
             var version = Param("version");
+            var level = Param("level");
             var sort = Param("sort");
             int diff = -1, limit = 50, offset = 0;
             double min = 0, max = 0;
@@ -3043,6 +3044,13 @@ namespace StreamKit.Launcher
             {
                 if (genre.Length > 0 && !string.Equals(s.Genre ?? "", genre, StringComparison.OrdinalIgnoreCase)) continue;
                 if (version.Length > 0 && !string.Equals(s.Version ?? "", version, StringComparison.OrdinalIgnoreCase)) continue;
+                if (level.Length > 0)
+                {
+                    bool any = false;
+                    for (int i = 0; i < 6; i++)
+                        if (SongDb.LevelLabel(s.Diff[i]) == level) { any = true; break; }
+                    if (!any) continue;
+                }
                 if (diff >= 0)
                 {
                     var lv = s.Diff[diff];
@@ -3064,8 +3072,18 @@ namespace StreamKit.Launcher
                 matched.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase));
             else if (sort == "level")
             {
-                int d = diff >= 0 ? diff : 3;
-                matched.Sort((a, b) => b.Diff[d] != a.Diff[d] ? b.Diff[d].CompareTo(a.Diff[d]) : a.Id.CompareTo(b.Id));
+                // 不指定难度时按"这首歌最难的定数"排
+                double MaxOf(SongDb.Song x)
+                {
+                    double m = 0;
+                    foreach (var d in x.Diff) if (d > m) m = d;
+                    return m;
+                }
+                matched.Sort((a, b) =>
+                {
+                    var va = MaxOf(a); var vb = MaxOf(b);
+                    return va != vb ? vb.CompareTo(va) : a.Id.CompareTo(b.Id);
+                });
             }
             else
                 matched.Sort((a, b) => a.Id.CompareTo(b.Id));
@@ -3100,7 +3118,17 @@ namespace StreamKit.Launcher
             });
         }
 
-        /// <summary>曲库筛选用的可选项：有哪些版本、哪些分类。空库也回空数组，不报错。</summary>
+        /// <summary>"14+" → 14.5，用来给等级排序。</summary>
+        private static double LabelValue(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return 0;
+            bool plus = label.EndsWith("+", StringComparison.Ordinal);
+            int n;
+            if (!int.TryParse(plus ? label.Substring(0, label.Length - 1) : label, out n)) return 0;
+            return plus ? n + 0.5 : n;
+        }
+
+        /// <summary>曲库筛选用的可选项：有哪些版本、哪些分类、哪些等级。空库也回空数组，不报错。</summary>
         private void SongdbMeta(HttpListenerContext ctx)
         {
             var tsv = System.IO.Path.Combine(Paths.PluginDataDir, "music_db.tsv");
@@ -3115,10 +3143,23 @@ namespace StreamKit.Launcher
                 if (!string.IsNullOrWhiteSpace(s.Version)) versions.Add(s.Version.Trim());
             }
 
+            // 等级用"玩家看得到的写法"：13 / 13+ / 14 …
+            var seen = new HashSet<string>();
+            var levelSet = new List<string>();
+            foreach (var s in all)
+                for (int i = 0; i < 6; i++)
+                {
+                    var lab = SongDb.LevelLabel(s.Diff[i]);
+                    if (lab.Length > 0 && seen.Add(lab)) levelSet.Add(lab);
+                }
+            levelSet.Sort((a, b) => LabelValue(a).CompareTo(LabelValue(b)));
+
             var gArr = new JsonArray();
             foreach (var x in genres) gArr.Add(x);
             var vArr = new JsonArray();
             foreach (var x in versions) vArr.Add(x);
+            var levelsArr = new JsonArray();
+            foreach (var x in levelSet) levelsArr.Add(x);
 
             TryJson(ctx, 200, new JsonObject
             {
@@ -3126,7 +3167,8 @@ namespace StreamKit.Launcher
                 ["exists"] = exists,
                 ["count"] = all.Count,
                 ["genres"] = gArr,
-                ["versions"] = vArr
+                ["versions"] = vArr,
+                ["levels"] = levelsArr
             });
         }
 

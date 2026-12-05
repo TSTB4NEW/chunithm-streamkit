@@ -393,18 +393,26 @@ html.app #dataCards .ds.bad{color:#8a6d3b}
 html.app #dataCards .dact{margin-left:auto;display:flex;gap:6px}
 html.app #dataCards .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
 /* 歌曲库弹窗：卡片里只留状态，功能控件都进弹窗 */
-html.app #cskSongs .cc-card{width:min(900px,94vw);max-height:86vh;display:flex;flex-direction:column}
-html.app #cskSongs .sb-body{overflow:auto}
+html.app #cskSongs .cc-card{width:min(940px,94vw);max-height:86vh;display:flex;flex-direction:column}
+html.app #cskSongs .sb-body{overflow:auto;padding-top:2px}
 html.app #cskSongs .sb-grid{display:grid;gap:8px;margin-bottom:10px;
-  grid-template-columns:1.6fr 1fr 1fr .9fr .6fr .6fr .9fr}
-html.app #cskSongs .sb-grid input,html.app #cskSongs .sb-grid select{padding:6px 8px;font-size:12px;
+  grid-template-columns:1.9fr 1fr 1fr .8fr .9fr}
+html.app #cskSongs .sb-grid input,html.app #cskSongs .sb-grid select{min-width:0;padding:6px 8px;font-size:12px;
   border:1px solid #e2e4ea;border-radius:8px;background:#fff;color:var(--ink,#1f2328)}
+html.app #cskSongs .sb-count{margin-left:10px;font-size:12px;font-weight:400;color:var(--ink3,#8a8d95)}
 html.app #cskSongs .sb-info{margin-right:auto;font-size:12px;color:var(--ink3,#8a8d95)}
+html.app #cskSongs .sb-hit{padding:2px 2px 6px;font-size:12px;color:var(--ink3,#8a8d95)}
 html.app #cskSongs .ditem{padding:8px 2px;border-top:1px solid #eef0f4}
 html.app #cskSongs .ditem:first-of-type{border-top:0}
-html.app #cskSongs .dtop{display:flex;align-items:baseline;gap:12px}
+html.app #cskSongs .dtop{display:flex;align-items:baseline;gap:10px}
+html.app #cskSongs .sid{min-width:44px;font-size:11.5px;color:var(--ink3,#8a8d95);
+  font-variant-numeric:tabular-nums}
 html.app #cskSongs .dn{font-weight:600;font-size:13px;color:var(--ink,#1f2328)}
-html.app #cskSongs .ds{font-size:12.5px;color:var(--ink,#1f2328);font-variant-numeric:tabular-nums}
-html.app #cskSongs .dact{margin-left:auto;color:var(--ink3,#8a8d95)}
-html.app #cskSongs .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
+html.app #cskSongs .ds{font-size:12.5px;color:var(--ink3,#8a8d95)}
+html.app #cskSongs .dact{margin-left:auto}
+html.app #cskSongs .dd{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+html.app #cskSongs .lv{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;
+  background:#f4f5f8;color:var(--ink,#1f2328);font-size:11.5px;font-variant-numeric:tabular-nums}
+html.app #cskSongs .lv b{font-weight:600;color:var(--ink3,#8a8d95)}
+html.app #cskSongs .smeta{margin-left:auto;font-size:11.5px;color:var(--ink3,#8a8d95)}
 

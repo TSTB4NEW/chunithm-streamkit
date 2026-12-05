@@ -30,6 +30,17 @@ namespace StreamKit.Launcher
             public readonly double[] Diff = new double[6];
         }
 
+        /// <summary>
+        /// 定数 → 玩家看到的等级：13.0~13.4 是「13」，13.5~13.9 是「13+」。
+        /// 用在筛选下拉和结果里，跟游戏里的写法一致。
+        /// </summary>
+        internal static string LevelLabel(double v)
+        {
+            if (v <= 0) return "";
+            int i = (int)Math.Floor(v);
+            return (v - i >= 0.5 ? i + "+" : i.ToString());
+        }
+
         internal static readonly string[] DiffOrder =
             { "BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA", "WORLD'S END" };
 
@@ -38,16 +49,25 @@ namespace StreamKit.Launcher
         {
             var roots = new List<string>();
             if (string.IsNullOrEmpty(gameBin) || !Directory.Exists(gameBin)) return roots;
-            foreach (var parent in new[] { "option", "data" })
+
+            // 三个地方都可能放歌：
+            //   <bin>option<版本>musicmusicNNNNMusic.xml     ← 更新包（每个版本一个目录）
+            //   <游戏根>data<包>musicmusicNNNNMusic.xml      ← 基础包（A000），**在 bin 外面**
+            //   <bin>data<包>music...                        ← 有的布局把 data 放在 bin 里
+            var parents = new List<string> { Path.Combine(gameBin, "option"), Path.Combine(gameBin, "data") };
+            var gameRoot = Path.GetDirectoryName(gameBin.TrimEnd(Path.DirectorySeparatorChar));
+            if (!string.IsNullOrEmpty(gameRoot))
+                parents.Add(Path.Combine(gameRoot, "data"));
+
+            foreach (var p in parents)
             {
-                var p = Path.Combine(gameBin, parent);
                 if (!Directory.Exists(p)) continue;
                 string[] subs;
                 try { subs = Directory.GetDirectories(p); } catch { continue; }
                 foreach (var d in subs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                 {
                     var m = Path.Combine(d, "music");
-                    if (Directory.Exists(m)) roots.Add(m);
+                    if (Directory.Exists(m) && !roots.Contains(m)) roots.Add(m);
                 }
             }
             return roots;
