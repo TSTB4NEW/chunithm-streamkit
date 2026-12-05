@@ -372,3 +372,10 @@ html.app .csk-fresh b{font-weight:800;color:#5a4500}
 html.app .csk-fresh span{color:#8a7330}
 html.app .csk-fresh-x{margin-left:auto;border:0;background:transparent;color:#a08a45;font-size:15px;
   line-height:1;cursor:pointer;padding:0 4px}
+/* 设计稿把 html,body 设成 display:grid;place-items:center，.win 又写死 1280×720。
+   在窗口里这意味着页面居中、四周留白（右侧一条白边就是这么来的）。
+   启动器里没有"画框预览"的需求：body 改成普通流，.win 直接铺满视口。 */
+html.app,html.app body{display:block !important;margin:0 !important;padding:0 !important;
+  width:100% !important;height:100% !important;overflow:hidden !important;background:var(--bg,#f6f6f8) !important}
+html.app .win{width:100vw !important;height:100vh !important;margin:0 !important;
+  max-width:none !important;border-radius:0 !important;box-shadow:none !important}
