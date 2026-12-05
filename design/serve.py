@@ -149,6 +149,88 @@ def save_ini(path, changes):
     return applied
 
 
+# ---------------- 预览模式：启动器侧接口 ----------------
+# serve.py 只负责设计稿预览，没有真后端。启动器有 36 条 /api/* 路由，这里把只读的补成
+# 看得懂的假数据（能读真 ini 就读真的），写操作一律回 preview=true —— 
+# 让浏览器预览里点按钮得到「只在启动器窗口里能做」，而不是 undefined / 404 / 未知错误。
+PLUGIN_DIR = os.path.join(GAME_BIN, "chunithm_streamkit")
+PLUGIN_INI = os.path.join(PLUGIN_DIR, "chunithm_streamkit.ini")
+PLUGIN_ASI = os.path.join(GAME_BIN, "chunithm_streamkit.asi")
+
+
+def _preview_only(route):
+    return {"ok": False, "preview": True, "route": route,
+            "error": "浏览器预览没有真后端：这个操作只在启动器窗口里可用"}
+
+
+def _mtime(path):
+    try:
+        return int(os.path.getmtime(path) * 1000)
+    except Exception:
+        return 0
+
+
+def preview_get(path):
+    """只读接口的预览实现；不认识的返回 None，交给 _preview_only。"""
+    if path.startswith("/api/status"):
+        return {"ok": True, "preview": True, "game_running": False, "amdaemon_running": False,
+                "plugin_up": False, "queue_enabled": False, "game_bin": GAME_BIN,
+                "exe": GAME_EXE if os.path.isfile(GAME_EXE) else None,
+                "launch_target": GAME_EXE, "launch_note": "预览模式不会真的启动",
+                "version": "preview", "port": 0, "mem_mb": 0, "mem_peak_mb": 0,
+                "run": {"running": False, "start": 0, "end": 0, "ready_ms": 0},
+                "ini_mtime": _mtime(PLUGIN_INI),
+                "best_mtime": _mtime(os.path.join(PLUGIN_DIR, "web", "best.json"))}
+    if path.startswith("/api/plugin/doctor"):
+        hints = [f for f in ("chusanhook.dll", "segatools.ini", "inject.exe", "chusanApp.exe")
+                 if os.path.isfile(os.path.join(GAME_BIN, f))]
+        asi = os.path.isfile(PLUGIN_ASI)
+        return {"ok": True, "preview": True, "game_bin": GAME_BIN,
+                "config_dir": PLUGIN_DIR, "data_dir": PLUGIN_DIR, "data_in_game_dir": True,
+                "asi": asi, "asi_path": PLUGIN_ASI,
+                "asi_stray": os.path.isfile(os.path.join(PLUGIN_DIR, "chunithm_streamkit.asi")),
+                "loader_hints": hints,
+                "loader": ("chusanhook.dll" in hints) or ("segatools.ini" in hints),
+                "plugin_up": False,
+                "verdict": "not_loaded" if asi else "not_installed",
+                "package_dir": "", "package_ok": False, "launcher_data": "",
+                "installed": None, "update_available": None, "installed_source": None}
+    if path.startswith("/api/plugin/config"):
+        if not os.path.isfile(PLUGIN_INI):
+            return {"ok": False, "need_init": True, "preview": True,
+                    "hint": "预览模式下没找到插件 ini", "expect": PLUGIN_INI}
+        sections, _ = parse_ini(PLUGIN_INI)
+        return {"ok": True, "preview": True, "sections": sections,
+                "values": all_values(PLUGIN_INI), "dir": PLUGIN_DIR,
+                "backups": [], "profiles": PLUGIN_DIR, "log": {}}
+    if path.startswith("/api/plugin/profiles"):
+        return {"ok": True, "preview": True, "items": []}
+    if path.startswith("/api/dm/status"):
+        return {"ok": True, "preview": True,
+                "bili": {"logged_in": False}, "twitch": {"channel": "", "state": "idle"}}
+    if path.startswith("/api/plugin/health"):
+        return {"ok": False, "preview": True, "error": "预览模式没有运行中的插件"}
+    if path.startswith("/api/plugin/install"):
+        return {"ok": False, "dry_run": True, "preview": True, "game_bin": GAME_BIN,
+                "data_dir": "", "files": [], "counts": {}, "warnings": [], "notes": [],
+                "errors": ["浏览器预览不往游戏目录写文件"]}
+    if path.startswith("/api/plugin/uninstall"):
+        return {"ok": False, "dry_run": True, "preview": True, "game_bin": GAME_BIN,
+                "files": [], "notes": [], "deleted": 0,
+                "errors": ["浏览器预览不删游戏目录里的文件"]}
+    if path.startswith("/api/ui/flags"):
+        return {"ok": True, "preview": True, "flags": {}}
+    if path.startswith("/api/state"):
+        return {"ok": False, "preview": True, "error": "预览模式没有游戏数据"}
+    if path.startswith("/api/best"):
+        return {"ok": True, "preview": True, "items": []}
+    if path.startswith("/api/chat/status"):
+        return {"ok": False, "preview": True, "error": "预览模式没有弹幕连接"}
+    if path.startswith("/api/songreq/limit"):
+        return {"ok": True, "preview": True, "max_per_user": 0, "max": 12}
+    return None
+
+
 # ---------------- 显示模式（Win32） ----------------
 def _devmode():
     import ctypes
@@ -426,6 +508,11 @@ class Handler(SimpleHTTPRequestHandler):
             sections, _ = parse_ini(p)
             self._json({"ok": True, "path": p, "sections": sections, "game_bin": GAME_BIN})
             return
+        if self.path.startswith("/api/"):
+            route = urllib.parse.urlparse(self.path).path
+            resp = preview_get(route)
+            self._json(resp if resp is not None else _preview_only(route))
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -540,6 +627,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._json({"ok": True, "applied": applied,
                         "backup": SEGATOOLS + ".bak",
                         "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+            return
+        if self.path.startswith("/api/"):
+            # 写操作在预览里一律拒绝，但回 200 + preview=true，让前端能给出人话提示
+            try:
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            except Exception:
+                pass
+            self._json(_preview_only(urllib.parse.urlparse(self.path).path))
             return
         self.send_error(404)
 

@@ -50,6 +50,8 @@ bin\
   想让窗口里多点什么，写 `launcher/ui-shell/app.css` / `app.js`，不要往设计稿里塞启动器代码。
 - 后端接口在 `launcher/Server.cs`，契约与 `design/serve.py` 保持一致（照抄路径和字段），
   这样设计稿在浏览器预览和窗口里行为一致。
+  `serve.py` 只做预览：只读接口回假数据（能读真 ini 就读真的），**写操作一律回 `preview:true` + 人话错误**，
+  这样浏览器里点「安装」「保存」得到的是「只在启动器窗口里可用」，而不是 undefined / 404。
 - **改了 .cs 之后先 `touch` 再构建**：自动化编辑工具常常保留原文件 mtime，MSBuild 会判定源码没变、直接跳过编译，
   于是 `launcher\dist\*.dll` 还是旧的（症状：新接口 404、新字段缺失、界面读到 undefined）。
   发布后核对 `launcher\dist\ChunithmStreamkit.Launcher.dll` 的修改时间是刚才。
