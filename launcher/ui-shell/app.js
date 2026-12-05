@@ -359,6 +359,12 @@
         if (tbTitle && tbTitle.textContent.indexOf('测试模式') < 0)
           tbTitle.textContent += ' · 测试模式（不保存）';
         showFreshBanner();
+        // 这两个卡全靠游戏目录里的 segatools.ini / start.bat：测试模式没有目录，
+        // 留着只会显示「读取失败」「没有改动」，直接收起来，别摆给人看。
+        ['cardSegatools', 'cardDisplay'].forEach(function (id) {
+          var c = document.getElementById(id);
+          if (c) c.hidden = true;
+        });
       }
       // 标题栏版本 = 启动器自己的版本（csproj 的 <Version>），和插件版本是两回事
       var tbVer = document.getElementById('tbVer');
