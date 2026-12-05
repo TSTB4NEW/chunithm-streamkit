@@ -2296,7 +2296,15 @@
         // 没有台账（比如用 deploy.cmd 铺的）：doctor 已经现场比过哈希，直接给结论
         chips.push(chipHtml(d.update_available === false, d.update_available === false ? '已是最新（现场比对）' : '已装 · 判断不了版本'));
       }
+      if (guideDismissed()) {
+        chips.push('<span class="chip" id="cgReopen" style="cursor:pointer" title="重新显示右下角的四步引导">重看引导</span>');
+      }
       host.innerHTML = chips.join('');
+      var reopen = document.getElementById('cgReopen');
+      if (reopen) reopen.addEventListener('click', function () {
+        try { localStorage.removeItem(GUIDE_KEY); } catch (e) {}
+        refreshGuide();
+      });
       host.title = '游戏目录 ' + (d.game_bin || '') + '\n数据目录 ' + (d.data_dir || '');
     }
     // 首页轮播第一张换成现状摘要（其余几张是固定提示，不动）

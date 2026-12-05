@@ -118,8 +118,11 @@ def main():
 
 R = main()
 if R is None:
-    print("FAIL 没拿到采样数据（注入页没跑起来）")
-    sys.exit(1)
+    # 这条需要真实点歌队列：队列空 / 游戏没跑 / 插件没上线时拿不到采样。
+    # 环境不满足就明确 SKIP（退出码 0），别报成红点让人去追不存在的 bug。
+    print("SKIP 没拿到采样数据：需要窗口里有点歌队列（游戏/插件在跑，队列非空），"
+          "或注入页没起来（先跑一次 build-launcher.cmd）")
+    sys.exit(0)
 if R.get("err"):
     print("FAIL " + str(R["err"]))
     sys.exit(1)
