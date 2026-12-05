@@ -1517,7 +1517,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     if(!n){ m.textContent='先填个预设名'; return; }
     if(presets[n] && !confirm('预设「'+n+'」已存在，覆盖？')) return;
     // 先把当前编辑的值写进 ini，再把这套快照存成预设
-    post('/api/segatools',{changes:dirty}).then(function(){
+    if(Object.keys(dirty).length && !sgConfirmChanges()) return;
+    post('/api/segatools',{changes:dirty,confirm:true}).then(function(){
       return post('/api/segatools/presets',{action:'save',name:n});
     }).then(function(d){
       if(d && d.ok){
@@ -1527,10 +1528,17 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     });
   };
 
+  function sgConfirmChanges(){
+    var lines=Object.keys(dirty).map(function(k){ return '  '+k+' = '+dirty[k]; }).join('\n');
+    return confirm('要改写游戏目录里的 segatools.ini：\n\n' + lines +
+                   '\n\n备份：segatools.ini.bak（没有才创建）\n' +
+                   '影响：改的是加载器配置（注入、窗口、按键等），下次启动游戏生效；点「还原」可用备份覆盖回去。继续？');
+  }
   document.getElementById('mdApply').onclick=function(){
     var m=document.getElementById('mdMsg');
     if(!Object.keys(dirty).length){ m.textContent='没有改动'; return; }
-    post('/api/segatools',{changes:dirty}).then(function(d){
+    if(!sgConfirmChanges()) return;
+    post('/api/segatools',{changes:dirty,confirm:true}).then(function(d){
       if(d.ok){ m.textContent='已写入 ini（'+d.applied.length+' 项）'; dirty={}; load(); }
       else m.textContent='应用失败：'+(d.error||'');
     });
@@ -1538,14 +1546,15 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
 
   document.getElementById('stSave').onclick=function(){
     if(!Object.keys(dirty).length){ setMsg('没有改动'); return; }
-    post('/api/segatools',{changes:dirty}).then(function(d){
+    if(!sgConfirmChanges()) return;
+    post('/api/segatools',{changes:dirty,confirm:true}).then(function(d){
       if(d.ok){ setMsg('已保存 '+d.applied.length+' 项'); dirty={}; load(); }
       else setMsg('保存失败：'+(d.error||''));
     });
   };
   document.getElementById('stRestore').onclick=function(){
-    if(!confirm('把 segatools.ini.bak 覆盖回 segatools.ini？')) return;
-    post('/api/segatools',{restore:true}).then(function(d){
+    if(!confirm('用 segatools.ini.bak 覆盖回 segatools.ini？\n\n当前改动会全部丢失，加载器配置回到备份时的状态。')) return;
+    post('/api/segatools',{restore:true,confirm:true}).then(function(d){
       if(d.ok){ setMsg('已还原备份'); load(); }
       else setMsg('还原失败：'+(d.error||''));
     });

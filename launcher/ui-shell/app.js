@@ -1854,6 +1854,18 @@
     var p = (res.value || '').split('x');
     var body = { w: +p[0], h: +p[1], hz: +hz.value };
     if (enabled === false) body.enabled = false;
+    // start.bat 在游戏目录里：改它才是改「启动时的分辨率」，属于改游戏文件，先说清楚再写
+    var from = BOOT ? (BOOT.w + '×' + BOOT.h + ' @' + (BOOT.hz || '?') + 'Hz') : '未知';
+    var to = body.enabled === false
+      ? ('跟随当前显示模式 ' + (function () { try { return screen.width + '×' + screen.height; } catch (e) { return ''; } })())
+      : (body.w + '×' + body.h + ' @' + body.hz + 'Hz');
+    if (!window.confirm('要改写游戏目录里的 start.bat：\n\n' +
+                        (BOOT && BOOT.path ? BOOT.path : 'bin\\start.bat') + '\n' +
+                        '  分辨率  ' + from + '  →  ' + to + '\n' +
+                        '  备份    start.bat.bak-display（没有才创建）\n\n' +
+                        '影响：改的是启动脚本里的 DISP_W / DISP_H / DISP_HZ，下次启动游戏生效；' +
+                        '与游戏内设置无关，出问题可用备份文件覆盖回去。继续？')) return;
+    body.confirm = true;
     postJson('/api/display/boot', body).then(function (d) {
       if (d && d.ok) {
         BOOT = { ok: true, w: d.w, h: d.h, hz: d.hz };

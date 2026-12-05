@@ -2526,12 +2526,34 @@ namespace StreamKit.Launcher
                     return;
                 }
 
+                // start.bat 也是游戏目录里的文件（改它才能改"启动时的分辨率"），同样要确认
+                bool dbc = false;
+                try { if (body["confirm"] != null) dbc = body["confirm"].GetValue<bool>(); } catch { }
+                if (!dbc)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["file"] = bat,
+                        ["backup"] = bat + ".bak-display",
+                        ["from"] = new JsonObject
+                        {
+                            ["w"] = BootValue(text, "W"), ["h"] = BootValue(text, "H"), ["hz"] = BootValue(text, "HZ")
+                        },
+                        ["to"] = new JsonObject { ["w"] = w, ["h"] = h, ["hz"] = hz },
+                        ["error"] = "这会改写游戏目录里 start.bat 的分辨率设置，需要显式确认"
+                    });
+                    return;
+                }
+
                 var newText = SetBootValue(SetBootValue(SetBootValue(text, "W", w), "H", h), "HZ", hz);
                 try
                 {
                     var bak = bat + ".bak-display";
                     if (!File.Exists(bak)) File.Copy(bat, bak, true);
                     IniFile.WriteAtomic(bat, newText);
+                    GameDir.Note(bat, "启动分辨率：" + w + "x" + h + "@" + hz);
                     Log.Write("display boot -> " + w + "x" + h + "@" + hz + (enabled ? "" : " (auto off: 用当前模式)"));
                 }
                 catch (Exception e)
@@ -2691,6 +2713,26 @@ namespace StreamKit.Launcher
                     TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 segatools.ini" });
                     return;
                 }
+                // segatools.ini 是游戏目录里的文件，改它必须让用户看到"改哪个文件、改哪几项、备份在哪"
+                bool sgc = false;
+                try { if (body["confirm"] != null) sgc = body["confirm"].GetValue<bool>(); } catch { }
+                if (!sgc)
+                {
+                    var keys = new JsonArray();
+                    if (body["changes"] is JsonObject ch0) foreach (var kv in ch0) keys.Add(kv.Key + " = " + (kv.Value?.ToString() ?? ""));
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["file"] = ini,
+                        ["backup"] = ini + ".bak",
+                        ["changes"] = keys,
+                        ["restore"] = body["restore"] != null && body["restore"].ToString() == "true",
+                        ["error"] = "这会改写游戏目录里的 segatools.ini，需要显式确认"
+                    });
+                    return;
+                }
+
                 if (body["restore"] != null && (bool)body["restore"])
                 {
                     var bak = ini + ".bak";
@@ -2700,6 +2742,7 @@ namespace StreamKit.Launcher
                         return;
                     }
                     File.Copy(bak, ini, true);
+                    GameDir.Note(ini, "segatools：还原备份");
                     TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["restored"] = true, ["from"] = bak });
                     return;
                 }
@@ -2710,6 +2753,7 @@ namespace StreamKit.Launcher
 
                 List<string> added;
                 var applied = IniFile.Save(ini, changes, out added);
+                GameDir.Note(ini, "segatools：写入 " + changes.Count + " 项");
                 var arr = new JsonArray();
                 foreach (var a in applied) arr.Add(a);
                 TryJson(ctx, 200, new JsonObject
