@@ -1391,6 +1391,10 @@ namespace StreamKit.Launcher
                 ["game_bin"] = Paths.GameBinExists ? bin : "",
                 ["config_dir"] = cfgDir,
                 // 没有游戏目录时别回一条拼出来的假路径（测试模式会显示成 (未选择游戏目录)chunithm_streamkit）
+                // 曲库/别名：只认文件本身在不在。发布包只带 example，真正的 music_db.tsv 是游戏跑一次写出来的
+                ["music_db"] = System.IO.File.Exists(System.IO.Path.Combine(dataDir, "music_db.tsv")),
+                ["music_db_path"] = System.IO.Path.Combine(dataDir, "music_db.tsv"),
+                ["music_alias"] = System.IO.File.Exists(System.IO.Path.Combine(dataDir, "music_alias.tsv")),
                 ["data_dir"] = Paths.GameBinExists ? dataDir : "",
                 ["data_in_game_dir"] = Paths.GameBinExists && dataDir.StartsWith(bin, StringComparison.OrdinalIgnoreCase),
             };

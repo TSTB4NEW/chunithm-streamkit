@@ -2469,7 +2469,9 @@
     var files = plan.files || [];
     var db = null;
     for (var i = 0; i < files.length; ++i) if (files[i].name === 'music_db.tsv') db = files[i];
-    var dbOk = db ? (db.action !== 'missing') : null;
+    // 只认目标文件在不在：action=skip 既可能是"已经在"，也可能是"源头和目标都没有"，
+    // 拿 action 判就绪会出现"曲库绿着但其实没有 music_db.tsv"的假绿灯。
+    var dbOk = db ? (db.exists === true) : (typeof d.music_db === 'boolean' ? d.music_db : null);
 
     return [
       { id: 'game', label: '游戏目录', ok: unknown || hints.indexOf('chusanApp.exe') >= 0,
@@ -2478,7 +2480,7 @@
         fix: '去「游戏设置 · ② 插件文件」点「安装 · 更新插件」', page: 1 },
       { id: 'loader', label: 'ASI loader', ok: unknown || !!d.loader,
         fix: '游戏目录缺 chusanhook.dll / segatools.ini，先装一个 loader', page: 1 },
-      { id: 'db', label: '曲库', ok: dbOk !== false,
+      { id: 'db', label: '曲库', ok: unknown || dbOk === true,
         fix: '去「游戏设置 · ④ 曲库与别名」点「重拉曲库」', page: 1 }
     ];
   }
@@ -2656,22 +2658,18 @@
       (plan.files || []).forEach(function (x) { if (x.name === 'music_db.tsv') dbRow = x; });
       var aliasRow = null;
       (plan.files || []).forEach(function (x) { if (x.name === 'music_alias.tsv') aliasRow = x; });
-      var dbOk = dbRow ? dbRow.action !== 'missing' : null;
+      var dbOk = dbRow ? dbRow.exists === true : (typeof d.music_db === 'boolean' ? d.music_db : null);
+      var aliasOk = aliasRow ? aliasRow.exists === true : (typeof d.music_alias === 'boolean' ? d.music_alias : null);
       var noDir = !d.game_bin;
-      function kvLine(okState, label, value) {
-        var mark = okState === null ? '' : (okState ? '\u2713' : '!');
-        var cls = okState === null ? '' : (okState ? ' ok' : ' bad');
-        return '<div class="kv' + cls + '"><span class="k">' + esc(label) + '</span>' +
-               '<span class="v">' + esc(value) + '</span>' +
-               '<span class="mark">' + mark + '</span></div>';
-      }
+      var kvLine = kv;   // 复用统一的单行清单
       var rows2 = [];
       if (noDir) {
         rows2.push('<div class="kv"><span class="k">曲库</span><span class="v">先在上面选好游戏目录</span></div>');
       } else {
-        rows2.push(kvLine(dbOk, 'music_db.tsv', dbRow ? (dbRow.action === 'missing' ? '没找到' : (dbRow.from || '已就位')) : '未检测'));
-        rows2.push(kvLine(aliasRow ? aliasRow.action !== 'missing' : null, 'music_alias.tsv',
-          aliasRow ? (aliasRow.from || '已就位') : '未检测'));
+        rows2.push(kvLine(dbOk, 'music_db.tsv',
+          dbOk ? (d.music_db_path || '已就位') : '没有 · 跑一次游戏会生成'));
+        rows2.push(kvLine(aliasOk, 'music_alias.tsv',
+          aliasOk ? ((aliasRow && aliasRow.to) || '已就位') : '没有（发布包带一份，装插件会铺过去）'));
         rows2.push(kvLine(st.best_mtime ? true : null, '成绩缓存 best.json',
           st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
       }

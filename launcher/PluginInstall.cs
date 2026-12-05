@@ -291,6 +291,11 @@ namespace StreamKit.Launcher
                     File.Copy(src, dst);
                     ++copied;
                 }
+                // 别名表发布包里带了一份（曲库本体只能由游戏生成，别名可以先铺好）
+                var aliasSrc = System.IO.Path.Combine(PackageDir, "music_alias.tsv");
+                var aliasDst = System.IO.Path.Combine(data, "music_alias.tsv");
+                if (File.Exists(aliasSrc) && !File.Exists(aliasDst)) { File.Copy(aliasSrc, aliasDst); ++copied; }
+
                 var webSrc = System.IO.Path.Combine(cfgDir, "web");
                 if (!Directory.Exists(webSrc))
                     webSrc = System.IO.Path.Combine(PackageDir, "web");   // 发布包里也带一份叠层页面
@@ -524,6 +529,10 @@ namespace StreamKit.Launcher
                     ["from"] = p.From ?? "",
                     ["to"] = p.To,
                     ["action"] = p.Action,
+                    // 目标到底在不在：action 只说明"要不要动它"，
+                    // skip 既可能是"已经在"，也可能是"源头没有、目标也没有" ——
+                    // 界面拿 action 判就绪会报假绿灯（曲库就这么错过一次）。
+                    ["exists"] = File.Exists(p.To) || Directory.Exists(p.To),
                     ["bytes"] = p.Bytes
                 });
             }
