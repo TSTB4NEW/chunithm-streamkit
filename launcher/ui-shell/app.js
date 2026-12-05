@@ -1886,7 +1886,17 @@
     var res = document.getElementById('dmRes'), hz = document.getElementById('dmHz');
     if (!res || !hz) return;
     getJson('/api/display/boot').then(function (d) {
-      if (!d || !d.ok) { bootMsg((d && d.error) || '读不到 start.bat'); return; }
+      if (!d || !d.ok) {
+        // 没有 start.bat（测试模式未绑定目录 / 这台机器直接从 chusanApp 启动）
+        // 就别摆一排按不动的下拉框，收起来说清楚。
+        var row = res.closest ? res.closest('.row') : null;
+        var sw = document.getElementById('dmAuto');
+        var srow = sw && sw.closest ? sw.closest('.srow') : null;
+        if (row) row.hidden = true;
+        if (srow) srow.hidden = true;
+        bootMsg('这台机器没有 start.bat：启动脚本不接管分辨率，直接用游戏内设置');
+        return;
+      }
       BOOT = d;
       applyBootSelection();
       setTimeout(applyBootSelection, 500);   // 设计稿自己的 /api/display 回调可能后到，压一下
@@ -1905,9 +1915,6 @@
       }, 450);
     });
     hz.addEventListener('change', function () { saveBoot(); });
-
-    var apply = document.getElementById('dmApply');
-    if (apply) apply.addEventListener('click', function () { setTimeout(saveBoot, 60); });
 
     var auto = document.getElementById('dmAuto');
     if (auto) auto.addEventListener('click', function () {
