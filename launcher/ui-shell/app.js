@@ -472,20 +472,37 @@
 
   var FRAMES = { index: 1, chat: 1, mascot: 1, mobile: 1 };
 
+  /* 预览反复重载的取证：每次给 #pvframe 写 src 都记一行到 launcher.log。
+     正常情况一次启动只该出现 1~2 行；如果刷屏，就是有东西在周期性改地址。 */
+  (function tracePreviewSrc() {
+    var f = document.getElementById('pvframe');
+    if (!f || f.__cskTraced) return;
+    f.__cskTraced = true;
+    var orig = f.setAttribute.bind(f);
+    f.setAttribute = function (k, v) {
+      if (String(k).toLowerCase() === 'src') {
+        try { post({ cmd: 'log', msg: 'pvframe src -> ' + v }); } catch (e) {}
+      }
+      return orig(k, v);
+    };
+  })();
+
   function fixFrames() {
     // 计分板预览：设计稿把地址写死成 ?demo=1&lite=1 —— lite 会 animation:none，
     // 卡片入场/呼吸/跑马灯全停，预览就和 OBS 里播的不是一个东西了。地址只去掉 lite，别的不动。
+    // 计分板预览：只在「插件上线 / 掉线」真正切换时换一次 src。
+    // 以前每次 refresh 都比较字符串（浏览器读回的是绝对地址，永远对不上），
+    // 结果每轮都把 iframe 重新赋一次 src → 预览整块反复重载，看起来一直在刷新。
     var pf = document.getElementById('pvframe');
-    if (pf && lastPluginUp !== true) {
-      var want = boardPreviewSrc();
-      if ((pf.getAttribute('data-src') || '') !== want) pf.setAttribute('data-src', want);
-      // 只在"真的指向别处"时才改 src。直接比字符串会被浏览器解析成绝对地址后对不上，
-      // 每次 refresh 都重设一次 → 预览整块反复重载（看起来一直在刷新）。
-      var curAttr = pf.getAttribute('src') || '';
-      var wantAbs = '';
-      try { wantAbs = new URL(want, location.href).href; } catch (e) { wantAbs = want; }
-      var curAbs = pf.src || '';
-      if (curAttr !== want && curAbs !== wantAbs) pf.setAttribute('src', want);
+    if (pf) {
+      var pfMode = lastPluginUp === true ? 'live' : 'demo';
+      if ((pf.dataset.pfMode || '') !== pfMode) {
+        pf.dataset.pfMode = pfMode;
+        pf.dataset.src = pfMode === 'live'
+          ? (PLUGIN + '/index.html?only=board' + (boardDemo ? '&demo=1' : ''))
+          : boardPreviewSrc();
+        pf.setAttribute('src', pf.dataset.src);
+      }
     }
 
     var frames = document.querySelectorAll('iframe');
@@ -499,7 +516,7 @@
       // 设计稿里预览框是懒加载的：先只写 data-src，切到那一页才赋给 src
       // 皮肤页的 1:1 预览由它自己的脚本管（主题/缩放/换页），不插手
       if (f.closest && f.closest('.bigprev')) continue;
-      if (f.id === 'pvframe' && lastPluginUp !== true) continue;   // 上面已单独处理
+      if (f.id === 'pvframe') continue;   // 上面已单独处理（按 online/offline 切换，不再每轮重设）
 
       var src = f.getAttribute('src') || '';
       if (!src || src === 'about:blank' || src === 'about:blank#') src = f.dataset.src || '';
