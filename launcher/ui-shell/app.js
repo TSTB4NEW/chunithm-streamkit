@@ -89,12 +89,16 @@
   }
 
   /* ---------------- 仪表盘：启动卡 ---------------- */
-  var launchState = { running: false, startedAt: 0, card: null, btn: null, dur: null, text: null, cfg: null };
+  var launchState = { running: false, startedAt: 0, card: null, btn: null, dur: null, text: null, cfg: null,
+                      memMb: 0, amdaemon: null, stale: false };
 
   function paintCard() {
     var s = launchState;
     if (!s.card) return;
     s.card.classList.toggle('running', s.running);
+    // 进程在、但健康检查不过（amdaemon 没起 / 内存只有几十 MB）= 上次启动残留：
+    // 这种状态下按钮永远「不响应」，必须先把人喊醒，别让他以为是界面坏了
+    s.card.classList.toggle('stale', !!(s.running && s.stale));
     if (s.dur) s.dur.textContent = s.running ? fmtDur(Math.floor((Date.now() - s.startedAt) / 1000)) : '—';
     if (s.cfg) s.cfg.classList.toggle('warn', s.running || s.starting);
     if (s.text) {
@@ -119,7 +123,16 @@
     if (launchState.btn) {
       launchState.btn.onclick = function () {
         if (launchState.running) {
-          // 游戏已经在跑：这里只提示，不替用户杀进程
+          // 游戏已经在跑：不替用户杀进程，但必须说清为什么点不动。
+          // （这里以前是静默 return，注释写着"只提示"，实际一行提示都没有）
+          var s = launchState;
+          var up = s.startedAt ? fmtDur(Math.floor((Date.now() - s.startedAt) / 1000)) : '刚才';
+          if (s.stale) {
+            toastMessage('上次启动残留：chusanApp 还在，但只有 ' + s.memMb + ' MB、amdaemon 没起。' +
+                         '先结束它（任务管理器搜 chusanApp）再点这里');
+          } else {
+            toastMessage('游戏已在运行（' + up + '），不会重复拉 start.bat');
+          }
           return;
         }
         launchState.btn.disabled = true;
@@ -146,6 +159,15 @@
       };
     }
   }
+
+  /* S4：整页不再弹 alert。设计稿内联脚本里的 alert(...) 一律转成底部 toast；
+     需要"进卡内"的失败用 cskFail(msg)，它优先写到当前卡的 stMsg，没有就退回 toast。 */
+  window.alert = function (msg) { try { toastMessage(String(msg == null ? '' : msg)); } catch (e) {} };
+  window.cskFail = function (msg) {
+    var box = document.querySelector('#pg-settings .stMsg, #pg-settings .msg, .cardStatus');
+    if (box) { box.textContent = String(msg || ''); box.classList.add('bad'); }
+    try { toastMessage(String(msg || '')); } catch (e) {}
+  };
 
   function toastMessage(msg) {
     var el = document.getElementById('appToast');
@@ -327,6 +349,10 @@
     getJson('/api/status').then(function (d) {
       if (!d) return;
       var running = !!d.game_running;
+      launchState.memMb = d.mem_mb || 0;
+      launchState.amdaemon = !!d.amdaemon_running;
+      // 健康检查：真游戏吃 1~2 GB 且必然带 amdaemon；几十 MB / 没有 amdaemon = 出画面前就挂了
+      launchState.stale = running && (!d.amdaemon_running || (d.mem_mb > 0 && d.mem_mb < 300));
       if (running !== launchState.running) {
         try { post({ cmd: 'log', msg: 'status: game_running ' + launchState.running + ' -> ' + running }); } catch (e) {}
         launchState.running = running;
@@ -342,7 +368,9 @@
         paintCard();
       }
       if (running && !d.amdaemon_running && launchState.text) {
-        launchState.text.textContent = 'amdaemon 没起来 · 游戏连不上网';
+        launchState.text.textContent = launchState.stale
+          ? '上次启动残留 · ' + (d.mem_mb || 0) + ' MB · 先结束 chusanApp 再启动'
+          : 'amdaemon 没起来 · 游戏连不上网';
       }
       if (launchState.starting && !running) {
         // start.bat 拉起 amdaemon/注入要十几秒，期间持续刷计时

@@ -62,11 +62,51 @@ constexpr uintptr_t kDiffWriteRva = 0x8B76CF;
 bool InstallBestScore();
 bool BestScoreInstalled();
 uint32_t BestScore();
+// 最近一次命中的对象基址（ebx）。CE 对照用：拿到它就能确认命中的是不是谱面成绩对象。
+uint32_t BestScoreBase();
 void ResetBestScore();
 // 注意：指令本身在 0x6E09DA，不是 0x6E09D9。
 // 日志里 "bytes mismatch at 00AE09D9: 04 89 91 4C 02 00" 的那个 04 是上一条指令的尾巴，
 // 地址差一个字节就会一直装不上。
 constexpr uintptr_t kBestScoreReadRva = 0x6E031A;
+// 这条读指令命中的对象不唯一：只有 >= 这个值的读数才当成谱面成绩（0 单独判）。
+// 实测脏值是 99/2/89/9/1/16 这种小整数；真值都 >= 100 万。低分谱面要收进来就往下调。
+constexpr uint32_t kBestScoreMinPlausible = 500000;
+
+// 模板值：游戏内存里到处是「示例/模板」记录（存档模板 NUM_* 那一批），
+// 里面的分数是 999999 / 123456 / 555555 / 88888 这种整齐数字。
+// 实测 0x6E031A 这条读指令经常命中这些模板对象——2026-12-06 选「勇者 BASIC」
+// 时抓到的 555555 就是它，不是玩家的 BEST。
+// 判据（纯算术，不引 snprintf）：
+//   1) 所有位相同：999、8888、111111
+//   2) 整串是某个短块重复：555555 = "55"×3、4444 = "44"×2、999999 = "999"×2
+//   3) 顺序连号：123456、1234567、987654
+inline bool IsTemplateNumber(uint32_t v) {
+    if (v < 10) return false;
+    int d[12];
+    int n = 0;
+    for (uint32_t t = v; t != 0 && n < 12; t /= 10) d[n++] = (int)(t % 10);
+    // d[0] 是个位；按「高位在前」比第 i 位
+    auto dig = [&](int i) -> int { return d[n - 1 - i]; };
+
+    bool allSame = true;
+    for (int i = 1; i < n; ++i) if (dig(i) != dig(0)) { allSame = false; break; }
+    if (allSame) return true;
+
+    for (int p = 1; p <= n / 2; ++p) {
+        if (n % p != 0) continue;
+        bool same = true;
+        for (int i = p; i < n && same; ++i) if (dig(i) != dig(i % p)) same = false;
+        if (same) return true;
+    }
+
+    bool seqUp = true, seqDown = true;
+    for (int i = 1; i < n; ++i) {
+        if (dig(i) != dig(i - 1) + 1) seqUp = false;
+        if (dig(i) != dig(i - 1) - 1) seqDown = false;
+    }
+    return seqUp || seqDown;
+}
 
 // —— 理论最高分 hook ——
 // chusanApp.exe + 0x96A427:  89 81 8C 01 00 00   mov [rcx+0x18C], eax

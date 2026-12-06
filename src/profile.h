@@ -286,13 +286,27 @@ public:
         // 会把 99 这种中间值粘到徽章上，出现 "WAITING FOR SELECT + BEST 99"
         if (hook::BestScoreInstalled() && musicId > 0 && difficulty >= 0) {
             uint32_t bs = hook::BestScore();
+            uint32_t bbase = hook::BestScoreBase();
             // 换曲或换难度都要清：BEST 是 (曲目, 难度) 维度的，只判曲目会把上一档的值带过来
             uint32_t bestKey = (musicId << 3) | (uint32_t)(difficulty < 0 ? 7 : difficulty);
-            if (bestKey != best_music_id_) { best_music_id_ = bestKey; best_sticky_ = 0; }
-            // 0 是合法值（这首歌没打过），别过滤掉；只挡明显越界的
-            if (bs <= 1010000) {
-                if (bs != best_sticky_) L().Info("best_score captured: %u (music %u)", bs, musicId);
+            if (bestKey != best_music_id_) {
+                best_music_id_ = bestKey;
+                best_sticky_ = 0;
+                best_confirmed_ = false;
+            }
+            // 0x6E031A 是「读」指令，不是写：选歌界面 ebx 指的对象一直在换，
+            // 实测 950 次命中里 350 次读到 99、190 次读到 2、其余是 89/9/1/16 这种小整数，
+            // 真正的谱面分（1006862 等）只占个位数。所以不能「谁最后写谁算数」。
+            // 只接受两种值：>=50 万的谱面分，或 0（这首没打过）；其余全部丢弃。
+            // 模板值（555555 / 999999 / 123456…）一律当脏值：那是游戏内嵌的示例记录，
+            // 不是玩家的 BEST。这条读指令命中模板对象时读到的就是它们。
+            if (bs >= hook::kBestScoreMinPlausible && bs <= 1010000 && !hook::IsTemplateNumber(bs)) {
+                if (bs != best_sticky_)
+                    L().Info("best_score captured: %u (music %u, base %08X)", bs, musicId, bbase);
                 best_sticky_ = bs;
+                best_confirmed_ = true;
+            } else if (bs == 0 && !best_confirmed_) {
+                best_sticky_ = 0;   // 还没拿到过真值：维持 0，页面回落到 best.json
             }
         }
         if (fields_[F_SCORE].use_hook && hook::Installed()) score = hook::Score();
@@ -587,6 +601,7 @@ private:
     uint32_t combo_max_ = 0;   // 推断出的最大 combo
     uint32_t best_music_id_ = 0;
     uint32_t best_sticky_ = 0;
+    bool best_confirmed_ = false;   // 本首歌是否已拿到过合法 BEST（防止脏值把 0 也粘住）
     bool had_game_ = false;
     uint32_t last_head_ = 0;
     bool ring_head_valid_ = false;

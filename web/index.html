@@ -2550,7 +2550,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     return [score, count, meta[2] || 0, meta[3] || 0, meta[4] || 0,
             !!meta[5], !!meta[6]];
   }
-  (function loadBest() {
+  function loadBestTables() {
     fetch('best.json').then(function (r) { return r.json(); }).then(function (j) {
       BEST = j || null;
       lastQueueSig = null;          // 强制重绘点歌卡片
@@ -2563,7 +2563,10 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       HARVEST = j || null;
       lastQueueSig = null;
     }).catch(function () {});
-  })();
+  }
+  loadBestTables();
+  // 打完一局 / 导入成绩后不用手动刷新页面：30 秒重读一次三张表
+  setInterval(loadBestTables, 30000);
   var choiceScrollTimer = 0;
   var choiceScrollRAF = 0;
   var lastQNotice = '';
@@ -4259,10 +4262,16 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       if (!swapLocked) applySongInfo(song, g);
     }
 
-    // 选歌界面的历史最佳（插件 hook 拿不到时，用账号导出表兜底）
-    if (!(g.best_score | 0) && g.music_id > 0 && g.difficulty >= 0) {
+    // 选歌界面的历史最佳：只信本地真值表（best.json / plays.json / harvest.json）。
+    // 0x6E031A 那条读指令实测会命中游戏内嵌的「模板记录」（555555 / 999999 / 123456 这类
+    // 整齐数），2026-12-06 用新号抓到的 BEST 555,555 就是它 —— 那条 hook 不再采信。
+    // 数据来源：账号导出 best.json（快照）、本机游玩 plays.json、内存采集 harvest.json，
+    // 取三者最大值；全都没有就当作未游玩，宁可空着也不显示假分。
+    if ((g.music_id | 0) > 0 && g.difficulty >= 0) {
       var _be = bestOf(g.music_id | 0, g.difficulty | 0);
-      if (_be && _be[0] > 0) g.best_score = _be[0];
+      g.best_score = (_be && _be[0] > 0) ? _be[0] : 0;
+    } else {
+      g.best_score = 0;
     }
     (function () {
       var be = $('bestbadge'), bs = g.best_score | 0;

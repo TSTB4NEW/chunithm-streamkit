@@ -76,7 +76,7 @@ static const uint8_t kOrigScoreCur[3] = {0x89, 0x4F, 0x38};
 static const uint8_t kOrigResult[6] = {0x89, 0x83, 0xFC, 0x02, 0x00, 0x00};
 static const uint8_t kOrigBestAlt[6] = {0x89, 0x91, 0x58, 0x02, 0x00, 0x00};
 
-// 历史最佳分数原始指令：mov [ecx+0x24C], edx（6 字节）
+// 历史最佳分数原始指令：mov eax,[ebx+0x258] (read, not write)（6 字节）
 static const uint8_t kOrigBestScore[6] = {0x8B, 0x83, 0x58, 0x02, 0x00, 0x00};
 
 static volatile uint32_t g_score = 0;
@@ -112,6 +112,7 @@ volatile uint32_t csk_hook_song_ptr = 0;
 void* csk_hook_song_target = nullptr;
 void* csk_hook_song_back = nullptr;
 volatile uint32_t csk_hook_best_score = 0;
+volatile uint32_t csk_hook_best_base = 0;
 void* csk_hook_best_score_back = nullptr;
 volatile uint32_t csk_hook_max_score = 0;
 void* csk_hook_max_score_back = nullptr;
@@ -253,6 +254,7 @@ extern "C" __attribute__((naked)) void csk_bestscore_stub() {
     __asm__ __volatile__(
         "pushal\n\t"
         "movl 0x258(%ebx), %eax\n\t"
+        "movl %ebx, csk_hook_best_base\n\t"
         "movl %eax, csk_hook_best_score\n\t"
         "popal\n\t"
         "movl 0x258(%ebx), %eax\n\t"
@@ -568,6 +570,8 @@ bool InstallBestScore() {
 bool BestScoreInstalled() { return g_bestscore_installed; }
 
 uint32_t BestScore() { g_best_score = csk_hook_best_score; return g_best_score; }
+
+uint32_t BestScoreBase() { return csk_hook_best_base; }
 
 void ResetBestScore() { csk_hook_best_score = 0; g_best_score = 0; }
 

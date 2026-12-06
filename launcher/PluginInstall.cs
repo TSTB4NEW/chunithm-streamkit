@@ -61,7 +61,16 @@ namespace StreamKit.Launcher
             {
                 var fa = new FileInfo(a);
                 var fb = new FileInfo(b);
-                return fa.Exists && fb.Exists && fa.Length == fb.Length;
+                // 只比大小不够：重新编译出来的 asi 字节数常常一模一样，
+                // 会被判成「同一个文件」→ 永远装不上，游戏目录一直留着旧的。
+                // （2026-12-06 实锤：a14b1a58 和 083a9185 都是 1,112,576 字节）
+                if (!fa.Exists || !fb.Exists) return false;
+                if (fa.Length != fb.Length) return false;
+                // 用带缓存的哈希：doctor/settings 每 15 秒会问一次「有没有更新」，别每次都读整个 asi
+                var ha = Sha256Cached(a);
+                var hb = Sha256Cached(b);
+                if (string.IsNullOrEmpty(ha) || string.IsNullOrEmpty(hb)) return false;
+                return string.Equals(ha, hb, StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }
         }
@@ -71,7 +80,10 @@ namespace StreamKit.Launcher
             if (string.IsNullOrEmpty(p.From)) return p.Required ? "missing" : "skip";
             bool to = File.Exists(p.To);
             if (!to) return "create";
-            if (SameFile(p.From, p.To)) return "same";
+            var same = SameFile(p.From, p.To);
+            // overwrite（界面上的「安装·更新插件」）要能盖过 same，
+            // 否则用户点多少次都不会真的重装
+            if (same && !overwrite) return "same";
             if (p.Always || overwrite) return "replace";
             return "keep";
         }
