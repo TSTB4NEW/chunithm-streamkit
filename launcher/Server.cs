@@ -1249,6 +1249,7 @@ namespace StreamKit.Launcher
                 case "pick-file": PickFileEndpoint(ctx); return;
                 case "data/purge": DataPurgeEndpoint(ctx); return;
                 case "cache/limit": CacheLimitEndpoint(ctx); return;
+                case "data/reset": ResetFileEndpoint(ctx); return;
                 case "best/import": BestImportEndpoint(ctx); return;
                 case "card/save": CardSaveEndpoint(ctx); return;
                 case "card/delete": CardDeleteEndpoint(ctx); return;
@@ -2004,6 +2005,76 @@ namespace StreamKit.Launcher
                         ["backup"] = backup,
                         ["scores"] = scoreMove,
                         ["restart"] = "下次启动游戏生效"
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        /// <summary>
+        /// 复位单个数据文件（点歌队列 / 叠层布局 / 显示开关）。
+        /// 删之前先留 .bak-时间戳；游戏在跑时改了会被插件重新写回，界面会提示。
+        /// </summary>
+        private void ResetFileEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var target = (body["target"]?.ToString() ?? "").Trim().ToLowerInvariant();
+                string path;
+                switch (target)
+                {
+                    case "songrequest":
+                        path = System.IO.Path.Combine(Paths.PluginDataDir, "songrequest.tsv");
+                        break;
+                    case "layout":
+                        path = System.IO.Path.Combine(Paths.PluginDataDir, "layout.json");
+                        break;
+                    case "uiflags":
+                        path = System.IO.Path.Combine(Paths.PluginDataDir, "web", "ui-flags.json");
+                        break;
+                    default:
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "只认识 songrequest / layout / uiflags" });
+                        return;
+                }
+                if (!File.Exists(path))
+                {
+                    TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "本来就没有这个文件", ["path"] = path });
+                    return;
+                }
+
+                long bytes = 0;
+                try { bytes = new FileInfo(path).Length; } catch { }
+
+                bool confirm = false;
+                try { if (body["confirm"] != null) confirm = body["confirm"].GetValue<bool>(); } catch { }
+                if (!confirm)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["target"] = target,
+                        ["path"] = path,
+                        ["bytes"] = bytes,
+                        ["game_running"] = Paths.GameRunning
+                    });
+                    return;
+                }
+
+                try
+                {
+                    var backup = path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    File.Copy(path, backup, true);
+                    File.Delete(path);
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["target"] = target,
+                        ["backup"] = backup,
+                        ["path"] = path
                     });
                 }
                 catch (Exception e)

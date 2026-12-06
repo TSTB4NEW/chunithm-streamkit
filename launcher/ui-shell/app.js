@@ -2867,6 +2867,10 @@
         openSongBrowser();
         return;
       }
+      if (act.reset) {
+        resetData(act.reset);
+        return;
+      }
       if (act.cacheLimit) {
         openCacheLimit();
         return;
@@ -2964,6 +2968,44 @@
         } else {
           toastMessage('保存失败：' + ((d && d.error) || '未知'));
         }
+      });
+    });
+  }
+
+  /* 复位单个数据文件：点歌队列 / 叠层布局 / 显示开关。
+     删之前留 .bak，删完界面会回到"默认"状态。 */
+  var RESET_META = {
+    songrequest: { label: '点歌队列', what: '队列里排着的歌全部清空', back: '插件会当成空队列重新开始' },
+    layout: { label: '叠层布局', what: '叠层里各模块的位置和大小回到默认', back: '下次打开叠层就是默认排版' },
+    uiflags: { label: '显示开关', what: '「显示 xx」那排开关全部回到默认', back: 'OBS 那边读到的也是默认值' }
+  };
+
+  function resetData(target) {
+    var meta = RESET_META[target] || { label: target, what: '', back: '' };
+    postJson('/api/data/reset', { target: target }).then(function (d) {
+      if (!d || (!d.needs_confirm && !d.ok)) { toastMessage((d && d.error) || '复位不了'); return; }
+      cskConfirm({
+        title: meta.label + ' · 恢复默认',
+        okLabel: '确定复位',
+        sections: [
+          { t: '会做什么', html: meta.what + '<br><code>' + esc(d.path) + '</code>' },
+          { t: '影响', html: meta.back + '。' },
+          { t: '还原', html: '原文件会留成 <code>' + esc(String(d.path).split('\\').pop()) +
+              '.bak-时间戳</code>，想退就覆盖回去。' },
+          { t: '注意', html: d.game_running
+              ? '<b>游戏正在运行</b>：插件可能马上把它又写回去，建议先关游戏。'
+              : '建议游戏关着的时候做，避免插件把旧值又写回来。' }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/data/reset', { target: target, confirm: true }).then(function (r) {
+          if (r && r.ok) {
+            toastMessage(meta.label + ' 已恢复默认');
+            refreshReady();
+          } else {
+            toastMessage('复位失败：' + ((r && r.error) || '未知'));
+          }
+        });
       });
     });
   }
@@ -3508,17 +3550,20 @@
           qF.exists ? ((qN != null ? qN : '—') + ' 首在排队') : '队列为空',
           qF.exists === true,
           '观众点歌排的队，主播开点歌时才有。' +
-            '来源：插件自己写。' + when(qF)) +
+            '来源：插件自己写。' + when(qF),
+          qF.exists ? dataAct('清空', { reset: 'songrequest' }) : '') +
         drow('叠层布局',
           layF.exists ? '已自定义' : '默认布局',
           layF.exists === true,
           '叠层里每个模块摆在哪、多大。' +
-            '来源：在叠层里拖过位置就自动存。' + when(layF)) +
+            '来源：在叠层里拖过位置就自动存。' + when(layF),
+          layF.exists ? dataAct('恢复默认', { reset: 'layout' }) : '') +
         drow('显示开关',
           flagF.exists ? '已自定义' : '默认开关',
           flagF.exists === true,
           '叠层里「显示 xx」那一排开关的值，OBS 也读这份。' +
-            '来源：改过就自动存。' + when(flagF));
+            '来源：改过就自动存。' + when(flagF),
+          flagF.exists ? dataAct('复位', { reset: 'uiflags' }) : '');
     }
     wireDataActions();
   }

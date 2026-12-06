@@ -320,6 +320,8 @@ def main():
             str(cacheRow)[:120])
         lcode, _l = post(port, "/api/cache/limit", {"mb": -5})
         ok("缓存上限不接受负数", lcode == 400, "code=%s" % lcode)
+        rcode, _r = post(port, "/api/data/reset", {"target": "etc"})
+        ok("复位只认三个目标", rcode == 400, "code=%s" % rcode)
         pcode, _p = post(port, "/api/data/purge", {"target": "../../etc"})
         ok("清理只认 cache / logs", pcode == 400, "code=%s" % pcode)
         bcode, _b = post(port, "/api/best/import", {"path": "Z:/nope.json"})
