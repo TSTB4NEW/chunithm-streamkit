@@ -35,6 +35,7 @@ struct JudgeEvent {
 };
 
 struct SongInfo {
+    uint16_t notes[6] = {0, 0, 0, 0, 0, 0};   // 各难度音符数（启动器从 .c2s 数出，经 music_db.tsv 带过来）
     uint32_t id = 0;
     std::string title;
     std::string artist;

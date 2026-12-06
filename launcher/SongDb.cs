@@ -29,6 +29,8 @@ namespace StreamKit.Launcher
             public string WeTag = "";
             public double Bpm;
             public readonly double[] Diff = new double[6];
+            // 每个难度的音符总数（从 <id>_0X.c2s 数出来；0 = 没有这个难度/没谱面）
+            public readonly int[] Notes = new int[6];
         }
 
         /// <summary>
@@ -126,6 +128,28 @@ namespace StreamKit.Launcher
             return ids.Count;
         }
 
+        /// <summary>
+        /// 数一张谱面的音符数：c2s 是文本 TSV，可打音符的行首是
+        /// TAP / HLD / SLD / AIR / FLK（SLC/SXC 是属性行，不算音符）。
+        /// </summary>
+        internal static int CountNotes(string c2sPath)
+        {
+            try
+            {
+                if (!File.Exists(c2sPath)) return 0;
+                int n = 0;
+                foreach (var raw in File.ReadLines(c2sPath, Encoding.UTF8))
+                {
+                    int tab = raw.IndexOf('\t');
+                    if (tab <= 0) continue;
+                    var k = raw.Substring(0, tab);
+                    if (k == "TAP" || k == "HLD" || k == "SLD" || k == "AIR" || k == "FLK") n++;
+                }
+                return n;
+            }
+            catch { return 0; }
+        }
+
         internal static Song ParseFile(string path)
         {
             try
@@ -151,6 +175,16 @@ namespace StreamKit.Launcher
                 if (id <= 0) return null;
 
                 var song = new Song { Id = id, Title = Str("name"), Artist = Str("artistName") };
+
+                // 同一目录下的 <编号>_0X.c2s 就是各难度谱面，数一数音符行
+                {
+                    var dir = System.IO.Path.GetDirectoryName(path);
+                    var folder = System.IO.Path.GetFileName(dir) ?? "";
+                    var digits2 = new string(folder.Where(char.IsDigit).ToArray());
+                    if (digits2.Length > 0)
+                        for (int di = 0; di < 6; di++)
+                            song.Notes[di] = CountNotes(System.IO.Path.Combine(dir, digits2 + "_0" + di + ".c2s"));
+                }
 
                 var genre = root.Element("genreNames");
                 if (genre != null)
@@ -250,6 +284,8 @@ namespace StreamKit.Launcher
                 for (int i = 0; i < 6; i++)
                     sb.Append('\t').Append(s.Diff[i] > 0 ? s.Diff[i].ToString("0.00", CultureInfo.InvariantCulture) : "");
                 sb.Append('\t').Append(s.WeTag).Append('\t').Append(s.Genre).Append('\t').Append(s.Version);
+            // 13..18：各难度音符数（0 = 没有该难度）
+            for (int i = 0; i < 6; i++) sb.Append('\t').Append(s.Notes[i]);
                 sb.Append("\r\n");
                 n++;
             }

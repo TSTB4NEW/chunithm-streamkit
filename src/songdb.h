@@ -52,6 +52,9 @@ public:
             if (cols.size() > 10) si.we_tag = cols[10];
             if (cols.size() > 11) si.genre = cols[11];
             if (cols.size() > 12) si.version = cols[12];
+        // 13..18：各难度音符数（启动器从 .c2s 数出来的）
+        for (int i = 0; i < 6; ++i)
+            if (cols.size() > (size_t)(13 + i)) si.notes[i] = (uint16_t)parse_u64(cols[13 + i]);
             si.known = true;
             songs_[si.id] = std::move(si);
             ++n;

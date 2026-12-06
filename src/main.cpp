@@ -725,6 +725,11 @@ static void WorkerThread() {
                     if (judged > playEntry.note_total) playEntry.note_total = judged;
                 }
             } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
+                // 内存里读不到总音符数时，用曲库里的（从 c2s 数的）补
+                if (!playEntry.note_total && playMusicId && playDiff >= 0) {
+                    if (const SongInfo* si = app.db.FindById(playMusicId))
+                        if (playDiff < 6) playEntry.note_total = si->notes[playDiff];
+                }
                 plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
                 // 明细在结算那一刻写（见下面 result_score 分支）；这里只在没抓到结算值时补一条
                 if (playEntry.music_id) {
