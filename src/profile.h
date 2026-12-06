@@ -282,7 +282,9 @@ public:
         uint32_t maxScoreHook = 0;
         if (hook::MaxScoreInstalled()) maxScoreHook = hook::MaxScore();
         // 历史最佳：换曲清空，捕获到非 0 值就粘住（进游玩后游戏会写 0）
-        if (hook::BestScoreInstalled()) {
+        // 没选中歌曲时不采 BEST：那条写入在别处也会动（结算/回放），
+        // 会把 99 这种中间值粘到徽章上，出现 "WAITING FOR SELECT + BEST 99"
+        if (hook::BestScoreInstalled() && musicId > 0 && difficulty >= 0) {
             uint32_t bs = hook::BestScore();
             // 换曲或换难度都要清：BEST 是 (曲目, 难度) 维度的，只判曲目会把上一档的值带过来
             uint32_t bestKey = (musicId << 3) | (uint32_t)(difficulty < 0 ? 7 : difficulty);

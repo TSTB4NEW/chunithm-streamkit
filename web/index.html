@@ -4267,7 +4267,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     (function () {
       var be = $('bestbadge'), bs = g.best_score | 0;
       if (!be) return;
-      if (bs > 0) {
+      // 没有选中歌曲（music_id=0）时一律不显示 BEST，避免空态挂一个假分数
+      if (bs > 0 && (g.music_id | 0) > 0) {
         be.style.display = '';
         be.textContent = 'BEST ' + bs.toLocaleString('en-US');
       } else {
