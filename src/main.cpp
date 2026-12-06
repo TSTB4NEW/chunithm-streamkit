@@ -18,7 +18,8 @@
 #include "plays.h"
 #include "net/proxy.h"
 
-static std::string g_playsPath;    // web\plays.json
+static std::string g_playsPath;    // web\plays.json（聚合：最高分/次数）
+static std::string playsLogPath;   // web\plays_log.jsonl（每局一行明细）
 #include "ini.h"
 #include "log.h"
 #include "memory.h"
@@ -399,6 +400,7 @@ static void WorkerThread() {
             webRoot = dllDir + "\\" + sub;   // 旧版布局兜底
     }
     g_playsPath = webRoot + (char)92 + "plays.json";
+    playsLogPath = webRoot + (char)92 + "plays_log.jsonl";
     bool playsLoaded = plays::Load(g_playsPath);
     L().Info("plays: %s (%zu entries)", playsLoaded ? "loaded" : "new", plays::Table().size());
     g_http.Start(port, host, webRoot);
@@ -605,6 +607,8 @@ static void WorkerThread() {
     // 本局记录（用于写入 plays.json）
     uint32_t playMusicId = 0, playMaxScore = 0;
     int playDiff = -1;
+    // 结算时写进 plays_log.jsonl 的那份快照
+    plays::Entry playEntry;
     uint32_t prevMusicId = 0;
     Snapshot local;
     while (!g_stop.load()) {
@@ -692,12 +696,26 @@ static void WorkerThread() {
             }
             // 本局成绩跟踪：进入对局后取分数最大值，结束时落盘
             if (local.in_game) {
-                if (!prevInGame) { playMusicId = 0; playMaxScore = 0; playDiff = -1; }
+                if (!prevInGame) { playMusicId = 0; playMaxScore = 0; playDiff = -1; playEntry = plays::Entry(); }
                 if (local.music_id) playMusicId = local.music_id;
                 if (local.difficulty >= 0) playDiff = local.difficulty;
                 if (local.score > playMaxScore) playMaxScore = local.score;
+                // 全程记录最后一次快照（结算时局内数据会被清零，所以边打边存）
+                playEntry.music_id = playMusicId;
+                playEntry.difficulty = playDiff;
+                playEntry.score = playMaxScore;
+                playEntry.jc = local.jc;
+                playEntry.ju = local.ju;
+                playEntry.at = local.at;
+                playEntry.mi = local.mi;
+                if (local.max_combo > playEntry.max_combo) playEntry.max_combo = local.max_combo;
+                if (local.note_total) playEntry.note_total = local.note_total;
             } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
                 plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
+                // 每局一行详细记录：清库时和 plays.json 一起处理
+                playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   std::chrono::system_clock::now().time_since_epoch()).count();
+                plays::AppendEntry(playsLogPath, playEntry);
                 L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
             }
             if (!profile.AnyOk()) {

@@ -12,6 +12,30 @@
 
 namespace plays {
 
+// 每局一行的详细记录（追加到 web\plays_log.jsonl）。和上面的聚合表分工：
+//   plays.json      → 叠层显示用：曲+难度 → [最高分, 次数]
+//   plays_log.jsonl → 每次结算一条：这一局具体打了什么、什么判定、多少分
+struct Entry {
+    uint64_t ts = 0;
+    uint32_t music_id = 0;
+    int difficulty = -1;
+    uint32_t score = 0;
+    uint32_t jc = 0, ju = 0, at = 0, mi = 0;
+    uint32_t max_combo = 0;
+    uint32_t note_total = 0;
+};
+
+inline void AppendEntry(const std::string& path, const Entry& e) {
+    FILE* f = fopen(path.c_str(), "ab");
+    if (!f) return;
+    fprintf(f,
+            "{\"ts\":%llu,\"music_id\":%u,\"difficulty\":%d,\"score\":%u,"
+            "\"jc\":%u,\"ju\":%u,\"at\":%u,\"mi\":%u,\"max_combo\":%u,\"note_total\":%u}\n",
+            (unsigned long long)e.ts, e.music_id, e.difficulty, e.score,
+            e.jc, e.ju, e.at, e.mi, e.max_combo, e.note_total);
+    fclose(f);
+}
+
 struct Rec {
     uint32_t score = 0;
     uint32_t count = 0;
