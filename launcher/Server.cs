@@ -1581,6 +1581,8 @@ namespace StreamKit.Launcher
                 ["dirs"] = dirs,
                 // 完整度：游戏目录里有多少首 vs 本地曲库有多少首。只数不解析。
                 ["songdb"] = SongdbBlock(),
+                // 「显示 xx」那排开关的现状：总共几个、关掉了哪几个
+                ["uiflags"] = UiFlagsSummary(dataDir),
                 ["segatools"] = seg,
                 ["display"] = new JsonObject
                 {
@@ -1589,6 +1591,36 @@ namespace StreamKit.Launcher
                 },
                 ["legacy_state"] = Paths.LegacyStateFound ? Paths.LegacyStateDir : null
             });
+        }
+
+        /// <summary>叠层「显示 xx」开关的摘要：一共几个、关掉的是哪几个。只读 JSON，不写。</summary>
+        private static JsonObject UiFlagsSummary(string dataDir)
+        {
+            var total = new JsonArray();
+            var off = new JsonArray();
+            try
+            {
+                if (string.IsNullOrEmpty(dataDir)) return new JsonObject { ["total"] = total, ["off"] = off };
+                var path = System.IO.Path.Combine(dataDir, "web", "ui-flags.json");
+                JsonObject obj = null;
+                if (File.Exists(path)) obj = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+                foreach (var kv in new[]
+                {
+                    "songinfo", "jacket", "best", "diffbar", "rank", "badge",
+                    "scorecard", "judgecard", "queue"
+                })
+                {
+                    total.Add(kv);
+                    bool on = true;
+                    if (obj != null && obj[kv] != null)
+                    {
+                        try { on = obj[kv].GetValue<bool>(); } catch { }
+                    }
+                    if (!on) off.Add(kv);
+                }
+            }
+            catch { }
+            return new JsonObject { ["total"] = total, ["off"] = off };
         }
 
         private static JsonObject SongdbBlock()

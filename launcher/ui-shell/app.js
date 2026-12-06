@@ -2976,7 +2976,6 @@
      删之前留 .bak，删完界面会回到"默认"状态。 */
   var RESET_META = {
     songrequest: { label: '点歌队列', what: '队列里排着的歌全部清空', back: '插件会当成空队列重新开始' },
-    layout: { label: '叠层布局', what: '叠层里各模块的位置和大小回到默认', back: '下次打开叠层就是默认排版' },
     uiflags: { label: '显示开关', what: '「显示 xx」那排开关全部回到默认', back: 'OBS 那边读到的也是默认值' }
   };
 
@@ -3533,6 +3532,21 @@
             '来源：插件自己写，不用你管。' + when(playsF));
     }
 
+    // 「显示 xx」开关的现状（后端已经把默认值算进去了）
+    var uf = S.uiflags || { total: [], off: [] };
+    var FLAG_CN = {
+      songinfo: '歌曲信息', jacket: '封面', best: '最佳成绩', diffbar: '难度条',
+      rank: '评级', badge: '徽章', scorecard: '分数卡', judgecard: '判定卡', queue: '点歌队列'
+    };
+    function flagsOff() {
+      return (uf.off || []).map(function (k) { return FLAG_CN[k] || k; });
+    }
+    function flagsState() {
+      var n = (uf.total || []).length;
+      var offN = (uf.off || []).length;
+      return n + ' 个开关' + (offN ? (' · 关了 ' + offN + ' 个') : ' · 全开');
+    }
+
     var live = document.getElementById('dcLive');
     if (live) {
       var authF = byName['auth.txt'] || {};
@@ -3552,18 +3566,14 @@
           '观众点歌排的队，主播开点歌时才有。' +
             '来源：插件自己写。' + when(qF),
           qF.exists ? dataAct('清空', { reset: 'songrequest' }) : '') +
-        drow('叠层布局',
-          layF.exists ? '已自定义' : '默认布局',
-          layF.exists === true,
-          '叠层里每个模块摆在哪、多大。' +
-            '来源：在叠层里拖过位置就自动存。' + when(layF),
-          layF.exists ? dataAct('恢复默认', { reset: 'layout' }) : '') +
         drow('显示开关',
-          flagF.exists ? '已自定义' : '默认开关',
-          flagF.exists === true,
-          '叠层里「显示 xx」那一排开关的值，OBS 也读这份。' +
-            '来源：改过就自动存。' + when(flagF),
-          flagF.exists ? dataAct('复位', { reset: 'uiflags' }) : '');
+          flagsState(),
+          (flagsOff().length === 0),
+          '叠层里那排「显示 xx」开关：歌曲信息 / 封面 / 最佳成绩 / 难度条 / 评级 / 徽章 / 分数卡 / 判定卡 / 点歌队列。' +
+            '关掉哪个，叠层里那块就不显示；OBS 读的是同一份，所以两边一致。' +
+            (flagsOff().length ? ('目前关着：' + flagsOff().join('、')) : '目前全开。') +
+            when(flagF),
+          flagF.exists ? dataAct('全部打开', { reset: 'uiflags' }) : '');
     }
     wireDataActions();
   }
