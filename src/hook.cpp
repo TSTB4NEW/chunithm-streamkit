@@ -70,6 +70,7 @@ static const uint8_t kOrigDiff[6] = {0x88, 0x98, 0xC0, 0x02, 0x00, 0x00};
 
 // 理论最高分原始指令：mov [rcx+0x18C], eax（6 字节）
 static const uint8_t kOrigMaxScore[6] = {0x89, 0x81, 0x8C, 0x01, 0x00, 0x00};
+static const uint8_t kOrigTheory[3] = {0x89, 0x57, 0x3C};
 
 // 历史最佳分数原始指令：mov [ecx+0x24C], edx（6 字节）
 static const uint8_t kOrigBestScore[6] = {0x89, 0x91, 0x4C, 0x02, 0x00, 0x00};
@@ -86,8 +87,10 @@ static bool g_diff_installed = false;
 static bool g_fl_installed = false;
 static bool g_maxscore_installed = false;
 static bool g_bestscore_installed = false;
+static bool g_theory_installed = false;
 static volatile uint32_t g_best_score = 0;
 static volatile uint32_t g_max_score = 0;
+static volatile uint32_t g_theory_score = 0;
 
 extern "C" {
 // 供汇编 stub 读写
@@ -103,6 +106,8 @@ volatile uint32_t csk_hook_best_score = 0;
 void* csk_hook_best_score_back = nullptr;
 volatile uint32_t csk_hook_max_score = 0;
 void* csk_hook_max_score_back = nullptr;
+volatile uint32_t csk_hook_theory = 0;
+void* csk_hook_theory_back = nullptr;
 volatile uint32_t csk_hook_diff = 0;
 void* csk_hook_diff_back = nullptr;
 volatile uint32_t csk_hook_fl_main = 0;
@@ -193,6 +198,17 @@ extern "C" __attribute__((naked)) void csk_maxscore_stub() {
         "popal\n\t"
         "movl %eax, 0x18c(%ecx)\n\t"
         "jmp *csk_hook_max_score_back\n\t"
+    );
+}
+
+// 当局理论最高值（SCORE−）stub：捕获 edx，重放 mov [edi+0x3C], edx 后跳回
+extern "C" __attribute__((naked)) void csk_theory_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl %edx, csk_hook_theory\n\t"
+        "popal\n\t"
+        "movl %edx, 0x3c(%edi)\n\t"
+        "jmp *csk_hook_theory_back\n\t"
     );
 }
 
@@ -520,6 +536,22 @@ bool BestScoreInstalled() { return g_bestscore_installed; }
 uint32_t BestScore() { g_best_score = csk_hook_best_score; return g_best_score; }
 
 void ResetBestScore() { csk_hook_best_score = 0; g_best_score = 0; }
+
+
+bool InstallTheory() {
+    if (g_theory_installed) return true;
+    g_theory_installed = InstallAt(kTheoryWriteRva, kOrigTheory, sizeof(kOrigTheory),
+                                   (void*)&csk_theory_stub, &csk_hook_theory,
+                                   &csk_hook_theory_back);
+    HookLog("theory hook: %s", g_theory_installed ? "ok" : "fail");
+    return g_theory_installed;
+}
+
+bool TheoryInstalled() { return g_theory_installed; }
+
+uint32_t TheoryScore() { g_theory_score = csk_hook_theory; return g_theory_score; }
+
+void ResetTheory() { csk_hook_theory = 0; g_theory_score = 0; }
 
 } // namespace hook
 } // namespace csk

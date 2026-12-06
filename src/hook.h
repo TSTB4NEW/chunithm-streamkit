@@ -74,6 +74,15 @@ uint32_t MaxScore();
 void ResetMaxScore();
 constexpr uintptr_t kMaxScoreWriteRva = 0x96A427;
 
+// —— 当局理论最高值（SCORE−）hook ——
+// chusanApp.exe + 0x1F534:  89 57 3C   mov [edi+0x3C], edx
+// edx = 这一局现在还能打到的最高分（SCORE− 显示的那个数）；失误会把它压低
+bool InstallTheory();
+bool TheoryInstalled();
+uint32_t TheoryScore();
+void ResetTheory();
+constexpr uintptr_t kTheoryWriteRva = 0x1F534;
+
 // —— 判定探针（临时调试用）——
 // chusanApp.exe + 0x7B2D40:  56 57 8B 7C 24 0C    push esi / push edi / mov edi,[esp+0xC]
 // 判定统计更新函数的入口。探针记录「调用者返回地址 + 参数 + 调用者栈」，

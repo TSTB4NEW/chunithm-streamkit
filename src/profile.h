@@ -347,6 +347,7 @@ public:
             ring_head_valid_ = false;
             if (fields_[F_SCORE].use_hook) hook::Reset();
             hook::ResetMaxScore();
+        hook::ResetTheory();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) hook::ResetCombo();
             if (fields_[F_SCORE].use_hook) score = hook::Score();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) {
@@ -382,6 +383,9 @@ public:
         snap.score = score;
         // 只接受合理范围，避免 hook 抓到别的结构体字段
         snap.max_score = (maxScoreHook >= score && maxScoreHook <= 1010000) ? maxScoreHook : 0;
+        // 同一语义的另一处写入（0x1F534）：范围校验同上，异常值当未知
+        uint32_t theoryHook = hook::TheoryInstalled() ? hook::TheoryScore() : 0;
+        snap.theory_score = (theoryHook >= score && theoryHook <= 1010000) ? theoryHook : 0;
         snap.best_score = best_sticky_;
         snap.combo = combo_;
         snap.max_combo = (maxCombo > combo_max_) ? maxCombo : combo_max_;

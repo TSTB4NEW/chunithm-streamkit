@@ -4238,15 +4238,18 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       }
     })();
 
-    // 极限分数（理论最高）：优先用游戏 hook 给的 max_score，否则按判定数推算
+    // 极限分数（理论最高）：theory_score（0x1F534）→ 自己算 → max_score（0xA0427）
     lastTh = (function () {
       var jcN = g.justice_crit | 0, juN = g.justice | 0;
       var atN = g.attack | 0, miN = g.miss | 0;
       var judged = jcN + juN + atN + miN;
       var nt = g.note_total | 0, th = 0;
       var ms = g.max_score | 0;
-      // 优先自己算（判定数足够时精确且不依赖 hook），hook 值只当兜底
-      if (nt > 0 && judged <= nt) {
+      // 最优先：hook 直接抓到的当局理论最高值（SCORE− 那条写入，0x1F534）
+      var th2 = g.theory_score | 0;
+      if (th2 > 0 && th2 <= 1010000 && th2 >= (g.score | 0)) {
+        th = th2;
+      } else if (nt > 0 && judged <= nt) {
         th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
         if (th > 1010000) th = 1010000;
       } else if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {

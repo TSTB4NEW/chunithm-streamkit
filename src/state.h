@@ -82,6 +82,7 @@ struct Snapshot {
     // —— 本局进度 ——
     uint32_t score = 0;
     uint32_t max_score = 0;   // 理论最高分（hook 捕获；0=未知）
+    uint32_t theory_score = 0; // 当局理论最高值（SCORE− 那条写入指令捕获；0=未知）
     uint32_t best_score = 0;  // 当前所选谱面的历史最佳（选歌界面）
     uint32_t combo = 0;
     uint32_t max_combo = 0;

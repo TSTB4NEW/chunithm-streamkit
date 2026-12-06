@@ -350,6 +350,9 @@ static void WorkerThread() {
     bool diffHookOk = wantDiffHook ? hook::InstallDiff() : false;
     bool wantMaxScoreHook = sbOn && parse_i32(ini.Get(profileName, "max_score.hook", "1"), 1) != 0;
     bool maxScoreHookOk = wantMaxScoreHook ? hook::InstallMaxScore() : false;
+    // SCORE− 那条写入（0x1F534）：默认开，装不上自动退化成推算
+    bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "1"), 1) != 0;
+    bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
@@ -369,6 +372,7 @@ static void WorkerThread() {
     L().Info("song hook: %s", songHookOk ? "installed" : (wantSongHook ? "failed" : "disabled"));
     L().Info("diff hook: %s", diffHookOk ? "installed" : (wantDiffHook ? "failed" : "disabled"));
     L().Info("max_score hook: %s", maxScoreHookOk ? "installed" : (wantMaxScoreHook ? "failed" : "disabled"));
+    L().Info("theory hook: %s", theoryHookOk ? "installed" : (wantTheoryHook ? "failed" : "disabled"));
     L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
     // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
     app.hook_score = hookOk;
