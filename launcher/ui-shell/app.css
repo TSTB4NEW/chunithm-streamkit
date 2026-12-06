@@ -428,12 +428,15 @@ html.app #cskSongs .smeta{margin-left:auto;font-size:11.5px;color:var(--ink3,#8a
 html.app #cardCard .card-act{float:right;font-weight:400}
 html.app #cardCard .ditem{padding:9px 2px;border-top:1px solid #eef0f4}
 /* Segatools：和账号卡同一套行式布局 */
-html.app #sgList .ditem{padding:9px 2px;border-top:1px solid #eef0f4;display:flex;align-items:center;gap:12px}
-html.app #sgList .ditem:first-child{border-top:0;padding-top:4px}
-html.app #sgList .ditem .t{flex:1;min-width:0}
-html.app #sgList .ditem .n{font-size:13px;font-weight:600;color:#2a2d34}
-html.app #sgList .ditem .d{font-size:11.5px;color:#8b8f99;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html.app #sgList .ditem .a{display:flex;gap:8px;flex:0 0 auto}
+html.app #sgListSec .ditem{padding:9px 2px;border-top:1px solid #eef0f4;display:flex;align-items:center;gap:12px}
+html.app #sgListSec .ditem:first-child{border-top:0;padding-top:4px}
+html.app #sgListSec .ditem .t{flex:1;min-width:0}
+html.app #sgListSec .ditem .n{font-size:13px;font-weight:600;color:#2a2d34}
+html.app #sgListSec .ditem .d{font-size:11.5px;color:#8b8f99;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #sgListSec .ditem .a{display:flex;gap:8px;flex:0 0 auto}
+/* 预设：点名字选中，选中态变绿 */
+html.app .sgpre{display:inline-flex;align-items:center;padding:5px 12px;border:1px solid #e7e9ee;border-radius:999px;font-size:12.5px;color:#4a4e57;cursor:pointer;user-select:none}
+html.app .sgpre.on{background:#e9f8ec;border-color:#5ec06b;color:#1b7a30;font-weight:600}
 html.app .sg-kv{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #f2f3f6}
 html.app .sg-kv:first-child{border-top:0}
 html.app .sg-kv .k{flex:0 0 42%;font-size:12.5px;color:#4a4e57;word-break:break-all}

@@ -3114,16 +3114,17 @@
       }).join('');
     }
 
+    var sgSel = '';
     function renderPresets(p) {
       var names = (p && p.ok) ? Object.keys(p.presets || {}) : [];
-      if (!names.length) { presetBox.textContent = '还没有预设'; return; }
+      if (!names.length) { presetBox.innerHTML = '<span class="cc-d">还没有预设</span>'; sgSel = ''; return; }
+      if (sgSel && names.indexOf(sgSel) < 0) sgSel = '';
       presetBox.innerHTML = names.map(function (n) {
-        return '<span style="display:inline-flex;align-items:center;gap:6px;border:1px solid #e7e9ee;border-radius:8px;padding:4px 8px">' +
-          '<b style="font-size:12.5px">' + n + '</b>' +
-          '<button class="sm ghost" data-sgpre="apply" data-name="' + n + '">应用</button>' +
-          '<button class="sm ghost" data-sgpre="delete" data-name="' + n + '">删</button>' +
-          '</span>';
-      }).join('');
+        return '<span class="sgpre' + (n === sgSel ? ' on' : '') + '" data-sgname="' + n + '">' + n + '</span>';
+      }).join('') +
+      '<span style="flex:1"></span>' +
+      '<button class="sm ghost" data-sgp="apply"' + (sgSel ? '' : ' disabled') + '>应用</button>' +
+      '<button class="sm ghost" data-sgp="del"' + (sgSel ? '' : ' disabled') + '>删除</button>';
     }
 
     getJson('/api/segatools').then(function (d) { renderSections(d); }).catch(function () {});
@@ -3143,7 +3144,17 @@
         });
         return;
       }
-      var preBtn = e.target.closest ? e.target.closest('[data-sgpre]') : null;
+      var nameEl = e.target.closest ? e.target.closest('[data-sgname]') : null;
+      if (nameEl) {
+        sgSel = nameEl.getAttribute('data-sgname');
+        var all = presetBox.querySelectorAll('.sgpre');
+        for (var k3 = 0; k3 < all.length; k3++) all[k3].classList.toggle('on', all[k3].getAttribute('data-sgname') === sgSel);
+        var ap = wrap.querySelector('[data-sgp="apply"]'), dl = wrap.querySelector('[data-sgp="del"]');
+        if (ap) ap.disabled = false;
+        if (dl) dl.disabled = false;
+        return;
+      }
+      var preBtn = e.target.closest ? e.target.closest('[data-sgp][data-name]') : null;
       if (preBtn) {
         var act = preBtn.getAttribute('data-sgpre');
         var nm = preBtn.getAttribute('data-name');
@@ -3185,6 +3196,33 @@
               toastMessage(r && r.ok ? '已还原' : ('还原失败：' + ((r && r.error) || '未知')));
               getJson('/api/segatools').then(function (d) { renderSections(d); });
               paintSegatoolsSummary();
+            });
+          });
+        return;
+      }
+      if (act2 === 'del') {
+        if (!sgSel) { toastMessage('先选一个预设'); return; }
+        showDisplayConfirm(wrap, '删除预设 ' + sgSel,
+          '只删除启动器里保存的这份预设，不会动 segatools.ini。',
+          function () {
+            postJson('/api/segatools/presets', { action: 'delete', name: sgSel }).then(function (r) {
+              if (r && r.ok) { toastMessage('已删除 ' + sgSel); sgSel = ''; getJson('/api/segatools/presets').then(renderPresets); paintSegatoolsSummary(); }
+              else toastMessage('删除失败');
+            });
+          });
+        return;
+      }
+      if (act2 === 'apply') {
+        if (!sgSel) { toastMessage('先选一个预设'); return; }
+        showDisplayConfirm(wrap, '应用预设 ' + sgSel,
+          '将把预设 ' + sgSel + ' 的全部键写进游戏目录的 segatools.ini。\n\n原文件会备份为 segatools.ini.bak。',
+          function () {
+            postJson('/api/segatools/presets', { action: 'apply', name: sgSel, confirm: true }).then(function (r) {
+              if (r && r.ok) {
+                toastMessage('已应用 ' + sgSel);
+                getJson('/api/segatools').then(function (d) { renderSections(d); });
+                paintSegatoolsSummary();
+              } else toastMessage('应用失败：' + ((r && r.error) || '未知'));
             });
           });
         return;
