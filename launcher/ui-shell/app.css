@@ -430,8 +430,10 @@ html.app #cardCard .ds.bad{color:#8a6d3b}
 html.app #cardCard .dact{margin-left:auto;display:flex;gap:6px}
 html.app #cardCard .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
 /* 卡号编辑弹窗里的输入框 */
-html.app #cskCardEdit .sb-in{width:100%;box-sizing:border-box;padding:7px 10px;font-size:12.5px;
+/* 弹窗里的输入框统一一套样式（各弹窗共用，别每个弹窗各写一份） */
+html.app .csk-consent .sb-in{width:100%;box-sizing:border-box;padding:7px 10px;font-size:12.5px;
   border:1px solid #e2e4ea;border-radius:8px;background:#fff;color:var(--ink,#1f2328)}
+html.app .csk-consent .sb-in:focus{outline:0;border-color:#c9cdd8}
 
 html.app #cskCards .sb-count{margin-left:10px;font-size:12px;font-weight:400;color:var(--ink3,#8a8d95)}
 

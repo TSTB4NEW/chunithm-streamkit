@@ -2808,6 +2808,14 @@
     return (n / 1024 / 1024).toFixed(1) + ' MB';
   }
 
+  // 打开位置一律给"文件夹"：传文件路径的话资源管理器会选中那个文件，用户会觉得"我让你开目录你给我开文件"。
+  function dirOf(p) {
+    p = String(p || '');
+    var i = p.lastIndexOf('\\');
+    if (i < 0) i = p.lastIndexOf('/');
+    return i > 0 ? p.slice(0, i) : p;
+  }
+
   function fmtTime(ms) {
     if (!ms) return '';
     try { return new Date(ms).toLocaleString(); } catch (e) { return ''; }
@@ -3442,7 +3450,7 @@
             '来源：游戏目录里每首歌的 Music.xml 解析出来的。' + dbSyncNote(),
           dataAct('查询', { search: true }) +
             dataAct('同步', { sync: true }) +
-            (dbF.exists ? dataAct('打开位置', { open: dbF.path }) : '')) +
+            dataAct('打开文件夹', { open: dirOf(dbF.path) })) +
         drow('别名表',
           (alF.exists ? (alN != null ? alN : '?') : '0') + ' 条本地' +
             (acF.exists ? (' + ' + (acN != null ? acN : '?') + ' 条在线') : ''),
@@ -3456,7 +3464,7 @@
           cache.exists === true,
           '歌曲封面的本地副本，叠层靠它快速显示。来源：看过的封面自动存下来，不是下载的整包。' +
             '超过上限会自动删最久没动过的；也可以手动清。',
-          dataAct('打开位置', { open: cache.path }) +
+          dataAct('打开文件夹', { open: cache.path }) +
             dataAct('上限', { cacheLimit: true }) +
             (cache.exists ? dataAct('清理', { purge: 'cache' }) : ''));
     }
@@ -3475,7 +3483,7 @@
           '你从私服导出的最好成绩，叠层的 Best / 评级靠它显示。' +
             '来源：tools/export_to_best.py 导出的 best.json。' + when(bestF),
           dataAct('导入', { importBest: true }) +
-            (bestF.exists ? dataAct('打开位置', { open: bestF.path }) : '')) +
+            dataAct('打开文件夹', { open: dirOf(bestF.path) })) +
         drow('本机记录',
           playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
           playsF.exists === true,
