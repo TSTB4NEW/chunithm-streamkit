@@ -304,8 +304,10 @@ namespace StreamKit.Launcher
             // 否则 /C:/Windows/win.ini 这种会被 Combine 直接解析到仓库外。
             var rel = (path ?? "").TrimStart('/');
             // 只放行预览要用的两个目录；其余（源码、配置、日志）一律 404。
+            // 允许的静态根：ui / ui-shell / design / web。
+            // launcher.html 本身走 ui/（打包后）或 design/（开发目录），两个都得放行。
             var seg = rel.Split('/')[0].ToLowerInvariant();
-            if (seg != "web" && seg != "design")
+            if (seg != "web" && seg != "design" && seg != "ui" && seg != "ui-shell")
             {
                 TryText(ctx, 404, "not found");
                 return;
