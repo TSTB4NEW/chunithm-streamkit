@@ -1365,8 +1365,6 @@ namespace StreamKit.Launcher
                     try { if (DisplayModes.Restore(out var rmsg)) Log.Write("display: restored"); else Log.Write("display: restore failed — " + rmsg); }
                     catch (Exception e2) { Log.Write("display: restore threw " + e2.Message); }
                 }
-            }
-            {
                 _lastStartMs = new DateTimeOffset(_runStart).ToUnixTimeMilliseconds();
                 _lastEndMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
                 Paths.StateSet("last_run_start", _lastStartMs.ToString());
