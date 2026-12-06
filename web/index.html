@@ -2583,6 +2583,20 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     return sc;
   }
 
+  // 从判定计数的增量推算连击：命中 +1，MISS 归零；计数变小视为新一局
+  var _cmb = { jc: 0, ju: 0, at: 0, mi: 0, combo: 0, max: 0 };
+  function calcCombo(g) {
+    var jc = g.justice_crit | 0, ju = g.justice | 0, at = g.attack | 0, mi = g.miss | 0;
+    if (jc < _cmb.jc || ju < _cmb.ju || at < _cmb.at || mi < _cmb.mi) { _cmb.combo = 0; _cmb.max = 0; }
+    var dHit = (jc - _cmb.jc) + (ju - _cmb.ju) + (at - _cmb.at);
+    var dMi = mi - _cmb.mi;
+    if (dMi > 0) _cmb.combo = 0;
+    if (dHit > 0) _cmb.combo += dHit;
+    if (_cmb.combo > _cmb.max) _cmb.max = _cmb.combo;
+    _cmb.jc = jc; _cmb.ju = ju; _cmb.at = at; _cmb.mi = mi;
+    return _cmb;
+  }
+
   function scoreValue(g) {
     var sc = rawScore(g);
     if (scoreMode === 'minus') return lastTh > 0 ? lastTh : sc;
@@ -4248,20 +4262,20 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       }
     })();
 
-    // 极限分数（理论最高）：theory_score（0x1F534）→ 自己算 → max_score（0xA0427）
+    // 极限分数（理论最高）：自己算（公式）→ theory_score（0x1F534）→ max_score（0x96A427）
     lastTh = (function () {
       var jcN = g.justice_crit | 0, juN = g.justice | 0;
       var atN = g.attack | 0, miN = g.miss | 0;
       var judged = jcN + juN + atN + miN;
       var nt = g.note_total | 0, th = 0;
       var ms = g.max_score | 0;
-      // 最优先：hook 直接抓到的当局理论最高值（SCORE− 那条写入，0x1F534）
+      // 公式优先（判定数够用时就是精确的），钩子只垫底
       var th2 = g.theory_score | 0;
-      if (th2 > 0 && th2 <= 1010000 && th2 >= (g.score | 0)) {
-        th = th2;
-      } else if (nt > 0 && judged <= nt) {
+      if (nt > 0 && judged <= nt) {
         th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
         if (th > 1010000) th = 1010000;
+      } else if (th2 > 0 && th2 <= 1010000 && th2 >= (g.score | 0)) {
+        th = th2;
       } else if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
         th = ms;
       } else {
@@ -4271,7 +4285,10 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     })();
     lastSnap = s;
     renderScore();
-    var cNow = g.combo | 0, mcNow = g.max_combo | 0;
+    var calcC = calcCombo(g);
+    // 连击本身可以不靠钩子：判定计数一变就知道这一次是命中还是 MISS
+    var cNow = calcC.combo || (g.combo | 0);
+    var mcNow = Math.max(calcC.max, g.max_combo | 0);
     setDigB($('combo'), cNow, 'sd cmb');
     // 追平最大连击 → 数字放大强调
     $('combo').classList.toggle('full', mcNow > 0 && cNow >= mcNow);
