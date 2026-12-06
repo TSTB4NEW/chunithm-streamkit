@@ -285,7 +285,11 @@ public:
         if (hook::BestScoreInstalled()) {
             uint32_t bs = hook::BestScore();
             if (musicId != best_music_id_) { best_music_id_ = musicId; best_sticky_ = 0; }
-            if (bs > 0 && bs <= 1010000) best_sticky_ = bs;
+            // 只认"像成绩"的值：真实 BEST 至少 5 位数，6 这种是抓错字段
+            if (bs >= 10000 && bs <= 1010000) {
+                if (bs != best_sticky_) L().Info("best_score captured: %u (music %u)", bs, musicId);
+                best_sticky_ = bs;
+            }
         }
         if (fields_[F_SCORE].use_hook && hook::Installed()) score = hook::Score();
         else ReadField(fields_[F_SCORE], score);

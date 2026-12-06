@@ -2583,7 +2583,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var nt = g.note_total | 0;
     if (nt <= 0) return 0;
     var v = 1.01 * (g.justice_crit | 0) + 1.0 * (g.justice | 0) + 0.5 * (g.attack | 0);
-    var s = Math.round(v / nt * 1000000);
+    var s = Math.floor(v / nt * 1000000);   // 游戏逐音符累加后截断，round 会多 1
     return s > 1010000 ? 1010000 : s;
   }
 
@@ -4285,7 +4285,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       // 公式优先（note_total 现在由曲库带入，对局中就有），钩子只兜底
       var th2 = g.theory_score | 0;
       if (nt > 0 && judged <= nt) {
-        th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
+        th = Math.floor((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
         if (th > 1010000) th = 1010000;
       } else if (th2 > 0 && th2 <= 1010000 && th2 >= (g.score | 0)) {
         th = th2;
