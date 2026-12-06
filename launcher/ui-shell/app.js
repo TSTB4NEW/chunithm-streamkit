@@ -3063,6 +3063,33 @@
     }).catch(function () {});
   }
 
+  /* 二次确认：改显示器前先说清楚会发生什么 */
+  function showDisplayConfirm(host, title, html, onOk) {
+    var old = document.getElementById('cskDmConfirm');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var box = document.createElement('div');
+    box.id = 'cskDmConfirm';
+    box.className = 'csk-consent';
+    box.style.zIndex = '60';
+    box.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:420px">' +
+        '<div class="cc-h">' + title + '</div>' +
+        '<div class="cc-body"><div class="cc-sec"><div class="cc-d" style="white-space:pre-line">' + html + '</div></div></div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-dc="no">取消</button>' +
+          '<button class="sm pri" data-dc="yes">确认</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', function (e) {
+      if (e.target === box) { box.parentNode.removeChild(box); return; }
+      var b = e.target.closest ? e.target.closest('[data-dc]') : null;
+      if (!b) return;
+      if (b.getAttribute('data-dc') === 'yes') { box.parentNode.removeChild(box); onOk(); }
+      else box.parentNode.removeChild(box);
+    });
+  }
+
   function openDisplayModal() {
     var old = document.getElementById('cskDisplayDlg');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -3075,13 +3102,19 @@
         var sel = (r[0] === t.w && r[1] === t.h) ? ' selected' : '';
         return '<option value="' + r.join('x') + '"' + sel + '>' + r[0] + '×' + r[1] + '</option>';
       }).join('');
+      var curTxt = d && d.current ? (d.current.width + '×' + d.current.height + ' @' + d.current.hz + 'Hz') : '未知';
       wrap.innerHTML =
         '<div class="cc-card" role="dialog" aria-modal="true">' +
           '<div class="cc-h">显示模式</div>' +
           '<div class="cc-body">' +
-            '<div class="cc-sec"><div class="cc-t">启动游戏时切到</div>' +
-              '<div class="cc-d"><select id="dmDlgRes" class="sb-in">' + opts + '</select> ' +
-              '<select id="dmDlgHz" class="sb-in" style="width:110px"></select></div></div>' +
+            '<div class="cc-sec"><div class="cc-d">当前主显示器：<b>' + curTxt + '</b></div></div>' +
+            '<div class="cc-sec">' +
+              '<div class="cc-t">启动游戏时切到</div>' +
+              '<div style="display:flex;gap:10px">' +
+                '<select id="dmDlgRes" class="sb-in" style="flex:1;min-width:0">' + opts + '</select>' +
+                '<select id="dmDlgHz" class="sb-in" style="flex:1;min-width:0"></select>' +
+              '</div>' +
+            '</div>' +
             '<div class="cc-sec"><div class="cc-t">自动切换</div>' +
               '<div class="cc-d"><label><input type="checkbox" id="dmDlgAuto"' + (t.auto === false ? '' : ' checked') + '> ' +
               '启动游戏前切到上面这套，退出后还原</label></div></div>' +
@@ -3128,21 +3161,29 @@
         var b = e.target.closest ? e.target.closest('[data-dd]') : null;
         if (!b) return;
         var act = b.getAttribute('data-dd');
-        if (act === 'restore') {
-          postJson('/api/display', { action: 'restore' }).then(function (r) {
-            toastMessage(r && r.ok ? '已恢复原模式' : ('恢复失败：' + ((r && r.msg) || '未知')));
-            paintDisplaySummary();
+        // 会真正改显示器/系统状态的两步：先确认（A2 规则：可逆但影响运行的改动要提示）
+        if (act === 'restore' || act === 'now') {
+          var t3 = curTarget();
+          var cur = d && d.current ? (d.current.width + '×' + d.current.height + ' @' + d.current.hz + 'Hz') : '未知';
+          var text = act === 'restore'
+            ? ('把主显示器恢复成启动器记录的原始模式。\n\n当前：' + cur)
+            : ('把主显示器从 <b>' + cur + '</b> 切到 <b>' + t3.w + '×' + t3.h + ' @' + t3.hz + 'Hz</b>。\n\n桌面会黑一下，几秒内回来；不满意可点「恢复原模式」。');
+          showDisplayConfirm(wrap, act === 'restore' ? '恢复原模式' : '切换显示模式', text, function () {
+            var payload = act === 'restore'
+              ? { action: 'restore' }
+              : { action: 'apply', w: t3.w, h: t3.h, hz: t3.hz };
+            postJson('/api/display', payload).then(function (r) {
+              if (r && r.ok) {
+                toastMessage(act === 'restore' ? '已恢复原模式' : ('已切到 ' + t3.w + '×' + t3.h + ' @' + t3.hz));
+              } else {
+                toastMessage((act === 'restore' ? '恢复失败：' : '切换失败：') + ((r && r.msg) || '未知'));
+              }
+              paintDisplaySummary();
+            });
           });
           return;
         }
         var t2 = curTarget();
-        if (act === 'now') {
-          postJson('/api/display', { action: 'apply', w: t2.w, h: t2.h, hz: t2.hz }).then(function (r) {
-            toastMessage(r && r.ok ? ('已切到 ' + t2.w + '×' + t2.h + ' @' + t2.hz) : ('切换失败：' + ((r && r.msg) || '未知')));
-            paintDisplaySummary();
-          });
-          return;
-        }
         postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz, auto: t2.auto }).then(function (r) {
           if (r && r.ok) {
             toastMessage('已保存：启动时切到 ' + t2.w + '×' + t2.h + ' @' + t2.hz + (t2.auto ? '' : '（不自动切）'));
