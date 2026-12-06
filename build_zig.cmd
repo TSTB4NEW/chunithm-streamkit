@@ -36,9 +36,7 @@ for %%f in (constants context dictionary transform platform) do (
     set "BROBJ=!BROBJ! build_zig\br_%%f.obj"
 )
 
-rem 每次构建生成时间戳头文件：main.cpp 一重编，插件自报的版本就变，
-rem 界面上「插件版本」和日志里的 plugin build 就能确认装的是哪一次编译
-> build_zig\build_stamp.h echo #define CSK_BUILD_STAMP "%DATE% %TIME%"
+rem build stamp is shown by the launcher (installed asi time + hash)
 
 echo == building ASI (x86) ==
 "%ZIGEXE%" c++ %CFLAGS% -shared -s -o build_zig\chunithm_streamkit.asi src\main.cpp src\app.cpp src\httpd.cpp src\hook.cpp %BROBJ% -lws2_32 -lpsapi -liphlpapi -ladvapi32
@@ -53,7 +51,7 @@ if not exist build_zig\web mkdir build_zig\web
 xcopy /y /q /e web\* build_zig\web\ >nul
 copy /y config\chunithm_streamkit.ini.example build_zig\chunithm_streamkit.ini.example >nul
 
-rem 启动器「安装 · 更新插件」是从 launcher\dist\plugin 取的；不铺过去就等于装旧的
+rem the launcher installs from launcher\dist\plugin, so keep it in sync
 if exist "launcher\dist\plugin" (
     copy /y build_zig\chunithm_streamkit.asi "launcher\dist\plugin\chunithm_streamkit.asi" >nul
     echo == synced to launcher\dist\plugin ==

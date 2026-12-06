@@ -186,16 +186,7 @@ static void WorkerThread() {
     App& app = App::Get();
     // 版本号带构建时间戳（build_zig.cmd 每次生成 build_stamp.h）：
     // 装完到底跑的是哪一次编译，看界面「插件版本」或日志 plugin build 就知道
-#if defined(__has_include)
-#  if __has_include("build_stamp.h")
-#    include "build_stamp.h"
-#  endif
-#endif
-#if defined(CSK_BUILD_STAMP)
-    app.version = std::string("0.1.0+") + CSK_BUILD_STAMP;
-#else
-    app.version = std::string("0.1.0+") + __DATE__ + " " + __TIME__;
-#endif
+    app.version = std::string("0.2.0");   // theory / score_cur / result_score 三个钩子上线
     L().Info("plugin build: %s", app.version.c_str());
     std::string dllDir = DllDir();
     BootTrace(("dllDir=" + dllDir).c_str());

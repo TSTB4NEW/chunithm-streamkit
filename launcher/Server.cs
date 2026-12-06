@@ -1619,6 +1619,8 @@ namespace StreamKit.Launcher
                     ["loader"] = loaderOk,
                     ["loader_hints"] = hintsArr,
                     ["plugin_up"] = diag != null,
+                    // 装的是哪一份 asi：时间 + 哈希前 12 位，用来确认"点了安装到底装没装新的"
+                    ["asi_installed"] = AsiInstalledInfo(),
                     // 插件自己报的钩子安装情况（/diag 的 hooks + hooks_ok），界面据此说"用的是 hook 还是推算"
                     ["hooks"] = CloneNode(diag?["hooks"]),
                     ["hooks_ok"] = CloneNode(diag?["hooks_ok"]),
@@ -1708,6 +1710,25 @@ namespace StreamKit.Launcher
         }
 
         /// <summary>JsonNode 不能同时挂在两棵树上，跨对象复用要重新解析一份。</summary>
+        /// <summary>游戏目录里那份 asi 的时间与哈希前 12 位（没装过就是 null）。</summary>
+        private static JsonObject AsiInstalledInfo()
+        {
+            try
+            {
+                var p = System.IO.Path.Combine(Paths.GameBin, "chunithm_streamkit.asi");
+                if (!File.Exists(p)) return null;
+                var fi = new FileInfo(p);
+                return new JsonObject
+                {
+                    ["path"] = p,
+                    ["bytes"] = fi.Length,
+                    ["mtime"] = new DateTimeOffset(fi.LastWriteTimeUtc).ToUnixTimeMilliseconds(),
+                    ["sha12"] = PluginInstall.Sha256Cached(p).Substring(0, 12)
+                };
+            }
+            catch { return null; }
+        }
+
         private static JsonNode CloneNode(JsonNode n)
         {
             if (n == null) return null;
