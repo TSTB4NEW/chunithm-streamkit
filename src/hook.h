@@ -105,6 +105,14 @@ uint32_t ResultScore();
 void ResetResultScore();
 constexpr uintptr_t kResultScoreWriteRva = 0x7FA06E;
 
+// —— 历史最佳分数（另一处写入，用来对照）——
+// chusanApp.exe + 0x6E0A4D:  89 91 58 02 00 00   mov [ecx+0x258], edx
+bool InstallBestScoreAlt();
+bool BestScoreAltInstalled();
+uint32_t BestScoreAlt();
+void ResetBestScoreAlt();
+constexpr uintptr_t kBestScoreAltWriteRva = 0x6E0A4D;
+
 // —— 判定探针（临时调试用）——
 // chusanApp.exe + 0x7B2D40:  56 57 8B 7C 24 0C    push esi / push edi / mov edi,[esp+0xC]
 // 判定统计更新函数的入口。探针记录「调用者返回地址 + 参数 + 调用者栈」，

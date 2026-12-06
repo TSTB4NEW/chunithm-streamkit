@@ -74,6 +74,7 @@ static const uint8_t kOrigMaxScore[6] = {0x89, 0x81, 0x8C, 0x01, 0x00, 0x00};
 static const uint8_t kOrigTheory[3] = {0x89, 0x57, 0x3C};
 static const uint8_t kOrigScoreCur[3] = {0x89, 0x4F, 0x38};
 static const uint8_t kOrigResult[6] = {0x89, 0x83, 0xFC, 0x02, 0x00, 0x00};
+static const uint8_t kOrigBestAlt[6] = {0x89, 0x91, 0x58, 0x02, 0x00, 0x00};
 
 // 历史最佳分数原始指令：mov [ecx+0x24C], edx（6 字节）
 static const uint8_t kOrigBestScore[6] = {0x89, 0x91, 0x4C, 0x02, 0x00, 0x00};
@@ -93,6 +94,7 @@ static bool g_bestscore_installed = false;
 static bool g_theory_installed = false;
 static bool g_scorecur_installed = false;
 static bool g_result_installed = false;
+static bool g_bestalt_installed = false;
 static volatile uint32_t g_result_score = 0;
 static volatile uint32_t g_score_cur = 0;
 static volatile uint32_t g_best_score = 0;
@@ -119,6 +121,8 @@ volatile uint32_t csk_hook_score_cur = 0;
 void* csk_hook_score_cur_back = nullptr;
 volatile uint32_t csk_hook_result = 0;
 void* csk_hook_result_back = nullptr;
+volatile uint32_t csk_hook_best_alt = 0;
+void* csk_hook_best_alt_back = nullptr;
 volatile uint32_t csk_hook_diff = 0;
 void* csk_hook_diff_back = nullptr;
 volatile uint32_t csk_hook_fl_main = 0;
@@ -198,6 +202,17 @@ extern "C" __attribute__((naked)) void csk_maxscore_stub() {
         "popal\n\t"
         "movl %eax, 0x18c(%ecx)\n\t"
         "jmp *csk_hook_max_score_back\n\t"
+    );
+}
+
+// 历史最佳（另一处）stub：捕获 edx，重放 mov [ecx+0x258], edx
+extern "C" __attribute__((naked)) void csk_bestalt_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl %edx, csk_hook_best_alt\n\t"
+        "popal\n\t"
+        "movl %edx, 0x258(%ecx)\n\t"
+        "jmp *csk_hook_best_alt_back\n\t"
     );
 }
 
@@ -602,6 +617,22 @@ bool ResultScoreInstalled() { return g_result_installed; }
 uint32_t ResultScore() { g_result_score = csk_hook_result; return g_result_score; }
 
 void ResetResultScore() { csk_hook_result = 0; g_result_score = 0; }
+
+
+bool InstallBestScoreAlt() {
+    if (g_bestalt_installed) return true;
+    g_bestalt_installed = InstallAt(kBestScoreAltWriteRva, kOrigBestAlt, sizeof(kOrigBestAlt),
+                                    (void*)&csk_bestalt_stub, &csk_hook_best_alt,
+                                    &csk_hook_best_alt_back);
+    HookLog("best_score_alt hook: %s", g_bestalt_installed ? "ok" : "fail");
+    return g_bestalt_installed;
+}
+
+bool BestScoreAltInstalled() { return g_bestalt_installed; }
+
+uint32_t BestScoreAlt() { return csk_hook_best_alt; }
+
+void ResetBestScoreAlt() { csk_hook_best_alt = 0; }
 
 } // namespace hook
 } // namespace csk

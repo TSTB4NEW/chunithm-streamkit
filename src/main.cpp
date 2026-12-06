@@ -362,6 +362,8 @@ static void WorkerThread() {
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
     bool wantResultHook = sbOn && parse_i32(ini.Get(profileName, "result.hook", "1"), 1) != 0;
     bool resultHookOk = wantResultHook ? hook::InstallResultScore() : false;
+    // 对照用：另一处写 [ecx+0x258] 的指令，先都装上，看谁是真 BEST
+    bool bestAltOk = sbOn && hook::InstallBestScoreAlt();
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
@@ -384,6 +386,7 @@ static void WorkerThread() {
     L().Info("theory hook: %s", theoryHookOk ? "installed" : (wantTheoryHook ? "failed" : "disabled"));
     L().Info("score_cur hook: %s", scoreCurHookOk ? "installed" : (wantScoreCurHook ? "failed" : "disabled"));
     L().Info("result_score hook: %s", resultHookOk ? "installed" : (wantResultHook ? "failed" : "disabled"));
+    L().Info("best_score_alt hook: %s", bestAltOk ? "installed" : "failed");
     L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
     // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
     app.hook_score = scoreCurHookOk;
@@ -690,6 +693,15 @@ static void WorkerThread() {
             local.plugin_version = app.version;
             local.db_size = (uint32_t)app.db.size();
             local.demo = false;
+            // 对照：另一处 BEST 写入抓到的值（>=10000 才记，避免刷屏）
+            {
+                static uint32_t lastAlt = 0;
+                uint32_t alt = hook::BestScoreAltInstalled() ? hook::BestScoreAlt() : 0;
+                if (alt != lastAlt && alt >= 10000 && alt <= 1010000) {
+                    lastAlt = alt;
+                    L().Info("best_alt captured: %u (music %u diff %d)", alt, local.music_id, local.difficulty);
+                }
+            }
             // 音符数：内存里读不到就用曲库补（c2s 里的 T_JUDGE_ALL），对局中也能拿到
             if (!local.note_total && local.music_id) {
                 if (const SongInfo* si = app.db.FindById(local.music_id)) {
