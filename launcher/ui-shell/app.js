@@ -1462,7 +1462,7 @@
   var INI_SWITCHES = [
     { sel: '#swCombo', keys: ['mate-2.50.combo.hook'] },
     // 这两个键可能压根没进 ini（插件侧有默认值），界面要按同一默认显示，别显示成关
-    { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'], dflt: '1' },
+    { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'], dflt: '0' },
     { sel: '#swTheory', keys: ['mate-2.50.theory.hook'], dflt: '0' },
     { sel: '[data-collect="music"]', keys: ['mate-2.50.music_id.hook'] },
     { sel: '[data-collect="diff"]', keys: ['mate-2.50.difficulty.hook'] },

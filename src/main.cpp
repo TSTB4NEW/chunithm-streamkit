@@ -357,7 +357,8 @@ static void WorkerThread() {
     // SCORE− 那条写入（0x1F534）：默认开，装不上自动退化成推算
     bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "0"), 0) != 0;
     bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
-    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "1"), 1) != 0;
+    // 0x1F528 这个 RVA 实测对不上（字节是 E9 xx xx xx xx，不是 mov），先默认关
+    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "0"), 0) != 0;
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
     bool wantResultHook = sbOn && parse_i32(ini.Get(profileName, "result.hook", "1"), 1) != 0;
     bool resultHookOk = wantResultHook ? hook::InstallResultScore() : false;
