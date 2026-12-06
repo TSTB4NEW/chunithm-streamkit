@@ -63,7 +63,10 @@ bool InstallBestScore();
 bool BestScoreInstalled();
 uint32_t BestScore();
 void ResetBestScore();
-constexpr uintptr_t kBestScoreWriteRva = 0x6E09D9;
+// 注意：指令本身在 0x6E09DA，不是 0x6E09D9。
+// 日志里 "bytes mismatch at 00AE09D9: 04 89 91 4C 02 00" 的那个 04 是上一条指令的尾巴，
+// 地址差一个字节就会一直装不上。
+constexpr uintptr_t kBestScoreWriteRva = 0x6E09DA;
 
 // —— 理论最高分 hook ——
 // chusanApp.exe + 0x96A427:  89 81 8C 01 00 00   mov [rcx+0x18C], eax
