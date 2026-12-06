@@ -339,12 +339,12 @@ static void WorkerThread() {
 
     // —— 分数/连击写入指令 inline hook（只捕获，不改变游戏逻辑）——
     // 是否安装由配置决定，方便出问题时一键关闭回退到「只读判定」
-    bool wantScoreHook = sbOn && parse_i32(ini.Get(profileName, "score.hook", "1"), 1) != 0;
+    // 0x7B2E5B 那条旧分数 hook 已废弃（抓的是指针不是分数）；分数走 0x1F528
     bool wantComboHook = sbOn && (parse_i32(ini.Get(profileName, "combo.hook", "0"), 0) != 0 ||
                                    parse_i32(ini.Get(profileName, "max_combo.hook", "0"), 0) != 0);
     bool wantSongHook = sbOn && parse_i32(ini.Get(profileName, "music_id.hook", "0"), 0) != 0;
     bool wantDiffHook = sbOn && parse_i32(ini.Get(profileName, "difficulty.hook", "0"), 0) != 0;
-    bool hookOk = wantScoreHook ? hook::Install() : false;
+    bool hookOk = false;   // 下面 score_cur 装好后回填
     bool comboHookOk = wantComboHook ? hook::InstallCombo() : false;
     bool songHookOk = wantSongHook ? hook::InstallSong() : false;
     bool diffHookOk = wantDiffHook ? hook::InstallDiff() : false;
@@ -353,7 +353,7 @@ static void WorkerThread() {
     // SCORE− 那条写入（0x1F534）：默认开，装不上自动退化成推算
     bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "0"), 0) != 0;
     bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
-    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "0"), 0) != 0;
+    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "1"), 1) != 0;
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
@@ -369,7 +369,7 @@ static void WorkerThread() {
                  "Game update may have changed bytes at RVA 0x7B2E1D; "
                  "see logs\\csk_hook.log for details.");
     }
-    L().Info("score hook: %s", hookOk ? "installed" : (wantScoreHook ? "failed" : "disabled"));
+    hookOk = scoreCurHookOk;   // 「分数」这一项现在就是 score_cur 的安装结果
     L().Info("combo hook: %s", comboHookOk ? "installed" : (wantComboHook ? "failed" : "disabled"));
     L().Info("song hook: %s", songHookOk ? "installed" : (wantSongHook ? "failed" : "disabled"));
     L().Info("diff hook: %s", diffHookOk ? "installed" : (wantDiffHook ? "failed" : "disabled"));
@@ -378,7 +378,7 @@ static void WorkerThread() {
     L().Info("score_cur hook: %s", scoreCurHookOk ? "installed" : (wantScoreCurHook ? "failed" : "disabled"));
     L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
     // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
-    app.hook_score = hookOk;
+    app.hook_score = scoreCurHookOk;
     app.hook_combo = comboHookOk;
     app.hook_song = songHookOk;
     app.hook_diff = diffHookOk;

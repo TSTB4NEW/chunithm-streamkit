@@ -60,7 +60,8 @@ void FlushEarlyLog() {
 }
 
 // 原始指令：mov [esi+0x2FC], edi
-static const uint8_t kOrig[6] = {0x89, 0xBE, 0xFC, 0x02, 0x00, 0x00};
+// 旧的 0x7B2E5B 分数 hook 已废弃：它抓的是 edi（对象指针），拿不到分数。
+// 现在分数统一从 0x1F528 的 score_cur 取。
 // max_combo 原始指令：mov [ebx+0xAC], eax
 static const uint8_t kOrigCombo[6] = {0x89, 0x83, 0xAC, 0x00, 0x00, 0x00};
 // 歌曲原始指令：mov [esi+0x60], eax ; call 0x449FA4（共 8 字节）
@@ -124,17 +125,6 @@ volatile uint32_t csk_probe_w = 0;
 uint32_t csk_probe_ring[256 * 128];
 void* csk_probe_back = nullptr;
 void* csk_probe_b_back = nullptr;
-}
-
-// 汇编 stub：保存现场 → 记录 edi → 还原 → 执行原指令 → 跳回
-extern "C" __attribute__((naked)) void csk_score_stub() {
-    __asm__ __volatile__(
-        "pushal\n\t"
-        "movl %edi, csk_hook_score\n\t"
-        "popal\n\t"
-        "movl %edi, 0x2fc(%esi)\n\t"
-        "jmp *csk_hook_back\n\t"
-    );
 }
 
 // max_combo stub：保存现场 → 记录 eax → 还原 → 执行原指令 → 跳回
@@ -273,23 +263,19 @@ static bool InstallAt(uintptr_t rva, const uint8_t* orig, size_t n,
     return true;
 }
 
-bool Install() {
-    if (g_installed) return true;
-    g_installed = InstallAt(kScoreWriteRva, kOrig, sizeof(kOrig),
-                            (void*)&csk_score_stub, &csk_hook_score, &csk_hook_back);
-    return g_installed;
-}
+// 兼容层：老接口现在指向 score_cur（0x1F528），不再打 0x7B2E5B 的补丁
+bool Install() { return InstallScoreCur(); }
 
-bool Installed() { return g_installed; }
+bool Installed() { return ScoreCurInstalled(); }
 
 uint32_t Score() {
-    g_score = csk_hook_score;
+    g_score = ScoreCur();
     return g_score;
 }
 
 void Reset() {
-    csk_hook_score = 0;
     g_score = 0;
+    ResetScoreCur();
 }
 
 bool InstallCombo() {

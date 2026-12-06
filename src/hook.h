@@ -53,8 +53,8 @@ uint32_t Diff();
 void ResetDiff();
 constexpr uintptr_t kDiffWriteRva = 0x8B76CF;
 
-// hook 目标
-constexpr uintptr_t kScoreWriteRva = 0x7B2E5B;
+// 0x7B2E5B 已废弃：那条指令写的是对象指针（edi），不是分数。
+// 分数改由 kScoreCurWriteRva（0x1F528）提供。
 
 // —— 选歌界面历史最佳分数 hook ——
 // chusanApp.exe + 0x6E09D9:  89 91 4C 02 00 00   mov [ecx+0x24C], edx
