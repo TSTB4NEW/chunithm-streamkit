@@ -182,7 +182,15 @@ namespace StreamKit.Launcher
             var bySection = new Dictionary<string, List<KeyValuePair<string, string>>>(StringComparer.Ordinal);
             foreach (var kv in missing)
             {
-                int dot = kv.Key.IndexOf('.');
+                // 段名本身带点（mate-2.50），不能按第一个点切：
+                // 取「已存在段名里最长的那个前缀」，都没有才退回最后一个点。
+                int dot = -1;
+                foreach (var s in sections)
+                {
+                    if (s.Name.Length <= (dot < 0 ? 0 : dot)) continue;
+                    if (kv.Key.StartsWith(s.Name + ".", StringComparison.Ordinal)) dot = s.Name.Length;
+                }
+                if (dot < 0) dot = kv.Key.LastIndexOf('.');
                 if (dot <= 0 || dot >= kv.Key.Length - 1)
                 {
                     Log.Write("ini save: skip bad key " + kv.Key);
