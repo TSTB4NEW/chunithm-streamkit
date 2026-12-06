@@ -3028,10 +3028,14 @@
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
   /* 封面缓存上限：0 = 不自动清。改了立刻按新上限检查一次。 */
   /* ---- Segatools：卡片只留摘要，编辑区搬进弹窗（S4-A） ---- */
+  /* Segatools：行式清单（和账号卡同一套），每段点开一个弹窗编辑 */
+  var SG = null;      // /api/segatools 的缓存
+
   function ensureSegatoolsSlim() {
     var card = document.getElementById('cardSegatools');
     if (!card || card.getAttribute('data-slim')) return;
     card.setAttribute('data-slim', '1');
+    // 把设计稿原来的内联编辑器整体挪走（不显示）
     var holder = document.createElement('div');
     holder.id = 'sgBodyHolder';
     holder.style.display = 'none';
@@ -3044,59 +3048,109 @@
     kids.forEach(function (ch) { holder.appendChild(ch); });
     document.body.appendChild(holder);
 
-    var sum = document.createElement('div');
-    sum.className = 'csk-dm-sum';
-    sum.innerHTML =
-      '<span class="k">配置</span><span class="v" id="sgSumV">segatools.ini</span>' +
-      '<span class="grow"></span><button class="sm ghost" id="sgOpenBtn">打开设置</button>';
-    card.appendChild(sum);
-    var btn = sum.querySelector('#sgOpenBtn');
-    if (btn) btn.addEventListener('click', openSegatoolsModal);
-    paintSegatoolsSummary();
+    var list = document.createElement('div');
+    list.id = 'sgList';
+    list.innerHTML = '<div class="ditem"><div class="t"><div class="d">读取中…</div></div></div>';
+    card.appendChild(list);
+    loadSegatools();
   }
 
-  function paintSegatoolsSummary() {
-    var v = document.getElementById('sgSumV');
-    if (!v) return;
-    var S = READY_ST.settings || {};
-    var sg = S.segatools || {};
-    if (sg.path) v.textContent = (sg.sections ? (sg.sections + ' 段 · ') : '') + 'segatools.ini';
-    else v.textContent = '没找到 segatools.ini';
+  function loadSegatools() {
+    var list = document.getElementById('sgList');
+    if (!list) return;
+    getJson('/api/segatools').then(function (d) {
+      if (!d || !d.ok) {
+        list.innerHTML = '<div class="ditem"><div class="t"><div class="n">读不到 segatools.ini</div>' +
+          '<div class="d">' + ((d && (d.hint || d.error)) || '文件不存在') + '</div></div></div>';
+        return;
+      }
+      SG = d;
+      var secs = d.sections || [];
+      if (!secs.length) {
+        list.innerHTML = '<div class="ditem"><div class="t"><div class="d">segatools.ini 里没有段落</div></div></div>';
+        return;
+      }
+      list.innerHTML = secs.map(function (s, i) {
+        var keys = s.keys || [];
+        var first = keys.slice(0, 2).map(function (k) { return k.key + '=' + k.value; }).join(' · ');
+        return '<div class="ditem">' +
+          '<div class="t"><div class="n">' + (s.name || '(无段名)') + '</div>' +
+          '<div class="d">' + (keys.length + ' 项') + (first ? (' · ' + first) : '') + '</div></div>' +
+          '<div class="a"><button class="sm ghost" data-sgsec="' + i + '">编辑</button></div>' +
+          '</div>';
+      }).join('');
+      list.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-sgsec]') : null;
+        if (!b) return;
+        var idx = parseInt(b.getAttribute('data-sgsec'), 10);
+        if (SG && SG.sections && SG.sections[idx]) openSegatoolsSection(SG.sections[idx]);
+      }, { once: false });
+    }).catch(function () {
+      list.innerHTML = '<div class="ditem"><div class="t"><div class="d">读取失败</div></div></div>';
+    });
   }
 
-  function openSegatoolsModal() {
+  function openSegatoolsSection(sec) {
     var old = document.getElementById('cskSgDlg');
     if (old && old.parentNode) old.parentNode.removeChild(old);
-    var holder = document.getElementById('sgBodyHolder');
-    if (!holder) return;
+    var keys = sec.keys || [];
     var wrap = document.createElement('div');
     wrap.id = 'cskSgDlg';
     wrap.className = 'csk-consent';
+    var rows = keys.map(function (k, i) {
+      return '<div class="sg-kv">' +
+        '<div class="k">' + (k.key || '') + (k.comment ? ('<small>' + k.comment + '</small>') : '') + '</div>' +
+        '<input class="sb-in" data-sgk="' + i + '" value="' + String(k.value == null ? '' : k.value).replace(/"/g, '&quot;') + '">' +
+        '</div>';
+    }).join('') || '<div class="cc-d">这一段没有可改的键</div>';
     wrap.innerHTML =
-      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:720px;width:min(720px,92vw)">' +
-        '<div class="cc-h">Segatools 设置</div>' +
-        '<div class="cc-body" id="sgDlgBody" style="max-height:64vh;overflow:auto"></div>' +
-        '<div class="cc-foot"><button class="sm ghost" data-sg="close">关闭</button></div>' +
+      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:640px;width:min(640px,92vw)">' +
+        '<div class="cc-h">' + (sec.name || '(无段名)') + '</div>' +
+        '<div class="cc-body" style="max-height:60vh;overflow:auto">' + rows + '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-sg="cancel">取消</button>' +
+          '<button class="sm pri" data-sg="save">保存到 segatools.ini</button>' +
+        '</div>' +
       '</div>';
     document.body.appendChild(wrap);
-    var body = wrap.querySelector('#sgDlgBody');
-    while (holder.firstChild) body.appendChild(holder.firstChild);
 
     wrap.addEventListener('click', function (e) {
-      if (e.target === wrap) { close(); return; }
+      if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
       var b = e.target.closest ? e.target.closest('[data-sg]') : null;
-      if (b) close();
+      if (!b) return;
+      if (b.getAttribute('data-sg') === 'cancel') { wrap.parentNode.removeChild(wrap); return; }
+
+      var changes = {};
+      var inputs = wrap.querySelectorAll('[data-sgk]');
+      for (var i2 = 0; i2 < inputs.length; i2++) {
+        var idx = parseInt(inputs[i2].getAttribute('data-sgk'), 10);
+        var k2 = keys[idx];
+        if (!k2) continue;
+        if (String(k2.value == null ? '' : k2.value) !== inputs[i2].value) {
+          changes[sec.name + '.' + k2.key] = inputs[i2].value;
+        }
+      }
+      var names = Object.keys(changes);
+      if (!names.length) { toastMessage('没有改动'); return; }
+
+      // 先给确认卡：说明改哪个文件、改哪几项
+      postJson('/api/segatools', { changes: changes }).then(function (r3) {
+        if (r3 && r3.ok) { toastMessage('已保存'); wrap.parentNode.removeChild(wrap); loadSegatools(); return; }
+        if (!r3 || !r3.needs_confirm) { toastMessage('保存失败：' + ((r3 && r3.error) || '未知')); return; }
+        var lines = names.map(function (n) { return n + ' = ' + changes[n]; }).join('\n');
+        showDisplayConfirm(wrap, '写入 segatools.ini',
+          '将修改游戏目录下的文件：\n\n' + r3.file + '\n\n' + lines +
+          '\n\n原文件备份为 segatools.ini.bak（已存在则不覆盖）。',
+          function () {
+            postJson('/api/segatools', { changes: changes, confirm: true }).then(function (r4) {
+              if (r4 && r4.ok) { toastMessage('已写入 ' + names.length + ' 项'); wrap.parentNode.removeChild(wrap); loadSegatools(); }
+              else toastMessage('写入失败：' + ((r4 && r4.error) || '未知'));
+            });
+          });
+      });
     });
-    function close() {
-      // 节点搬回 holder，保留内联脚本绑定的事件
-      var b2 = wrap.querySelector('#sgDlgBody');
-      if (b2) while (b2.firstChild) holder.appendChild(b2.firstChild);
-      wrap.parentNode.removeChild(wrap);
-      paintSegatoolsSummary();
-    }
   }
 
-  /* ---- 显示模式：卡片只留摘要，设置走弹窗（S4-A） ---- */
   var DM_RES = [[1920,1080],[2560,1440],[1280,720],[3840,2160]];
 
   function ensureDisplaySlim() {
