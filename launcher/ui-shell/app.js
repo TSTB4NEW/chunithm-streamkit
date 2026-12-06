@@ -1461,8 +1461,9 @@
   // 计分板页那几个开关有真 ini 键（[mate-2.50] 的 xxx.hook）
   var INI_SWITCHES = [
     { sel: '#swCombo', keys: ['mate-2.50.combo.hook'] },
-    { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'] },
-    { sel: '#swTheory', keys: ['mate-2.50.theory.hook'] },
+    // 这两个键可能压根没进 ini（插件侧有默认值），界面要按同一默认显示，别显示成关
+    { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'], dflt: '1' },
+    { sel: '#swTheory', keys: ['mate-2.50.theory.hook'], dflt: '0' },
     { sel: '[data-collect="music"]', keys: ['mate-2.50.music_id.hook'] },
     { sel: '[data-collect="diff"]', keys: ['mate-2.50.difficulty.hook'] },
     { sel: '#swFastLate', keys: ['feature.fastlate'] },
@@ -1476,7 +1477,9 @@
       var el = document.querySelector(m.sel);
       if (!el) return;
       mapped[m.sel] = 1;
-      el.classList.toggle('on', iniVal(cfg, m.keys[0]) === '1');
+      var raw = iniVal(cfg, m.keys[0]);
+      if ((raw === '' || raw === null) && m.dflt !== undefined) raw = m.dflt;
+      el.classList.toggle('on', raw === '1');
       el.title = m.keys[0] + ' = ' + (el.classList.contains('on') ? '1' : '0');
     });
     FEATURE_MAP.forEach(function (m) { mapped[m.id ? '#' + m.id : m.wrap] = 1; });

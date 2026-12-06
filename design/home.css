@@ -749,8 +749,6 @@
 
 /* 卡片分组容器：总开关关闭后整组变灰不可点；有从属缩进 */
 .cg{display:block;margin:0 0 6px 10px;padding-left:10px;border-left:2px solid #eef0f3}
-/* .cg 里面的 subcfg 不要再往外顶：它和同级 .srow 必须对齐（计分方式 vs SCORE 钩子） */
-.cg > .subcfg{padding-left:0}
 .cg.locked{opacity:.45;pointer-events:none}
 .cg .srow{min-height:44px;padding:2px 0;border-bottom-color:#f4f5f7}
 .cg .srow .n{font-size:13px}
