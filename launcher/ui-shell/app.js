@@ -2859,6 +2859,10 @@
         openSongBrowser();
         return;
       }
+      if (act.importBest) {
+        openBestImport();
+        return;
+      }
       if (act.sync) {
         cskConfirm({
           title: '从游戏目录重建曲库',
@@ -2900,6 +2904,39 @@
 
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
+  /* 导入成绩：文件是整份的，没有"挑几首"；只回答"这份有多少 / 现在有多少 / 覆盖到哪"。 */
+  function openBestImport() {
+    toastMessage('正在选成绩文件…');
+    postJson('/api/best/import', {}).then(function (d) {
+      if (!d) { toastMessage('没有响应'); return; }
+      if (d.canceled) return;
+      if (!d.ok && !d.needs_confirm) { toastMessage(d.error || '导入失败'); return; }
+      cskConfirm({
+        title: '导入成绩（覆盖当前这张卡）',
+        okLabel: '导入并覆盖',
+        sections: [
+          { t: '选的文件', html: '<code>' + esc(d.file) + '</code>' },
+          { t: '里面有', html: (d.items | 0) + ' 条成绩，覆盖 ' + (d.songs | 0) + ' 首' },
+          { t: '现在这份', html: (d.current_items | 0) + ' 条' },
+          { t: '会写到', html: '<code>' + esc(d.target) + '</code>' +
+              (d.card_target ? ('<br>以及这张卡自己的存档：<code>' + esc(d.card_target) + '</code>' +
+                (d.card_masked ? '（' + esc(d.card_masked) + '）' : '')) : '') },
+          { t: '还原', html: '旧的会留成 <code>best.json.bak-时间戳</code>，想退就把它覆盖回去。' }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/best/import', { path: d.file, confirm: true }).then(function (r) {
+          if (r && r.ok) {
+            toastMessage('成绩已导入：' + (r.items | 0) + ' 条 / ' + (r.songs | 0) + ' 首');
+            refreshReady();
+          } else {
+            toastMessage('导入失败：' + ((r && r.error) || '未知'));
+          }
+        });
+      });
+    });
+  }
+
   function openSongBrowser() {
     var old = document.getElementById('cskSongs');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -3348,7 +3385,8 @@
           bestF.exists === true,
           '你从私服导出的最好成绩，叠层的 Best / 评级靠它显示。' +
             '来源：tools/export_to_best.py 导出的 best.json。' + when(bestF),
-          bestF.exists ? dataAct('打开位置', { open: bestF.path }) : '') +
+          dataAct('导入', { importBest: true }) +
+            (bestF.exists ? dataAct('打开位置', { open: bestF.path }) : '')) +
         drow('本机记录',
           playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
           playsF.exists === true,

@@ -1246,6 +1246,8 @@ namespace StreamKit.Launcher
                 case "gamebin": GameBinEndpoint(ctx); return;
                 case "pick-folder": PickFolderEndpoint(ctx); return;
                 case "card": CardEndpoint(ctx); return;
+                case "pick-file": PickFileEndpoint(ctx); return;
+                case "best/import": BestImportEndpoint(ctx); return;
                 case "card/save": CardSaveEndpoint(ctx); return;
                 case "card/delete": CardDeleteEndpoint(ctx); return;
                 case "card/switch": CardSwitchEndpoint(ctx); return;
@@ -1997,6 +1999,192 @@ namespace StreamKit.Launcher
                         ["backup"] = backup,
                         ["scores"] = scoreMove,
                         ["restart"] = "下次启动游戏生效"
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
+
+        /// <summary>弹系统「选择文件」对话框（导入成绩用）。</summary>
+        private void PickFileEndpoint(HttpListenerContext ctx)
+        {
+            string picked = null;
+            try
+            {
+                var form = System.Windows.Forms.Application.OpenForms.Count > 0
+                    ? System.Windows.Forms.Application.OpenForms[0] : null;
+                if (form == null)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "窗口还没建好，稍后再试" });
+                    return;
+                }
+                form.Invoke((Action)(() =>
+                {
+                    using (var dlg = new System.Windows.Forms.OpenFileDialog())
+                    {
+                        dlg.Title = "选成绩文件（best.json）";
+                        dlg.Filter = "成绩文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                        dlg.CheckFileExists = true;
+                        if (dlg.ShowDialog(form) == System.Windows.Forms.DialogResult.OK)
+                            picked = dlg.FileName;
+                    }
+                }));
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                return;
+            }
+            if (string.IsNullOrEmpty(picked))
+            {
+                TryJson(ctx, 200, new JsonObject { ["ok"] = false, ["canceled"] = true });
+                return;
+            }
+            TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["path"] = picked });
+        }
+
+        /// <summary>
+        /// 导入成绩。文件是整份的，没有"挑几首"这回事：
+        /// 不带 path 就弹选择框；带 path 没 confirm 只回计划；confirm 才备份并覆盖。
+        /// 落地两处：当前激活的 web\\best.json（插件读它）+ data\\cards\\&lt;当前卡号&gt;\\best.json。
+        /// </summary>
+        private void BestImportEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var src = (body["path"]?.ToString() ?? "").Trim().Trim('"');
+                bool confirm = false;
+                try { if (body["confirm"] != null) confirm = body["confirm"].GetValue<bool>(); } catch { }
+
+                if (src.Length == 0)
+                {
+                    string picked = null;
+                    try
+                    {
+                        var form = System.Windows.Forms.Application.OpenForms.Count > 0
+                            ? System.Windows.Forms.Application.OpenForms[0] : null;
+                        if (form == null)
+                        {
+                            TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "窗口还没建好，稍后再试" });
+                            return;
+                        }
+                        form.Invoke((Action)(() =>
+                        {
+                            using (var dlg = new System.Windows.Forms.OpenFileDialog())
+                            {
+                                dlg.Title = "选成绩文件（best.json）";
+                                dlg.Filter = "成绩文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                                dlg.CheckFileExists = true;
+                                if (dlg.ShowDialog(form) == System.Windows.Forms.DialogResult.OK)
+                                    picked = dlg.FileName;
+                            }
+                        }));
+                    }
+                    catch (Exception e)
+                    {
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(picked))
+                    {
+                        TryJson(ctx, 200, new JsonObject { ["ok"] = false, ["canceled"] = true });
+                        return;
+                    }
+                    src = picked;
+                }
+
+                if (!File.Exists(src))
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "找不到这个文件" });
+                    return;
+                }
+
+                int items = 0;
+                var songIds = new HashSet<string>();
+                try
+                {
+                    if (!(JsonNode.Parse(File.ReadAllText(src)) is JsonObject jo))
+                    {
+                        TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "这不是 best.json 的格式（顶层应是对象）" });
+                        return;
+                    }
+                    items = jo.Count;
+                    foreach (var kv in jo)
+                    {
+                        var k = kv.Key ?? "";
+                        var bar = k.IndexOf('_');
+                        songIds.Add(bar > 0 ? k.Substring(0, bar) : k);
+                    }
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "解析失败：" + e.Message });
+                    return;
+                }
+                if (items == 0)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "文件里没有成绩条目" });
+                    return;
+                }
+
+                var web = System.IO.Path.Combine(Paths.PluginDataDir, "web");
+                var active = System.IO.Path.Combine(web, "best.json");
+                var card = ReadCurrentCard();
+                var cardFile = IsValidCard(card) ? System.IO.Path.Combine(CardsDir, card, "best.json") : null;
+
+                int current = 0;
+                if (File.Exists(active))
+                {
+                    try
+                    {
+                        if (JsonNode.Parse(File.ReadAllText(active)) is JsonObject cur) current = cur.Count;
+                    }
+                    catch { }
+                }
+
+                if (!confirm)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["file"] = src,
+                        ["items"] = items,
+                        ["songs"] = songIds.Count,
+                        ["current_items"] = current,
+                        ["target"] = active,
+                        ["card_target"] = cardFile ?? "",
+                        ["card_masked"] = card.Length > 0 ? MaskCard(card) : ""
+                    });
+                    return;
+                }
+
+                string backup = null;
+                try
+                {
+                    Directory.CreateDirectory(web);
+                    if (File.Exists(active))
+                    {
+                        backup = active + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        File.Copy(active, backup, true);
+                    }
+                    File.Copy(src, active, true);
+                    if (!string.IsNullOrEmpty(cardFile))
+                    {
+                        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cardFile));
+                        File.Copy(src, cardFile, true);
+                    }
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["items"] = items,
+                        ["songs"] = songIds.Count,
+                        ["path"] = active,
+                        ["card_target"] = cardFile ?? "",
+                        ["backup"] = backup
                     });
                 }
                 catch (Exception e)

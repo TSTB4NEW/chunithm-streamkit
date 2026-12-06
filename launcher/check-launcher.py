@@ -315,6 +315,9 @@ def main():
             scode, _s = post(port, "/api/card/switch", {"card": "0" * 20})
             okd("换卡号不确认会被挡", scode == 409, "code=%s" % scode)
 
+        bcode, _b = post(port, "/api/best/import", {"path": "Z:/nope.json"})
+        ok("导入成绩：文件不存在会被挡", bcode == 400, "code=%s" % bcode)
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 
