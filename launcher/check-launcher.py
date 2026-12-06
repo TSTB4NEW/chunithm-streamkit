@@ -315,6 +315,11 @@ def main():
             scode, _s = post(port, "/api/card/switch", {"card": "0" * 20})
             okd("换卡号不确认会被挡", scode == 409, "code=%s" % scode)
 
+        cacheRow = [d for d in (st.get("dirs") or []) if d.get("name") == "cache"]
+        okd("settings 里 cache 行带上限", bool(cacheRow) and isinstance(cacheRow[0].get("limit_mb"), int),
+            str(cacheRow)[:120])
+        lcode, _l = post(port, "/api/cache/limit", {"mb": -5})
+        ok("缓存上限不接受负数", lcode == 400, "code=%s" % lcode)
         pcode, _p = post(port, "/api/data/purge", {"target": "../../etc"})
         ok("清理只认 cache / logs", pcode == 400, "code=%s" % pcode)
         bcode, _b = post(port, "/api/best/import", {"path": "Z:/nope.json"})

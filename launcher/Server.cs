@@ -1248,6 +1248,7 @@ namespace StreamKit.Launcher
                 case "card": CardEndpoint(ctx); return;
                 case "pick-file": PickFileEndpoint(ctx); return;
                 case "data/purge": DataPurgeEndpoint(ctx); return;
+                case "cache/limit": CacheLimitEndpoint(ctx); return;
                 case "best/import": BestImportEndpoint(ctx); return;
                 case "card/save": CardSaveEndpoint(ctx); return;
                 case "card/delete": CardDeleteEndpoint(ctx); return;
@@ -1503,6 +1504,7 @@ namespace StreamKit.Launcher
                     else if (nm.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) row["entries"] = CountJsonEntries(p);
                 }
                 AddDirRow(dirs, "cache", System.IO.Path.Combine(dataDir, "cache"));
+                Task.Run(() => EnsureCacheTrimmed());
                 AddDirRow(dirs, "web", webDir);
                 AddDirRow(dirs, "logs", System.IO.Path.Combine(dataDir, "logs"));
             }
@@ -1697,7 +1699,7 @@ namespace StreamKit.Launcher
                     lock (DirGate) DirCache[path] = (now, bytes, count, capped);
                 }
             }
-            into.Add(new JsonObject
+            var rowObj = new JsonObject
             {
                 ["name"] = name,
                 ["path"] = path ?? "",
@@ -1705,7 +1707,9 @@ namespace StreamKit.Launcher
                 ["bytes"] = bytes,
                 ["count"] = count,
                 ["capped"] = capped
-            });
+            };
+            if (name == "cache") rowObj["limit_mb"] = CacheLimitMb;
+            into.Add(rowObj);
         }
 
         /// <summary>
@@ -2192,6 +2196,80 @@ namespace StreamKit.Launcher
                 {
                     TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
                 }
+            });
+        }
+
+        // ---------------- 封面缓存上限 ----------------
+        private static long _cacheTrimAt = long.MinValue;
+
+        internal static int CacheLimitMb
+        {
+            get
+            {
+                var raw = Paths.StateGet("cache_limit_mb");
+                int mb;
+                if (!int.TryParse(raw, out mb)) mb = 200;      // 默认 200 MB
+                if (mb < 0) mb = 0;
+                if (mb > 100000) mb = 100000;
+                return mb;
+            }
+        }
+
+        /// <summary>
+        /// 超过上限就按"最久没动过"的顺序删到 90%。只在后台跑，30 分钟最多一次。
+        /// 上限设 0 表示不自动清。删的是可再生的封面缓存，不碰别的。
+        /// </summary>
+        private static void EnsureCacheTrimmed(bool force = false)
+        {
+            long now = Environment.TickCount64;
+            if (!force && _cacheTrimAt != long.MinValue && now - _cacheTrimAt < 30L * 60 * 1000) return;
+            _cacheTrimAt = now;
+            try
+            {
+                var limit = CacheLimitMb;
+                if (limit <= 0) return;
+                var dir = System.IO.Path.Combine(Paths.PluginDataDir, "cache");
+                if (!Directory.Exists(dir)) return;
+                long cap = (long)limit * 1024 * 1024;
+                long target = (long)(cap * 0.9);
+
+                var files = new List<FileInfo>();
+                long total = 0;
+                foreach (var f in new DirectoryInfo(dir).GetFiles("*", SearchOption.AllDirectories))
+                {
+                    files.Add(f);
+                    total += f.Length;
+                }
+                if (total <= cap) return;
+
+                files.Sort((a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
+                int deleted = 0;
+                foreach (var f in files)
+                {
+                    if (total <= target) break;
+                    try { total -= f.Length; f.Delete(); deleted++; } catch { }
+                }
+                lock (DirGate) DirCache.Remove(dir);
+                Log.T("cache trimmed: limit=" + limit + "MB deleted=" + deleted + " leftKB=" + (total / 1024));
+            }
+            catch { }
+        }
+
+        /// <summary>设置上限（MB）。只写启动器状态，不碰文件；0 = 不自动清。</summary>
+        private void CacheLimitEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                int mb;
+                if (!int.TryParse(body["mb"]?.ToString() ?? "", out mb) || mb < 0 || mb > 100000)
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "上限要是 0~100000 之间的整数（MB）" });
+                    return;
+                }
+                Paths.StateSet("cache_limit_mb", mb.ToString());
+                _cacheTrimAt = long.MinValue;
+                Task.Run(() => EnsureCacheTrimmed(true));
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["limit_mb"] = mb });
             });
         }
 

@@ -7,8 +7,8 @@ function dbg(t) {
 }
 setTimeout(function () {
   var btns = [].slice.call(document.querySelectorAll('[data-dact]'));
-  var b = btns.filter(function (x) { return (x.textContent || '').trim() === '清理'; })[0];
-  dbg('btn=' + (b ? 1 : 0) + ' total=' + btns.length);
-  if (b) { try { b.click(); } catch (e) { dbg('err ' + e.message); } }
-  setTimeout(function () { dbg('confirm=' + (document.getElementById('cskConsent') ? 1 : 0)); }, 1800);
+  var b = btns.filter(function (x) { return (x.textContent || '').trim() === '上限'; })[0];
+  dbg('btn=' + (b ? 1 : 0));
+  if (b) b.click();
+  setTimeout(function () { dbg('dlg=' + (document.getElementById('cskCacheLimit') ? 1 : 0)); }, 800);
 }, 2600);

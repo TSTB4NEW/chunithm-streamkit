@@ -2859,6 +2859,10 @@
         openSongBrowser();
         return;
       }
+      if (act.cacheLimit) {
+        openCacheLimit();
+        return;
+      }
       if (act.purge) {
         purgeData(act.purge);
         return;
@@ -2908,6 +2912,54 @@
 
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
+  /* 封面缓存上限：0 = 不自动清。改了立刻按新上限检查一次。 */
+  function openCacheLimit() {
+    var cur = 200;
+    try {
+      var st = (READY_ST.settings || {}).dirs || [];
+      for (var i = 0; i < st.length; i++) if (st[i].name === 'cache') cur = st[i].limit_mb | 0;
+    } catch (e) {}
+    var old = document.getElementById('cskCacheLimit');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'cskCacheLimit';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h">封面缓存上限</div>' +
+        '<div class="cc-body">' +
+          '<div class="cc-sec"><div class="cc-t">上限（MB）</div>' +
+            '<div class="cc-d"><input id="clMb" class="sb-in" inputmode="numeric" value="' + cur + '"></div></div>' +
+          '<div class="cc-sec"><div class="cc-d">超过这个大小，启动器会在后台按"最久没动过"删到 90%。' +
+            '填 <b>0</b> 表示不自动清。</div></div>' +
+        '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-cl="cancel">取消</button>' +
+          '<button class="sm pri" data-cl="ok">保存</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var inp = document.getElementById('clMb');
+    if (inp) { inp.focus(); inp.select(); }
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
+      var b = e.target.closest ? e.target.closest('[data-cl]') : null;
+      if (!b) return;
+      if (b.getAttribute('data-cl') === 'cancel') { wrap.parentNode.removeChild(wrap); return; }
+      var mb = parseInt((document.getElementById('clMb') || {}).value, 10);
+      if (isNaN(mb) || mb < 0) { toastMessage('填个 0 或正整数'); return; }
+      postJson('/api/cache/limit', { mb: mb }).then(function (d) {
+        if (d && d.ok) {
+          toastMessage('上限已设为 ' + (mb > 0 ? (mb + ' MB') : '不限'));
+          wrap.parentNode.removeChild(wrap);
+          refreshReady();
+        } else {
+          toastMessage('保存失败：' + ((d && d.error) || '未知'));
+        }
+      });
+    });
+  }
+
   /* 清理可再生数据：先问"删多少"，确认了才动。只删文件，不删目录。 */
   function purgeData(target) {
     var label = target === 'cache' ? '封面缓存' : '日志';
@@ -3399,11 +3451,14 @@
             '来源：落雪 lxns（maimai.lxns.net），本地那份随安装铺，在线那份游戏运行时每 6 小时同步。' +
             (acF.exists ? ('上次 ' + fmtTime(acF.mtime)) : '还没同步过')) +
         drow('封面缓存',
-          cache.exists ? ((cache.count | 0) + ' 个文件') : '没有缓存',
+          (cache.exists ? ((cache.count | 0) + ' 个文件 · ' + fmtBytes(cache.bytes)) : '没有缓存') +
+            ' ／ 上限 ' + ((cache.limit_mb | 0) > 0 ? ((cache.limit_mb | 0) + ' MB') : '不限'),
           cache.exists === true,
-          '歌曲封面的本地副本，叠层靠它快速显示。' +
-            '来源：看过的封面自动存下来，不是下载的整包。可随便删，会重新下。',
-          cache.exists ? dataAct('清理', { purge: 'cache' }) : '');
+          '歌曲封面的本地副本，叠层靠它快速显示。来源：看过的封面自动存下来，不是下载的整包。' +
+            '超过上限会自动删最久没动过的；也可以手动清。',
+          dataAct('打开位置', { open: cache.path }) +
+            dataAct('上限', { cacheLimit: true }) +
+            (cache.exists ? dataAct('清理', { purge: 'cache' }) : ''));
     }
     var where = document.getElementById('dcWhere');
     if (where) where.textContent = (S.paths || {}).data ? ('以上都在 ' + S.paths.data) : '';
