@@ -49,5 +49,11 @@ if not exist build_zig\web mkdir build_zig\web
 xcopy /y /q /e web\* build_zig\web\ >nul
 copy /y config\chunithm_streamkit.ini.example build_zig\chunithm_streamkit.ini.example >nul
 
+rem 启动器「安装 · 更新插件」是从 launcher\dist\plugin 取的；不铺过去就等于装旧的
+if exist "launcher\dist\plugin" (
+    copy /y build_zig\chunithm_streamkit.asi "launcher\dist\plugin\chunithm_streamkit.asi" >nul
+    echo == synced to launcher\dist\plugin ==
+)
+
 echo.
 echo done: build_zig\chunithm_streamkit.asi
