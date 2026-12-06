@@ -1792,7 +1792,10 @@ namespace StreamKit.Launcher
                     ["name"] = o["name"]?.ToString() ?? "",
                     ["masked"] = MaskCard(card),
                     ["is_current"] = card.Length > 0 && card == cur,
-                    ["valid"] = IsValidCard(card)
+                    ["valid"] = IsValidCard(card),
+                    // 这张卡在本地有没有自己的成绩文件
+                    ["has_scores"] = IsValidCard(card) &&
+                        File.Exists(System.IO.Path.Combine(CardsDir, card, "best.json"))
                 });
             }
             TryJson(ctx, 200, new JsonObject
@@ -1956,11 +1959,43 @@ namespace StreamKit.Launcher
                     }
                     File.WriteAllText(AimePath, card);
                     GameDir.Note(AimePath, "card switch " + MaskCard(from) + " -> " + MaskCard(card));
+
+                    // 成绩跟着卡号走：先把当前激活的成绩收进上一张卡的目录，
+                    // 再把目标卡的成绩激活出来。全程只复制，不删任何东西。
+                    var scoreMove = new JsonObject();
+                    try
+                    {
+                        var web = System.IO.Path.Combine(Paths.PluginDataDir, "web");
+                        foreach (var name in new[] { "best.json", "plays.json" })
+                        {
+                            var active = System.IO.Path.Combine(web, name);
+                            if (!File.Exists(active)) continue;
+                            if (from.Length == 20)
+                            {
+                                var oldDir = System.IO.Path.Combine(CardsDir, from);
+                                Directory.CreateDirectory(oldDir);
+                                File.Copy(active, System.IO.Path.Combine(oldDir, name), true);
+                            }
+                            var newSrc = System.IO.Path.Combine(CardsDir, card, name);
+                            if (File.Exists(newSrc))
+                            {
+                                File.Copy(newSrc, active, true);
+                                scoreMove[name] = "activated";
+                            }
+                            else
+                            {
+                                scoreMove[name] = "missing";
+                            }
+                        }
+                    }
+                    catch (Exception se) { scoreMove["error"] = se.Message; }
+
                     TryJson(ctx, 200, new JsonObject
                     {
                         ["ok"] = true,
                         ["masked"] = MaskCard(card),
                         ["backup"] = backup,
+                        ["scores"] = scoreMove,
                         ["restart"] = "下次启动游戏生效"
                     });
                 }

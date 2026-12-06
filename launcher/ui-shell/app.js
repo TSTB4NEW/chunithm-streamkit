@@ -3080,7 +3080,8 @@
       html += cardRow(p.name || '（未命名）',
         p.masked,
         p.is_current ? true : null,
-        p.is_current ? '当前正在用这张' : (p.valid ? '预设' : '卡号无效'),
+        p.is_current ? '当前正在用这张'
+          : (p.valid ? (p.has_scores ? '有成绩存档' : '还没有成绩存档') : '卡号无效'),
         (p.is_current ? '' : '<button class="sm ghost" data-card="switch" data-id="' + esc(p.id) + '">切换</button>') +
           '<button class="sm ghost" data-card="edit" data-id="' + esc(p.id) + '">改名</button>' +
           '<button class="sm ghost" data-card="del" data-id="' + esc(p.id) + '">删除</button>');
@@ -3185,13 +3186,22 @@
               { t: '改成什么', html: esc(d.from_masked) + ' → <b>' + esc(d.to_masked) + '</b>' },
               { t: '为什么要确认', html: '这是游戏目录里的文件，不是启动器自己的。' +
                   '换完<b>下次启动游戏</b>会登录另一个账号，成绩、订阅都会跟着换。' },
+              { t: '本地成绩会怎么处理', html: '切之前先把当前 <code>best.json / plays.json</code> 收进这张卡的目录，' +
+                  '再把目标卡的成绩激活出来。<b>只复制，不删</b>。' +
+                  '目标卡还没有成绩的话，现有文件保持不动（等于还是上一张的数据）。' },
               { t: '还原', html: '第一次改会留 <code>aime.txt.bak-时间戳</code>，要退回就把它覆盖回去。' }
             ]
           }).then(function (go) {
             if (!go) return;
             postJson('/api/card/switch', { id: id, confirm: true }).then(function (r) {
               if (r && r.ok) {
-                toastMessage('卡号已换成 ' + r.masked + '（' + (r.restart || '下次启动生效') + '）');
+                var sc = r.scores || {};
+                var note = [];
+                if (sc['best.json'] === 'activated') note.push('成绩已切换');
+                else if (sc['best.json'] === 'missing') note.push('这张卡还没有成绩存档');
+                toastMessage('卡号已换成 ' + r.masked +
+                  (note.length ? ' · ' + note.join('，') : '') +
+                  '（' + (r.restart || '下次启动生效') + '）');
                 loadCardInfo();
               } else {
                 toastMessage('写入失败：' + ((r && r.error) || '未知'));
