@@ -169,6 +169,12 @@
     try { toastMessage(String(msg || '')); } catch (e) {}
   };
 
+  /* 在普通浏览器里（没有 WebView2 宿主）也要能跑：post 缺失时给个空实现，
+     否则第一处 post(...) 就会抛，后面所有逻辑（深链、弹窗）全不执行。 */
+  if (typeof window.post !== 'function') {
+    window.post = function (msg) { try { console.log('[csk post]', msg); } catch (e) {} };
+  }
+
   function toastMessage(msg) {
     var el = document.getElementById('appToast');
     if (!el) {
@@ -3083,7 +3089,7 @@
     wrap.innerHTML =
       '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:720px;width:min(720px,92vw)">' +
         '<div class="cc-h">Segatools 设置</div>' +
-        '<div class="cc-body" style="max-height:66vh;overflow:auto">' +
+        '<div class="cc-body" style="max-height:70vh;overflow:auto">' +
           '<div class="cc-sec"><div class="cc-t">预设</div>' +
             '<div class="cc-d" id="sgPresetBox" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">读取中…</div>' +
             '<div style="display:flex;gap:8px;margin-top:8px">' +
@@ -3091,9 +3097,17 @@
               '<button class="sm ghost" data-sgp="save">保存为预设</button>' +
             '</div>' +
           '</div>' +
-          '<div class="cc-sec"><div class="cc-t">分段</div>' +
-            '<input class="sb-in" id="sgFilter" placeholder="搜段名或键名…" style="margin:4px 0 8px">' +
-            '<div id="sgListSec"></div></div>' +
+          '<div class="cc-sec">' +
+            '<div style="display:flex;align-items:center;gap:10px">' +
+              '<span class="cc-t" style="margin:0">配置节</span>' +
+              '<select id="sgSecSel" class="sb-in" style="flex:1;min-width:0"></select>' +
+              '<button class="sm pri" data-sgp="commit">保存修改</button>' +
+            '</div>' +
+            '<div id="sgEditBody" style="margin-top:8px">读取中…</div>' +
+          '</div>' +
+          '<div class="cc-sec"><div class="cc-t">操作日志</div>' +
+            '<div id="sgLog" style="max-height:112px;overflow:auto;background:#fafbfc;border:1px solid #eef0f4;border-radius:8px;padding:8px;font-size:11.5px;color:#6a6f7a;white-space:pre-line"></div>' +
+          '</div>' +
         '</div>' +
         '<div class="cc-foot">' +
           '<button class="sm ghost" data-sgp="restore">用备份还原</button>' +
@@ -3102,27 +3116,113 @@
       '</div>';
     document.body.appendChild(wrap);
 
-    var listBox = wrap.querySelector('#sgListSec');
     var presetBox = wrap.querySelector('#sgPresetBox');
+    var logBox = wrap.querySelector('#sgLog');
+    var sel = wrap.querySelector('#sgSecSel');
+    var editBody = wrap.querySelector('#sgEditBody');
+    var ALL = null;        // /api/segatools 快照
+    var DRAFT = {};        // 当前节的改动
 
-    function renderSections(d) {
-      var secs = (d && d.sections) || [];
-      if (!secs.length) { listBox.innerHTML = '<div class="ditem"><div class="t"><div class="d">没有可编辑的段</div></div></div>'; return; }
-      var f = (wrap.querySelector('#sgFilter') || {}).value || '';
-      f = f.trim().toLowerCase();
-      if (f) secs = secs.filter(function (s) {
-        if ((s.name || '').toLowerCase().indexOf(f) >= 0) return true;
-        return (s.keys || []).some(function (k) { return (k.key || '').toLowerCase().indexOf(f) >= 0; });
-      });
-      listBox.innerHTML = secs.map(function (s, i) {
-        var keys = s.keys || [];
-        var first = keys.slice(0, 2).map(function (k) { return k.key + '=' + k.value; }).join(' · ');
-        return '<div class="ditem"><div class="t"><div class="n">' + (s.name || '(无段名)') + '</div>' +
-          '<div class="d">' + keys.length + ' 项' + (first ? (' · ' + first) : '') + '</div></div>' +
-          '<div class="a"><button class="sm ghost" data-sgsec="' + i + '">编辑</button></div></div>';
+    function log(msg) {
+      var t = new Date();
+      var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2);
+      logBox.textContent = (logBox.textContent ? logBox.textContent + '\n' : '') + hh + ':' + mm + '  ' + msg;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function curSection() {
+      if (!ALL || !ALL.sections) return null;
+      var i = parseInt(sel.value, 10);
+      return ALL.sections[i] || null;
+    }
+
+    function renderEdit() {
+      var sec = curSection();
+      DRAFT = {};
+      if (!sec) { editBody.textContent = '没有可编辑的节'; return; }
+      var keys = sec.keys || [];
+      if (!keys.length) { editBody.innerHTML = '<div class="cc-d">这一节没有键</div>'; return; }
+      editBody.innerHTML = keys.map(function (k, i) {
+        var val = String(k.value == null ? '' : k.value);
+        var isBool = (val === '0' || val === '1');
+        var ctrl = isBool
+          ? '<div class="sw' + (val === '1' ? ' on' : '') + '" data-kb="' + i + '"></div>'
+          : '<input class="sb-in" data-kv="' + i + '" value="' + val.replace(/"/g, '&quot;') + '">';
+        return '<div class="sg-kv"><div class="k">' + (k.key || '') +
+          (k.comment ? ('<small>' + k.comment + '</small>') : '') + '</div>' + ctrl + '</div>';
       }).join('');
     }
 
+    function renderSelector() {
+      var secs = (ALL && ALL.sections) || [];
+      sel.innerHTML = secs.map(function (s, i) {
+        return '<option value="' + i + '">' + (s.name || '(无段名)') + '（' + (s.keys || []).length + ' 项）</option>';
+      }).join('');
+      renderEdit();
+    }
+
+    function collectChanges() {
+      var sec = curSection();
+      if (!sec) return {};
+      var out = {};
+      var keys = sec.keys || [];
+      editBody.querySelectorAll('[data-kb]').forEach(function (el) {
+        var i = parseInt(el.getAttribute('data-kb'), 10), k = keys[i];
+        if (!k) return;
+        var v = el.classList.contains('on') ? '1' : '0';
+        if (String(k.value) !== v) out[sec.name + '.' + k.key] = v;
+      });
+      editBody.querySelectorAll('[data-kv]').forEach(function (el) {
+        var i = parseInt(el.getAttribute('data-kv'), 10), k = keys[i];
+        if (!k) return;
+        if (String(k.value) !== el.value) out[sec.name + '.' + k.key] = el.value;
+      });
+      return out;
+    }
+
+    function commit() {
+      var ch = collectChanges();
+      var names = Object.keys(ch);
+      if (!names.length) { toastMessage('没有改动'); log('没有改动'); return; }
+      postJson('/api/segatools', { changes: ch }).then(function (r) {
+        if (!r || !r.needs_confirm) {
+          if (r && r.ok) { log('已写入 ' + names.length + ' 项'); reload(); }
+          else { log('保存失败：' + ((r && r.error) || '未知')); toastMessage('保存失败'); }
+          return;
+        }
+        var lines = names.map(function (n) { return n + ' = ' + ch[n]; }).join('\n');
+        showDisplayConfirm(wrap, '写入 segatools.ini',
+          '将修改游戏目录下的文件：\n\n' + r.file + '\n\n' + lines + '\n\n原文件备份为 segatools.ini.bak。',
+          function () {
+            postJson('/api/segatools', { changes: ch, confirm: true }).then(function (r2) {
+              if (r2 && r2.ok) {
+                log('已写入 ' + names.length + ' 项 · 重启游戏后生效');
+                toastMessage('已写入 ' + names.length + ' 项 · 重启游戏后生效');
+                reload();
+              } else { log('写入失败：' + ((r2 && r2.error) || '未知')); toastMessage('写入失败'); }
+            });
+          });
+      });
+    }
+
+    function reload() {
+      return getJson('/api/segatools').then(function (d) {
+        if (!d || !d.ok) { editBody.textContent = '读不到 segatools.ini'; return; }
+        var keep = sel.value;
+        ALL = d;
+        renderSelector();
+        if (keep !== '' && ALL.sections[parseInt(keep, 10)]) sel.value = keep;
+        renderEdit();
+      });
+    }
+
+    reload().then(function () {
+      var n = (ALL && ALL.sections || []).length;
+      log('已加载 segatools.ini（' + n + ' 节）');
+    });
+    getJson('/api/segatools/presets').then(renderPresets).catch(function () {});
+
+    /* ---- 预设 ---- */
     var sgSel = '';
     function renderPresets(p) {
       var names = (p && p.ok) ? Object.keys(p.presets || {}) : [];
@@ -3136,120 +3236,75 @@
       '<button class="sm ghost" data-sgp="del"' + (sgSel ? '' : ' disabled') + '>删除</button>';
     }
 
-    getJson('/api/segatools').then(function (d) { SGALL = d; renderSections(d); }).catch(function () {});
-    getJson('/api/segatools/presets').then(renderPresets).catch(function () {});
-    var fi = wrap.querySelector('#sgFilter');
-    if (fi) fi.addEventListener('input', function () { if (SGALL) renderSections(SGALL); });
+    sel.addEventListener('change', renderEdit);
 
     wrap.addEventListener('click', function (e) {
-      // 点空白处不再关闭：之前误触就整窗退出，正在看的清单丢了
-      var secBtn = e.target.closest ? e.target.closest('[data-sgsec]') : null;
-      if (secBtn) {
-        var idx = parseInt(secBtn.getAttribute('data-sgsec'), 10);
-        getJson('/api/segatools').then(function (d) {
-          if (d && d.sections && d.sections[idx]) {
-            openSegatoolsSection(d.sections[idx], function () {
-              getJson('/api/segatools').then(function (d2) { renderSections(d2); paintSegatoolsSummary(); });
-            });
-          }
-        });
-        return;
-      }
+      // 开关
+      var sw = e.target.closest ? e.target.closest('[data-kb]') : null;
+      if (sw) { sw.classList.toggle('on'); return; }
+
       var nameEl = e.target.closest ? e.target.closest('[data-sgname]') : null;
       if (nameEl) {
         sgSel = nameEl.getAttribute('data-sgname');
         var all = presetBox.querySelectorAll('.sgpre');
-        for (var k3 = 0; k3 < all.length; k3++) all[k3].classList.toggle('on', all[k3].getAttribute('data-sgname') === sgSel);
+        for (var k = 0; k < all.length; k++) all[k].classList.toggle('on', all[k].getAttribute('data-sgname') === sgSel);
         var ap = wrap.querySelector('[data-sgp="apply"]'), dl = wrap.querySelector('[data-sgp="del"]');
         if (ap) ap.disabled = false;
         if (dl) dl.disabled = false;
-        openPresetView(sgSel);   // 选中即可查看内容
         return;
       }
-      var preBtn = e.target.closest ? e.target.closest('[data-sgp][data-name]') : null;
-      if (preBtn) {
-        var act = preBtn.getAttribute('data-sgpre');
-        var nm = preBtn.getAttribute('data-name');
-        if (act === 'delete') {
-          postJson('/api/segatools/presets', { action: 'delete', name: nm }).then(function (r) {
-            if (r && r.ok) { toastMessage('已删除预设 ' + nm); getJson('/api/segatools/presets').then(renderPresets); paintSegatoolsSummary(); }
-            else toastMessage('删除失败');
-          });
-          return;
-        }
-        postJson('/api/segatools/presets', { action: 'apply', name: nm }).then(function (r) {
-          if (!r || r.ok) {
-            toastMessage('已应用预设 ' + nm);
-            getJson('/api/segatools').then(function (d) { renderSections(d); });
-            paintSegatoolsSummary();
-          } else if (r.needs_confirm) {
-            showDisplayConfirm(wrap, '应用预设 ' + nm,
-              '将把预设 ' + nm + ' 的全部键写进游戏目录的 segatools.ini。\n\n原文件会备份为 segatools.ini.bak。',
-              function () {
-                postJson('/api/segatools/presets', { action: 'apply', name: nm, confirm: true }).then(function (r2) {
-                  toastMessage(r2 && r2.ok ? ('已应用 ' + nm) : '应用失败');
-                  getJson('/api/segatools').then(function (d) { renderSections(d); });
-                  paintSegatoolsSummary();
-                });
-              });
-          } else toastMessage('应用失败：' + ((r && r.error) || '未知'));
-        });
-        return;
-      }
-      var b2 = e.target.closest ? e.target.closest('[data-sgp]') : null;
-      if (!b2) return;
-      var act2 = b2.getAttribute('data-sgp');
-      if (act2 === 'close') { wrap.parentNode.removeChild(wrap); return; }
-      if (act2 === 'restore') {
+
+      var b = e.target.closest ? e.target.closest('[data-sgp]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-sgp');
+      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
+      if (act === 'commit') { commit(); return; }
+      if (act === 'restore') {
         showDisplayConfirm(wrap, '用备份还原 segatools.ini',
           '将用 segatools.ini.bak 覆盖当前的 segatools.ini。',
           function () {
             postJson('/api/segatools', { restore: true, confirm: true }).then(function (r) {
-              toastMessage(r && r.ok ? '已还原' : ('还原失败：' + ((r && r.error) || '未知')));
-              getJson('/api/segatools').then(function (d) { renderSections(d); });
-              paintSegatoolsSummary();
+              log(r && r.ok ? '已还原备份' : ('还原失败：' + ((r && r.error) || '未知')));
+              toastMessage(r && r.ok ? '已还原' : '还原失败');
+              reload();
             });
           });
         return;
       }
-      if (act2 === 'del') {
+      if (act === 'del') {
         if (!sgSel) { toastMessage('先选一个预设'); return; }
-        showDisplayConfirm(wrap, '删除预设 ' + sgSel,
-          '只删除启动器里保存的这份预设，不会动 segatools.ini。',
-          function () {
-            postJson('/api/segatools/presets', { action: 'delete', name: sgSel }).then(function (r) {
-              if (r && r.ok) { toastMessage('已删除 ' + sgSel); sgSel = ''; getJson('/api/segatools/presets').then(renderPresets); paintSegatoolsSummary(); }
-              else toastMessage('删除失败');
-            });
+        showDisplayConfirm(wrap, '删除预设 ' + sgSel, '只删除启动器里的预设，不动 ini。', function () {
+          postJson('/api/segatools/presets', { action: 'delete', name: sgSel }).then(function (r) {
+            if (r && r.ok) { log('已删除预设 ' + sgSel); sgSel = ''; getJson('/api/segatools/presets').then(renderPresets); paintSegatoolsSummary(); }
+            else log('删除预设失败');
           });
+        });
         return;
       }
-      if (act2 === 'apply') {
+      if (act === 'apply') {
         if (!sgSel) { toastMessage('先选一个预设'); return; }
         showDisplayConfirm(wrap, '应用预设 ' + sgSel,
-          '将把预设 ' + sgSel + ' 的全部键写进游戏目录的 segatools.ini。\n\n原文件会备份为 segatools.ini.bak。',
+          '将把预设 ' + sgSel + ' 全部键写进 segatools.ini，原文件备份为 segatools.ini.bak。',
           function () {
             postJson('/api/segatools/presets', { action: 'apply', name: sgSel, confirm: true }).then(function (r) {
-              if (r && r.ok) {
-                toastMessage('已应用 ' + sgSel);
-                getJson('/api/segatools').then(function (d) { renderSections(d); });
-                paintSegatoolsSummary();
-              } else toastMessage('应用失败：' + ((r && r.error) || '未知'));
+              log(r && r.ok ? ('已应用预设 ' + sgSel + ' · 重启后生效') : '应用预设失败');
+              toastMessage(r && r.ok ? ('已应用 ' + sgSel) : '应用失败');
+              reload(); paintSegatoolsSummary();
             });
           });
         return;
       }
-      if (act2 === 'save') {
+      if (act === 'save') {
         var inp = wrap.querySelector('#sgPresetName');
-        var nm2 = (inp && inp.value || '').trim();
-        if (!nm2) { toastMessage('先填个预设名'); return; }
-        postJson('/api/segatools/presets', { action: 'save', name: nm2 }).then(function (r) {
+        var nm = (inp && inp.value || '').trim();
+        if (!nm) { toastMessage('先填个预设名'); return; }
+        postJson('/api/segatools/presets', { action: 'save', name: nm }).then(function (r) {
           if (r && r.ok) {
-            toastMessage('已保存预设 ' + nm2);
+            log('已保存预设 ' + nm);
             if (inp) inp.value = '';
             getJson('/api/segatools/presets').then(renderPresets);
             paintSegatoolsSummary();
-          } else toastMessage('保存失败：' + ((r && r.error) || '未知'));
+          } else log('保存预设失败');
         });
       }
     });
