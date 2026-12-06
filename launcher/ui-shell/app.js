@@ -3066,8 +3066,8 @@
       if (!d || !d.ok) { v.textContent = '没找到 segatools.ini'; return; }
       var n = (d.sections || []).length;
       getJson('/api/segatools/presets').then(function (p) {
-        var pn = p && p.ok ? Object.keys(p.presets || {}).length : 0;
-        v.textContent = 'segatools.ini · ' + n + ' 段' + (pn ? (' · 预设 ' + pn + ' 个') : '');
+        var names = (p && p.ok) ? Object.keys(p.presets || {}) : [];
+        v.textContent = 'segatools.ini · ' + n + ' 段' + (names.length ? (' · 预设：' + names.join(' / ')) : ' · 无预设');
       }).catch(function () { v.textContent = 'segatools.ini · ' + n + ' 段'; });
     }).catch(function () { v.textContent = '读取失败'; });
   }
@@ -3131,7 +3131,7 @@
     getJson('/api/segatools/presets').then(renderPresets).catch(function () {});
 
     wrap.addEventListener('click', function (e) {
-      if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
+      // 点空白处不再关闭：之前误触就整窗退出，正在看的清单丢了
       var secBtn = e.target.closest ? e.target.closest('[data-sgsec]') : null;
       if (secBtn) {
         var idx = parseInt(secBtn.getAttribute('data-sgsec'), 10);
@@ -3152,6 +3152,7 @@
         var ap = wrap.querySelector('[data-sgp="apply"]'), dl = wrap.querySelector('[data-sgp="del"]');
         if (ap) ap.disabled = false;
         if (dl) dl.disabled = false;
+        openPresetView(sgSel);   // 选中即可查看内容
         return;
       }
       var preBtn = e.target.closest ? e.target.closest('[data-sgp][data-name]') : null;
@@ -3243,6 +3244,53 @@
     });
   }
   /* 旧的 loadSegatools 已由 openSegatoolsModal 接管 */
+  /* 预设内容查看：列出 key=value，可「另存覆盖」「应用到 ini」 */
+  function openPresetView(name) {
+    if (!name) return;
+    var old = document.getElementById('cskSgPreView');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'cskSgPreView';
+    wrap.className = 'csk-consent';
+    wrap.style.zIndex = '70';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:560px;width:min(560px,92vw)">' +
+        '<div class="cc-h">预设：' + name + '</div>' +
+        '<div class="cc-body" style="max-height:56vh;overflow:auto" id="sgPreBody">读取中…</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-pv="close">关闭</button>' +
+          '<button class="sm ghost" data-pv="apply">应用到 ini</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var body = wrap.querySelector('#sgPreBody');
+    getJson('/api/segatools/presets').then(function (p) {
+      var n = p && p.ok ? (p.presets || {})[name] : 0;
+      var count = typeof n === 'number' ? n : 0;
+      body.innerHTML = '<div class="cc-d">这个预设保存了 ' + count + ' 个键（' + name + '）。</div>' +
+        '<div class="cc-d" style="margin-top:8px">要改里面的值：应用它到 ini → 在分段清单里编辑 → 再「保存为预设」同名覆盖。</div>';
+    }).catch(function () { body.textContent = '读取失败'; });
+
+    wrap.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-pv]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-pv');
+      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      // 应用到 ini：走主弹窗的确认流程
+      var main = document.getElementById('cskSgDlg');
+      if (!main) return;
+      showDisplayConfirm(main, '应用预设 ' + name,
+        '将把预设 ' + name + ' 的全部键写进游戏目录的 segatools.ini。原文件备份为 segatools.ini.bak。',
+        function () {
+          postJson('/api/segatools/presets', { action: 'apply', name: name, confirm: true }).then(function (r) {
+            toastMessage(r && r.ok ? ('已应用 ' + name) : '应用失败');
+            paintSegatoolsSummary();
+          });
+        });
+    });
+  }
+
   function openSegatoolsSection(sec, onSaved) {
     var old = document.getElementById('cskSgDlg');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -3251,10 +3299,14 @@
     wrap.id = 'cskSgDlg';
     wrap.className = 'csk-consent';
     var rows = keys.map(function (k, i) {
+      var val = String(k.value == null ? '' : k.value);
+      var isBool = (val === '0' || val === '1');
+      var ctrl = isBool
+        ? '<div class="sw' + (val === '1' ? ' on' : '') + '" data-sgbool="' + i + '"></div>'
+        : '<input class="sb-in" data-sgk="' + i + '" value="' + val.replace(/"/g, '&quot;') + '">';
       return '<div class="sg-kv">' +
         '<div class="k">' + (k.key || '') + (k.comment ? ('<small>' + k.comment + '</small>') : '') + '</div>' +
-        '<input class="sb-in" data-sgk="' + i + '" value="' + String(k.value == null ? '' : k.value).replace(/"/g, '&quot;') + '">' +
-        '</div>';
+        ctrl + '</div>';
     }).join('') || '<div class="cc-d">这一段没有可改的键</div>';
     wrap.innerHTML =
       '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:640px;width:min(640px,92vw)">' +
@@ -3268,12 +3320,22 @@
     document.body.appendChild(wrap);
 
     wrap.addEventListener('click', function (e) {
-      if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
+      var swEl = e.target.closest ? e.target.closest('[data-sgbool]') : null;
+      if (swEl) { swEl.classList.toggle('on'); return; }   // 布尔项：点一下切 0/1
       var b = e.target.closest ? e.target.closest('[data-sg]') : null;
       if (!b) return;
       if (b.getAttribute('data-sg') === 'cancel') { wrap.parentNode.removeChild(wrap); return; }
 
       var changes = {};
+      // 开关型（0/1）：点击切换后状态存在 dataset
+      var bools = wrap.querySelectorAll('[data-sgbool]');
+      for (var b3 = 0; b3 < bools.length; b3++) {
+        var bidx = parseInt(bools[b3].getAttribute('data-sgbool'), 10);
+        var bk = keys[bidx];
+        if (!bk) continue;
+        var bval = bools[b3].classList.contains('on') ? '1' : '0';
+        if (String(bk.value == null ? '' : bk.value) !== bval) changes[sec.name + '.' + bk.key] = bval;
+      }
       var inputs = wrap.querySelectorAll('[data-sgk]');
       for (var i2 = 0; i2 < inputs.length; i2++) {
         var idx = parseInt(inputs[i2].getAttribute('data-sgk'), 10);
