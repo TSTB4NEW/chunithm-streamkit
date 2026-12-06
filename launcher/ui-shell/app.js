@@ -494,15 +494,16 @@
     // 计分板预览：只在「插件上线 / 掉线」真正切换时换一次 src。
     // 以前每次 refresh 都比较字符串（浏览器读回的是绝对地址，永远对不上），
     // 结果每轮都把 iframe 重新赋一次 src → 预览整块反复重载，看起来一直在刷新。
+    // 计分板预览固定用启动器自己发的 /web 页：它的 /state 已经代理了插件的
+    // game/song/flow，曲绘也从启动器的 cache 出（插件那份 cache 常是空的）。
+    // 以前按上下线切 8770 ↔ /web，一插一拔就整块重载，曲绘还会丢。
     var pf = document.getElementById('pvframe');
     if (pf) {
-      var pfMode = lastPluginUp === true ? 'live' : 'demo';
-      if ((pf.dataset.pfMode || '') !== pfMode) {
-        pf.dataset.pfMode = pfMode;
-        pf.dataset.src = pfMode === 'live'
-          ? (PLUGIN + '/index.html?only=board' + (boardDemo ? '&demo=1' : ''))
-          : boardPreviewSrc();
-        pf.setAttribute('src', pf.dataset.src);
+      var wantPf = boardPreviewSrc();
+      if (!pf.__cskPfOnce) {
+        pf.__cskPfOnce = true;
+        pf.dataset.src = wantPf;
+        pf.setAttribute('src', wantPf);
       }
     }
 

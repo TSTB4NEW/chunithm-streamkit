@@ -4245,11 +4245,14 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       var judged = jcN + juN + atN + miN;
       var nt = g.note_total | 0, th = 0;
       var ms = g.max_score | 0;
-      if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
-        th = ms;
-      } else if (nt > 0 && judged <= nt) {
+      // 优先自己算（判定数足够时精确且不依赖 hook），hook 值只当兜底
+      if (nt > 0 && judged <= nt) {
         th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
         if (th > 1010000) th = 1010000;
+      } else if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
+        th = ms;
+      } else {
+        th = 0;   // 两边都没有：宁可显示 0，也别拿 NaN 去算评级
       }
       return th;
     })();
