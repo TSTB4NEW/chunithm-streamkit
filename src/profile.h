@@ -349,6 +349,7 @@ public:
             hook::ResetMaxScore();
         hook::ResetTheory();
         hook::ResetScoreCur();
+        hook::ResetResultScore();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) hook::ResetCombo();
             if (fields_[F_SCORE].use_hook) score = hook::Score();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) {
@@ -389,6 +390,8 @@ public:
         snap.theory_score = (theoryHook >= score && theoryHook <= 1010000) ? theoryHook : 0;
         uint32_t curHook = hook::ScoreCurInstalled() ? hook::ScoreCur() : 0;
         snap.score_cur = (curHook <= 1010000) ? curHook : 0;
+        uint32_t resHook = hook::ResultScoreInstalled() ? hook::ResultScore() : 0;
+        snap.result_score = (resHook <= 1010000) ? resHook : 0;
         snap.best_score = best_sticky_;
         snap.combo = combo_;
         snap.max_combo = (maxCombo > combo_max_) ? maxCombo : combo_max_;

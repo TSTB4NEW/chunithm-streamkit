@@ -356,6 +356,8 @@ static void WorkerThread() {
     bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
     bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "1"), 1) != 0;
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
+    bool wantResultHook = sbOn && parse_i32(ini.Get(profileName, "result.hook", "1"), 1) != 0;
+    bool resultHookOk = wantResultHook ? hook::InstallResultScore() : false;
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
@@ -377,6 +379,7 @@ static void WorkerThread() {
     L().Info("max_score hook: %s", maxScoreHookOk ? "installed" : (wantMaxScoreHook ? "failed" : "disabled"));
     L().Info("theory hook: %s", theoryHookOk ? "installed" : (wantTheoryHook ? "failed" : "disabled"));
     L().Info("score_cur hook: %s", scoreCurHookOk ? "installed" : (wantScoreCurHook ? "failed" : "disabled"));
+    L().Info("result_score hook: %s", resultHookOk ? "installed" : (wantResultHook ? "failed" : "disabled"));
     L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
     // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
     app.hook_score = scoreCurHookOk;
@@ -609,6 +612,7 @@ static void WorkerThread() {
     int playDiff = -1;
     // 结算时写进 plays_log.jsonl 的那份快照
     plays::Entry playEntry;
+    uint32_t lastResultScore = 0;   // 上一次看到的结算分（0 = 还没到结算）
     uint32_t prevMusicId = 0;
     Snapshot local;
     while (!g_stop.load()) {
@@ -712,11 +716,29 @@ static void WorkerThread() {
                 if (local.note_total) playEntry.note_total = local.note_total;
             } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
                 plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
-                // 每局一行详细记录：清库时和 plays.json 一起处理
-                playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::system_clock::now().time_since_epoch()).count();
-                plays::AppendEntry(playsLogPath, playEntry);
+                // 明细在结算那一刻写（见下面 result_score 分支）；这里只在没抓到结算值时补一条
+                if (playEntry.music_id) {
+                    playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch()).count();
+                    plays::AppendEntry(playsLogPath, playEntry);
+                }
                 L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
+            }
+            // 结算分：平时 0，进结算界面才被写成这一局的最终分（每首一次）
+            {
+                uint32_t rs = hook::ResultScoreInstalled() ? hook::ResultScore() : 0;
+                if (rs == 0) lastResultScore = 0;
+                else if (rs != lastResultScore) {
+                    lastResultScore = rs;
+                    if (playEntry.music_id && rs <= 1010000) {
+                        playEntry.score = rs;
+                        playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::system_clock::now().time_since_epoch()).count();
+                        plays::AppendEntry(playsLogPath, playEntry);
+                        L().Info("plays: result %u/%d -> %u", playEntry.music_id, playEntry.difficulty, rs);
+                        playEntry.music_id = 0;   // 已经写过明细，退出时不再补
+                    }
+                }
             }
             if (!profile.AnyOk()) {
                 local.hint = "插件未生效：读不到判定数据。"

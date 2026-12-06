@@ -96,6 +96,15 @@ uint32_t ScoreCur();
 void ResetScoreCur();
 constexpr uintptr_t kScoreCurWriteRva = 0x1F528;
 
+// —— 结算分数 hook ——
+// chusanApp.exe + 0x7FA06E:  89 83 FC 02 00 00   mov [ebx+0x2FC], eax
+// 平时是 0，只有结算界面才会被写成这一局的最终分（每首写一次）。
+bool InstallResultScore();
+bool ResultScoreInstalled();
+uint32_t ResultScore();
+void ResetResultScore();
+constexpr uintptr_t kResultScoreWriteRva = 0x7FA06E;
+
 // —— 判定探针（临时调试用）——
 // chusanApp.exe + 0x7B2D40:  56 57 8B 7C 24 0C    push esi / push edi / mov edi,[esp+0xC]
 // 判定统计更新函数的入口。探针记录「调用者返回地址 + 参数 + 调用者栈」，
