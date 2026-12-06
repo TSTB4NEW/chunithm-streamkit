@@ -137,15 +137,22 @@ namespace StreamKit.Launcher
             try
             {
                 if (!File.Exists(c2sPath)) return 0;
-                int n = 0;
+                // 权威值在谱面末尾：T_JUDGE_ALL = 该难度总音符数
+                // （TAP/HLD/SLD/AIR/FLK 的 T_JUDGE_* 也在，但只用合计）
+                int fallback = 0;
                 foreach (var raw in File.ReadLines(c2sPath, Encoding.UTF8))
                 {
                     int tab = raw.IndexOf('\t');
                     if (tab <= 0) continue;
                     var k = raw.Substring(0, tab);
-                    if (k == "TAP" || k == "HLD" || k == "SLD" || k == "AIR" || k == "FLK") n++;
+                    if (k == "T_JUDGE_ALL")
+                    {
+                        if (int.TryParse(raw.Substring(tab + 1).Trim(), out var v) && v > 0) return v;
+                    }
+                    // 兜底：真没有 T_JUDGE_ALL 的老谱面，按可打音符行数一遍
+                    else if (k == "TAP" || k == "HLD" || k == "SLD" || k == "AIR" || k == "FLK") fallback++;
                 }
-                return n;
+                return fallback;
             }
             catch { return 0; }
         }
