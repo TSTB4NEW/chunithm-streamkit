@@ -1991,7 +1991,8 @@
     // 判定数没有 id，只有一个 data-collect="judge" 的 .sw
     { sel: '[data-collect="judge"]', key: 'judgecount' },
     // 分数：钩子常开，这个开关只管画不画
-    { id: 'swScoreVal', key: 'scorevalue' }
+    { id: 'swScoreVal', key: 'scorevalue' },
+    { id: 'swComboVal', key: 'comboline' }
   ];
 
   function flagEl(m) {

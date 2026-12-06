@@ -479,17 +479,15 @@
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
               <span class="hint" id="scoreModeHint">SCORE 右上角那个 +/−；极限分数按判定数公式算，钩子只在算不出来时兜底</span>
             </div>
-            <div class="cg" id="gScoreHooks">
-              <div class="srow" id="rowScoreCur">
-                <div class="t"><div class="n">SCORE+ 钩子<span class="dep2">hook</span><span class="dep2">唯一来源</span><span class="mem m0">内存 极小</span></div>
-                  <div class="d">0x1F528 捕获 mov [edi+0x38], ecx → 本局分数；分数没法用公式算，关掉就停在这里</div></div>
-                <div class="sw" data-sw id="swScoreCur"></div>
-              </div>
-              <div class="srow" id="rowTheory">
-                <div class="t"><div class="n">SCORE− 兜底钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
-                  <div class="d">平时按判定数算；算不出来时才用它（0x1F534 捕获 mov [edi+0x3C], edx）</div></div>
-                <div class="sw" data-sw id="swTheory"></div>
-              </div>
+            <div class="srow" id="rowScoreCur">
+              <div class="t"><div class="n">SCORE+ 钩子<span class="dep2">hook</span><span class="dep2">默认开</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">0x1F528 捕获 mov [edi+0x38], ecx → 兜底；平时按判定数公式算</div></div>
+              <div class="sw" data-sw id="swScoreCur"></div>
+            </div>
+            <div class="srow" id="rowTheory">
+              <div class="t"><div class="n">SCORE− 钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">0x1F534 捕获 mov [edi+0x3C], edx → 兜底；平时按判定数公式算</div></div>
+              <div class="sw" data-sw id="swTheory"></div>
             </div>
             <div class="srow" id="rowScoreRank">
               <div class="t"><div class="n">显示评级<span class="mem m0">内存 无</span></div><div class="d">靠分数算出 S / SS / SSS</div></div>
@@ -499,10 +497,17 @@
               <div class="t"><div class="n">显示达成徽章<span class="mem m0">内存 无</span></div><div class="d">按判定数算出 ALL JUSTICE / FULL COMBO，显示在 SCORE 卡里</div></div>
               <div class="sw on" data-sw id="swBadge"></div>
             </div>
-            <div class="srow">
-              <div class="t"><div class="n">连击钩子<span class="dep2">hook</span><span class="dep2">可选</span><span class="mem m0">内存 极小</span></div>
-                <div class="d">0x7B81F6 捕获 COMBO / MAX COMBO</div></div>
-              <div class="sw" data-sw id="swCombo"></div>
+            <div class="srow" id="rowComboVal">
+              <div class="t"><div class="n">连击<span class="dep2">显示</span><span class="mem m0">内存 无</span></div>
+                <div class="d">当前连击 / 最大连击画不画；数值按判定计数自己算</div></div>
+              <div class="sw on" data-sw id="swComboVal"></div>
+            </div>
+            <div class="cg" id="gComboHook">
+              <div class="srow">
+                <div class="t"><div class="n">连击钩子<span class="dep2">hook</span><span class="dep2">可选</span><span class="mem m0">内存 极小</span></div>
+                  <div class="d">0x7B81F6 捕获 COMBO / MAX COMBO → 更精确，可替掉推算</div></div>
+                <div class="sw" data-sw id="swCombo"></div>
+              </div>
             </div>
 
             </div>

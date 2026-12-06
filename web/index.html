@@ -2211,6 +2211,7 @@
 html.nojudgecount .judges { display: none !important; }
 /* 「分数」只管数字：藏起来但保留占位，避免整行跳动 */
 html.noscorevalue #score { visibility: hidden; }
+html.nocomboline #combo, html.nocomboline #maxcombo { visibility: hidden; }
 
   /* 预览精简模式：停掉所有动画/过渡，减少合成开销 */
   html.lite *, html.lite *::before, html.lite *::after {
@@ -2397,7 +2398,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       songinfo: 'nosong', jacket: 'nojacket', best: 'nobest', diffbar: 'nodiffbar',
       rank: 'norank', badge: 'nobadge', scorecard: 'noscore', judgecard: 'nojudge',
       judgecount: 'nojudgecount',
-      scorevalue: 'noscorevalue'
+      scorevalue: 'noscorevalue',
+      comboline: 'nocomboline'
     };
     function applyFlags(f) {
       if (!f) return;
@@ -2576,10 +2578,21 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   if (qm) scoreMode = qm;
   var lastSnap = null;
   var lastTh = 0;   // 极限分数（理论最高分）：评级和 SCORE− 共用
-  // score.hook（0x7B2E5B）失效时，用同一结构体的另一条写入（+0x38）兜底
+  // 分数同样可以先算：score = Σ判定权重 / 总音符 × 1e6（和 SCORE− 是同一个公式的两半）
+  function calcScore(g) {
+    var nt = g.note_total | 0;
+    if (nt <= 0) return 0;
+    var v = 1.01 * (g.justice_crit | 0) + 1.0 * (g.justice | 0) + 0.5 * (g.attack | 0);
+    var s = Math.round(v / nt * 1000000);
+    return s > 1010000 ? 1010000 : s;
+  }
+
+  // 公式优先；算不出来时才看钩子（0x1F528）与游戏原始分
   function rawScore(g) {
-    var sc = g.score | 0;
-    if (!sc) sc = g.score_cur | 0;
+    var cs = calcScore(g);
+    if (cs > 0) return cs;
+    var sc = g.score_cur | 0;
+    if (!sc) sc = g.score | 0;
     return sc;
   }
 
