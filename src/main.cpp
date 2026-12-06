@@ -697,7 +697,7 @@ static void WorkerThread() {
             {
                 static uint32_t lastAlt = 0;
                 uint32_t alt = hook::BestScoreAltInstalled() ? hook::BestScoreAlt() : 0;
-                if (alt != lastAlt && alt >= 10000 && alt <= 1010000) {
+                if (alt != lastAlt && alt <= 1010000) {
                     lastAlt = alt;
                     L().Info("best_alt captured: %u (music %u diff %d)", alt, local.music_id, local.difficulty);
                 }
