@@ -3502,23 +3502,7 @@
     });
   }
 
-  /* 钩子装没装上，直接决定界面上的数到底是"游戏给的"还是"推算的"。
-     插件没在跑（game 没启动）时只能显示"看不到"。 */
-  function ensureHookStrip() {
-    var board = document.getElementById('pg-board');
-    var anchor = document.getElementById('mBoard');
-    if (!board) return null;
-    var el = document.getElementById('hookStrip');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'hookStrip';
-    el.className = 'hint';
-    el.style.cssText = 'margin:10px 2px 2px;font-size:12px';
-    if (anchor && anchor.parentNode === board) board.insertBefore(el, anchor.nextSibling);
-    else board.insertBefore(el, board.firstChild);
-    return el;
-  }
-
+  /* 「显示最佳成绩」的说明跟着 hook 真实状态走；插件没在跑就说看不到。 */
   function paintHookHints(S) {
     var pl = (S || {}).plugin || {};
     var hooks = pl.hooks || null;
@@ -3531,26 +3515,6 @@
         ? '游戏内 BEST（best_score hook 已装上，用的是游戏里的值）'
         : '游戏内 BEST（best_score hook 没装上 → 退回本地成绩表）';
     }
-    var strip = ensureHookStrip();
-    if (strip) {
-      if (!up || !hooks) {
-        strip.textContent = '采集钩子：游戏没在跑，看不到状态（进一次游戏再回来看）';
-      } else {
-        var core = [['score', '分数'], ['song', '曲目'], ['diff', '难度']];
-        var extra = [['max_score', '理论最高分'], ['best_score', '最佳成绩']];
-        var opt = [['combo', '连击'], ['fastlate', '快慢']];
-        var coreOn = core.filter(function (p) { return !!hooks[p[0]]; }).length;
-        var extraOn = extra.filter(function (p) { return !!hooks[p[0]]; });
-        var extraOff = extra.filter(function (p) { return !hooks[p[0]]; }).map(function (p) { return p[1]; });
-        var optOn = opt.filter(function (p) { return !!hooks[p[0]]; }).map(function (p) { return p[1]; });
-        var msg = '采集钩子：核心 ' + coreOn + '/' + core.length;
-        if (extraOn.length) msg += ' · ' + extraOn.map(function (p) { return p[1] + ' ✓'; }).join(' · ');
-        if (extraOff.length) msg += ' · 未装：' + extraOff.join('、');
-        msg += ' · 可选（' + (optOn.length ? ('开：' + optOn.join('、')) : '都没开') + '）';
-        strip.textContent = msg;
-      }
-    }
-
   }
 
   function paintDataCards() {
