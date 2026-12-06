@@ -475,11 +475,11 @@
               <div class="t"><div class="n">分数<span class="dep2">显示</span><span class="mem m0">内存 无</span></div><div class="d">本局分数画不画；数值来自下面那个 SCORE+ 钩子</div></div>
               <div class="sw on" data-sw id="swScoreVal"></div>
             </div>
-            <div class="cg" id="gScoreSub">
-            <div class="subcfg" id="rowScoreMode">
-              <span class="sl">显示计分方式</span>
+            <div class="subgroup" id="gScoreSub">
+            <div class="srow" id="rowScoreMode">
+              <div class="t"><div class="n">显示计分方式<span class="mem m0">内存 无</span></div>
+                <div class="d">SCORE 右上角那个 +/−</div></div>
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
-              <span class="hint" id="scoreModeHint">SCORE 右上角那个 +/−；极限分数按判定数公式算，钩子只在算不出来时兜底</span>
             </div>
             <div class="srow" id="rowScoreCur">
               <div class="t"><div class="n">SCORE+ 钩子<span class="dep2">hook</span><span class="dep2">默认开</span><span class="mem m0">内存 极小</span></div>
@@ -507,7 +507,7 @@
                 <div class="d">当前连击 / 最大连击画不画；数值按判定计数自己算</div></div>
               <div class="sw on" data-sw id="swComboVal"></div>
             </div>
-            <div class="cg" id="gComboHook">
+            <div class="subgroup" id="gComboHook">
               <div class="srow">
                 <div class="t"><div class="n">连击钩子<span class="dep2">hook</span><span class="dep2">可选</span><span class="mem m0">内存 极小</span></div>
                   <div class="d">0x7B81F6 捕获 COMBO / MAX COMBO → 更精确，可替掉推算</div></div>

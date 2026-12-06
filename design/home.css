@@ -751,8 +751,9 @@
 .cg{display:block;margin:0 0 6px 10px;padding-left:10px;border-left:2px solid #eef0f3}
 /* 一组「主开关 + 它的子项」：主行留在原层级，子项由里面的 .cg 缩进 */
 .sgroup{display:block}
-/* 子项里的计分方式不再额外缩，和同级 srow 对齐 */
-.cg > .subcfg{padding-left:0}
+/* 子组：只缩进，不画竖线（竖线留给卡片级分组） */
+.subgroup{display:block;margin:0 0 6px 10px;padding-left:10px}
+.subgroup .srow{min-height:44px;padding:2px 0;border-bottom-color:#f4f5f7}
 .cg.locked{opacity:.45;pointer-events:none}
 .cg .srow{min-height:44px;padding:2px 0;border-bottom-color:#f4f5f7}
 .cg .srow .n{font-size:13px}

@@ -3550,12 +3550,7 @@
         strip.textContent = msg;
       }
     }
-    if (modeHint) {
-      if (!up || !hooks) modeHint.textContent = 'SCORE 右上角那个 +/−（插件没在跑，看不到 hook 状态）';
-      else if (hooks.theory) modeHint.textContent = 'SCORE 右上角那个 +/−；极限分数直接用「SCORE− 钩子」抓到的游戏值';
-      else if (hooks.max_score) modeHint.textContent = 'SCORE 右上角那个 +/−；没开「SCORE− 钩子」→ 按判定数推算（max_score 兜底）';
-      else modeHint.textContent = 'SCORE 右上角那个 +/−；两个钩子都没有 → 按判定数推算（有误差）';
-    }
+
   }
 
   function paintDataCards() {
