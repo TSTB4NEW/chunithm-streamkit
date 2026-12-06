@@ -474,6 +474,16 @@
               <div class="t"><div class="n">分数<span class="dep2">hook</span><span class="mem m0">内存 极小</span></div><div class="d">0x7B2E5B 捕获写入值 → 本局分数、最高分</div></div>
               <div class="sw on" data-sw data-collect="score"></div>
             </div>
+            <div class="srow" id="rowScoreCur">
+              <div class="t"><div class="n">当前分 · 备用钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">0x1F528 捕获 mov [edi+0x38], ecx → 同一个分，主编失效时顶上</div></div>
+              <div class="sw" data-sw id="swScoreCur"></div>
+            </div>
+            <div class="srow" id="rowTheory">
+              <div class="t"><div class="n">理论最高值<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
+                <div class="d">0x1F534 捕获 mov [edi+0x3C], edx → SCORE− 直接用游戏给的数</div></div>
+              <div class="sw" data-sw id="swTheory"></div>
+            </div>
             <div class="subcfg" id="rowScoreMode">
               <span class="sl">显示计分方式</span>
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>

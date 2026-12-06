@@ -351,9 +351,9 @@ static void WorkerThread() {
     bool wantMaxScoreHook = sbOn && parse_i32(ini.Get(profileName, "max_score.hook", "1"), 1) != 0;
     bool maxScoreHookOk = wantMaxScoreHook ? hook::InstallMaxScore() : false;
     // SCORE− 那条写入（0x1F534）：默认开，装不上自动退化成推算
-    bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "1"), 1) != 0;
+    bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "0"), 0) != 0;
     bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
-    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "1"), 1) != 0;
+    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "0"), 0) != 0;
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;

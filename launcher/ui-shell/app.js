@@ -1462,6 +1462,8 @@
   var INI_SWITCHES = [
     { sel: '#swCombo', keys: ['mate-2.50.combo.hook'] },
     { sel: '[data-collect="score"]', keys: ['mate-2.50.score.hook'] },
+    { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'] },
+    { sel: '#swTheory', keys: ['mate-2.50.theory.hook'] },
     { sel: '[data-collect="music"]', keys: ['mate-2.50.music_id.hook'] },
     { sel: '[data-collect="diff"]', keys: ['mate-2.50.difficulty.hook'] },
     { sel: '#swFastLate', keys: ['feature.fastlate'] },
