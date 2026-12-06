@@ -3030,6 +3030,7 @@
   /* ---- Segatools：卡片只留摘要，编辑区搬进弹窗（S4-A） ---- */
   /* Segatools：行式清单（和账号卡同一套），每段点开一个弹窗编辑 */
   var SG = null;      // /api/segatools 的缓存
+  var SGALL = null;   // 弹窗里用的完整快照（搜索时按它过滤）
 
   function ensureSegatoolsSlim() {
     var card = document.getElementById('cardSegatools');
@@ -3090,7 +3091,9 @@
               '<button class="sm ghost" data-sgp="save">保存为预设</button>' +
             '</div>' +
           '</div>' +
-          '<div class="cc-sec"><div class="cc-t">分段</div><div id="sgListSec"></div></div>' +
+          '<div class="cc-sec"><div class="cc-t">分段</div>' +
+            '<input class="sb-in" id="sgFilter" placeholder="搜段名或键名…" style="margin:4px 0 8px">' +
+            '<div id="sgListSec"></div></div>' +
         '</div>' +
         '<div class="cc-foot">' +
           '<button class="sm ghost" data-sgp="restore">用备份还原</button>' +
@@ -3105,6 +3108,12 @@
     function renderSections(d) {
       var secs = (d && d.sections) || [];
       if (!secs.length) { listBox.innerHTML = '<div class="ditem"><div class="t"><div class="d">没有可编辑的段</div></div></div>'; return; }
+      var f = (wrap.querySelector('#sgFilter') || {}).value || '';
+      f = f.trim().toLowerCase();
+      if (f) secs = secs.filter(function (s) {
+        if ((s.name || '').toLowerCase().indexOf(f) >= 0) return true;
+        return (s.keys || []).some(function (k) { return (k.key || '').toLowerCase().indexOf(f) >= 0; });
+      });
       listBox.innerHTML = secs.map(function (s, i) {
         var keys = s.keys || [];
         var first = keys.slice(0, 2).map(function (k) { return k.key + '=' + k.value; }).join(' · ');
@@ -3127,8 +3136,10 @@
       '<button class="sm ghost" data-sgp="del"' + (sgSel ? '' : ' disabled') + '>删除</button>';
     }
 
-    getJson('/api/segatools').then(function (d) { renderSections(d); }).catch(function () {});
+    getJson('/api/segatools').then(function (d) { SGALL = d; renderSections(d); }).catch(function () {});
     getJson('/api/segatools/presets').then(renderPresets).catch(function () {});
+    var fi = wrap.querySelector('#sgFilter');
+    if (fi) fi.addEventListener('input', function () { if (SGALL) renderSections(SGALL); });
 
     wrap.addEventListener('click', function (e) {
       // 点空白处不再关闭：之前误触就整窗退出，正在看的清单丢了
@@ -3358,7 +3369,11 @@
           '\n\n原文件备份为 segatools.ini.bak（已存在则不覆盖）。',
           function () {
             postJson('/api/segatools', { changes: changes, confirm: true }).then(function (r4) {
-              if (r4 && r4.ok) { toastMessage('已写入 ' + names.length + ' 项'); wrap.parentNode.removeChild(wrap); if (onSaved) onSaved(); }
+              if (r4 && r4.ok) {
+                toastMessage('已写入 ' + names.length + ' 项 · 重启游戏后生效');
+                wrap.parentNode.removeChild(wrap);
+                if (onSaved) onSaved();
+              }
               else toastMessage('写入失败：' + ((r4 && r4.error) || '未知'));
             });
           });
@@ -4334,6 +4349,7 @@
         paintHookHints(READY_ST.settings);
         ensureDisplaySlim();
         ensureSegatoolsSlim();
+
         paintDataCards();
         loadCardInfo();
         paintOptionalTag();
@@ -4454,4 +4470,30 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'F12') { e.preventDefault(); post({ cmd: 'devtools' }); }
   });
+
+  // 自检深链：?page=N 切页；&open=sg|display 打开对应弹窗。
+  // 独立重试：不依赖 refreshReady 是否已经跑过。
+  (function () {
+    var q = location.search;
+    var pm = /[?&]page=(\d+)/.exec(q);
+    var om = /[?&]open=(sg|display)/.exec(q);
+    if (!pm && !om) return;
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var ready = typeof window.gotoPage === 'function' && document.getElementById('pg-settings');
+      if (ready) {
+        if (pm) window.gotoPage(parseInt(pm[1], 10));
+        if (om) {
+          setTimeout(function () {
+            if (om[1] === 'sg') openSegatoolsModal();
+            else openDisplayModal();
+          }, 500);
+        }
+        clearInterval(timer);
+        return;
+      }
+      if (tries > 40) clearInterval(timer);
+    }, 150);
+  })();
 })();

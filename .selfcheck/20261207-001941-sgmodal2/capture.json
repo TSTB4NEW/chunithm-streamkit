@@ -1,0 +1,22 @@
+{
+  "target": "http://127.0.0.1:8899/ui/launcher.html?page=6&open=sg",
+  "kind": "url",
+  "fullPage": true,
+  "generatedAt": "2026-12-06T16:19:59.073Z",
+  "dir": "X:\\AI\\DSH\\chunithm tools\\chunithm-streamkit\\.selfcheck\\20261207-001941-sgmodal2",
+  "browser": "Chrome/158.0.8127.108",
+  "viewports": [
+    {
+      "label": "w1280",
+      "width": 1280,
+      "height": 900,
+      "file": "w1280.png",
+      "path": "X:\\AI\\DSH\\chunithm tools\\chunithm-streamkit\\.selfcheck\\20261207-001941-sgmodal2\\w1280.png",
+      "dimensions": "1280×900",
+      "contentHeight": 900,
+      "headFile": "w1280-viewport.png",
+      "headPath": "X:\\AI\\DSH\\chunithm tools\\chunithm-streamkit\\.selfcheck\\20261207-001941-sgmodal2\\w1280-viewport.png",
+      "headDimensions": "1280×900"
+    }
+  ]
+}
