@@ -284,7 +284,9 @@ public:
         // 历史最佳：换曲清空，捕获到非 0 值就粘住（进游玩后游戏会写 0）
         if (hook::BestScoreInstalled()) {
             uint32_t bs = hook::BestScore();
-            if (musicId != best_music_id_) { best_music_id_ = musicId; best_sticky_ = 0; }
+            // 换曲或换难度都要清：BEST 是 (曲目, 难度) 维度的，只判曲目会把上一档的值带过来
+            uint32_t bestKey = (musicId << 3) | (uint32_t)(difficulty < 0 ? 7 : difficulty);
+            if (bestKey != best_music_id_) { best_music_id_ = bestKey; best_sticky_ = 0; }
             // 只认"像成绩"的值：真实 BEST 至少 5 位数，6 这种是抓错字段
             if (bs >= 10000 && bs <= 1010000) {
                 if (bs != best_sticky_) L().Info("best_score captured: %u (music %u)", bs, musicId);
