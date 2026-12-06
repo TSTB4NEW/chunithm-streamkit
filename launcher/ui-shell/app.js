@@ -3027,6 +3027,75 @@
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
   /* 封面缓存上限：0 = 不自动清。改了立刻按新上限检查一次。 */
+  /* ---- Segatools：卡片只留摘要，编辑区搬进弹窗（S4-A） ---- */
+  function ensureSegatoolsSlim() {
+    var card = document.getElementById('cardSegatools');
+    if (!card || card.getAttribute('data-slim')) return;
+    card.setAttribute('data-slim', '1');
+    var holder = document.createElement('div');
+    holder.id = 'sgBodyHolder';
+    holder.style.display = 'none';
+    var kids = [];
+    for (var i = 0; i < card.children.length; i++) {
+      var ch = card.children[i];
+      if (ch.classList && ch.classList.contains('card-h')) continue;
+      kids.push(ch);
+    }
+    kids.forEach(function (ch) { holder.appendChild(ch); });
+    document.body.appendChild(holder);
+
+    var sum = document.createElement('div');
+    sum.className = 'csk-dm-sum';
+    sum.innerHTML =
+      '<span class="k">配置</span><span class="v" id="sgSumV">segatools.ini</span>' +
+      '<span class="grow"></span><button class="sm ghost" id="sgOpenBtn">打开设置</button>';
+    card.appendChild(sum);
+    var btn = sum.querySelector('#sgOpenBtn');
+    if (btn) btn.addEventListener('click', openSegatoolsModal);
+    paintSegatoolsSummary();
+  }
+
+  function paintSegatoolsSummary() {
+    var v = document.getElementById('sgSumV');
+    if (!v) return;
+    var S = READY_ST.settings || {};
+    var sg = S.segatools || {};
+    if (sg.path) v.textContent = (sg.sections ? (sg.sections + ' 段 · ') : '') + 'segatools.ini';
+    else v.textContent = '没找到 segatools.ini';
+  }
+
+  function openSegatoolsModal() {
+    var old = document.getElementById('cskSgDlg');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var holder = document.getElementById('sgBodyHolder');
+    if (!holder) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'cskSgDlg';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:720px;width:min(720px,92vw)">' +
+        '<div class="cc-h">Segatools 设置</div>' +
+        '<div class="cc-body" id="sgDlgBody" style="max-height:64vh;overflow:auto"></div>' +
+        '<div class="cc-foot"><button class="sm ghost" data-sg="close">关闭</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var body = wrap.querySelector('#sgDlgBody');
+    while (holder.firstChild) body.appendChild(holder.firstChild);
+
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { close(); return; }
+      var b = e.target.closest ? e.target.closest('[data-sg]') : null;
+      if (b) close();
+    });
+    function close() {
+      // 节点搬回 holder，保留内联脚本绑定的事件
+      var b2 = wrap.querySelector('#sgDlgBody');
+      if (b2) while (b2.firstChild) holder.appendChild(b2.firstChild);
+      wrap.parentNode.removeChild(wrap);
+      paintSegatoolsSummary();
+    }
+  }
+
   /* ---- 显示模式：卡片只留摘要，设置走弹窗（S4-A） ---- */
   var DM_RES = [[1920,1080],[2560,1440],[1280,720],[3840,2160]];
 
@@ -3995,6 +4064,7 @@
         paintSettings();
         paintHookHints(READY_ST.settings);
         ensureDisplaySlim();
+        ensureSegatoolsSlim();
         paintDataCards();
         loadCardInfo();
         paintOptionalTag();
