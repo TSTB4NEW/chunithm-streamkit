@@ -88,6 +88,7 @@ public:
     std::string OwnerText() const;
     std::string request_path; // songrequest.tsv 路径
     uint64_t request_seq = 0;
+    uint64_t request_file_mtime = 0;   // 队列文件上次读/写的时间戳（100ns），用来判断"外部改过没有"
     std::deque<SongRequest> requests;   // 受 mtx 保护
     RequestNotice request_last;
     PendingSelection pending;           // 受 mtx 保护
@@ -106,6 +107,7 @@ public:
     // 队列持久化：songrequest.tsv（数据目录）
     void SetQueuePath(const std::string& path);
     void LoadQueue();
+    void MaybeReloadQueueFromFile();   // 文件被外部（启动器）改过就重载，2 秒节流
     // 收到一条点歌弹幕；返回状态字符串
     std::string AddSongRequest(const std::string& user, unsigned uid,
                                const std::string& query);

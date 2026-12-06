@@ -171,8 +171,10 @@ namespace StreamKit.Launcher
                 LoadAliases(Path.Combine(dataDir, "music_alias_cache.tsv"));   // 插件那份缓存
                 LoadAliases(Path.Combine(Paths.StateDir, "music_alias_cache.tsv"));
                 LoadAliases(AliasCachePath);     // 上次从落雪拉到的别名，先垫上用
+                MigrateLegacyQueue();
                 LoadQueueLocked();
-                Log.Write("songreq: songs=" + _songs.Count + " queue=" + _items.Count);
+                _queueMtime = MtimeOf(QueuePath);
+                Log.Write("songreq: songs=" + _songs.Count + " queue=" + _items.Count + " file=" + QueuePath);
             }
         }
 
@@ -521,6 +523,7 @@ namespace StreamKit.Launcher
 
         public List<ReqItem> Snapshot()
         {
+            ReloadQueueIfChanged();
             lock (_lock)
             {
                 var list = new List<ReqItem>();
@@ -556,6 +559,7 @@ namespace StreamKit.Launcher
         {
             lock (_lock)
             {
+                ReloadQueueIfChanged();     // 插件可能刚改过队列
                 if (!Enabled) { Notice("disabled", "点歌功能未开启"); return "disabled"; }
                 if (PendingActive) { Notice("busy", "有人正在选歌，请稍后再点"); return "busy"; }
 
@@ -847,7 +851,46 @@ namespace StreamKit.Launcher
 
         // ---------------- 持久化 ----------------
 
-        private string QueuePath { get { return Path.Combine(Paths.StateDir, "songrequest.tsv"); } }
+        // 队列文件只有一份：跟插件同一个位置（data_dir\songrequest.tsv）。
+        // 以前写在 StateDir，导致"启动器里改的队列，游戏里/OBS 那边看不到"。
+        private string QueuePath { get { return Path.Combine(Paths.PluginDataDir, "songrequest.tsv"); } }
+
+        private DateTime _queueMtime = DateTime.MinValue;
+
+        private static DateTime MtimeOf(string p)
+        {
+            try
+            {
+                var fi = new FileInfo(p);
+                return fi.Exists ? fi.LastWriteTimeUtc : DateTime.MinValue;
+            }
+            catch { return DateTime.MinValue; }
+        }
+
+        /// <summary>队列文件被外部（插件）改过就整份重载。</summary>
+        private void ReloadQueueIfChanged()
+        {
+            var mt = MtimeOf(QueuePath);
+            if (mt == DateTime.MinValue || mt == _queueMtime) return;
+            _queueMtime = mt;
+            LoadQueueLocked();
+            Log.Write("songreq: reloaded from file (plugin change)");
+        }
+
+        /// <summary>老版本队列写在 StateDir，第一次升级时搬一份过来（不覆盖已有的）。</summary>
+        private void MigrateLegacyQueue()
+        {
+            try
+            {
+                var legacy = Path.Combine(Paths.StateDir, "songrequest.tsv");
+                if (File.Exists(QueuePath) || !File.Exists(legacy)) return;
+                var dir = Path.GetDirectoryName(QueuePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.Copy(legacy, QueuePath, false);
+                Log.Write("songreq: migrated queue from state dir -> data dir");
+            }
+            catch (Exception e) { Log.Write("songreq: migrate failed " + e.Message); }
+        }
 
         private void SaveLocked()
         {
@@ -861,10 +904,13 @@ namespace StreamKit.Launcher
                       .Append(Clean(r.User)).Append('\t').Append(Clean(r.Query)).Append('\t')
                       .Append(r.Difficulty).Append('\t').Append(r.TMs).Append('\t')
                       .Append(Clean(r.Plat)).Append('\n');
+                var dir2 = Path.GetDirectoryName(QueuePath);
+                if (!string.IsNullOrEmpty(dir2)) Directory.CreateDirectory(dir2);
                 var tmp = QueuePath + ".tmp";
                 File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
                 if (File.Exists(QueuePath)) File.Delete(QueuePath);
                 File.Move(tmp, QueuePath);
+                _queueMtime = MtimeOf(QueuePath);
             }
             catch (Exception e) { Log.Write("songreq: save failed " + e.Message); }
         }

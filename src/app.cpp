@@ -221,6 +221,23 @@ void App::SaveQueueLocked() {
     }
     fclose(f);
     MoveFileExA(tmp.c_str(), request_path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (GetFileAttributesExA(request_path.c_str(), GetFileExInfoStandard, &fad))
+        request_file_mtime = ((uint64_t)fad.ftLastWriteTime.dwHighDateTime << 32) |
+                             fad.ftLastWriteTime.dwLowDateTime;
+}
+
+void App::MaybeReloadQueueFromFile() {
+    if (request_path.empty() || !request_enabled.load()) return;
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExA(request_path.c_str(), GetFileExInfoStandard, &fad)) return;
+    uint64_t mt = ((uint64_t)fad.ftLastWriteTime.dwHighDateTime << 32) |
+                  fad.ftLastWriteTime.dwLowDateTime;
+    if (mt == request_file_mtime) return;
+    request_file_mtime = mt;
+    // 外部（启动器）改了队列文件：整份重载，叠层/OBS 立刻跟上
+    LoadQueue();
+    L().Info("songrequest: reloaded from file (external change)");
 }
 
 void App::LoadQueue() {

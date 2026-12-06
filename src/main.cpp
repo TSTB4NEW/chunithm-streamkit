@@ -637,6 +637,7 @@ static void WorkerThread() {
                 if (prevInGame && !local.in_game) hook::ResetFastLate();
             }
 
+            app.MaybeReloadQueueFromFile();   // 点歌队列和计分板无关，先看文件有没有被外部改过
             local = Snapshot{};
             if (!app.scoreboard.load()) {
                 // 计分板关闭：完全不读游戏内存，只保留心跳；同时把对外状态清空，
