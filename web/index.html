@@ -2573,8 +2573,15 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   if (qm) scoreMode = qm;
   var lastSnap = null;
   var lastTh = 0;   // 极限分数（理论最高分）：评级和 SCORE− 共用
-  function scoreValue(g) {
+  // score.hook（0x7B2E5B）失效时，用同一结构体的另一条写入（+0x38）兜底
+  function rawScore(g) {
     var sc = g.score | 0;
+    if (!sc) sc = g.score_cur | 0;
+    return sc;
+  }
+
+  function scoreValue(g) {
+    var sc = rawScore(g);
     if (scoreMode === 'minus') return lastTh > 0 ? lastTh : sc;
     return sc;
   }

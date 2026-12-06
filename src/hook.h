@@ -83,6 +83,16 @@ uint32_t TheoryScore();
 void ResetTheory();
 constexpr uintptr_t kTheoryWriteRva = 0x1F534;
 
+// —— 当前分（SCORE+）第二条写入 ——
+// chusanApp.exe + 0x1F528:  89 4F 38   mov [edi+0x38], ecx
+// 和 0x1F534 是同一个结构体的相邻字段（+0x38 当前分 / +0x3C 理论最高值），
+// 一局各写 ~200 次。score.hook 失效时用它兜底。
+bool InstallScoreCur();
+bool ScoreCurInstalled();
+uint32_t ScoreCur();
+void ResetScoreCur();
+constexpr uintptr_t kScoreCurWriteRva = 0x1F528;
+
 // —— 判定探针（临时调试用）——
 // chusanApp.exe + 0x7B2D40:  56 57 8B 7C 24 0C    push esi / push edi / mov edi,[esp+0xC]
 // 判定统计更新函数的入口。探针记录「调用者返回地址 + 参数 + 调用者栈」，

@@ -24,6 +24,7 @@ static void AppendGameJson(std::string& s, const Snapshot& snap) {
     s += "\"score\":" + std::to_string(snap.score) + ",";
     s += "\"max_score\":" + std::to_string(snap.max_score) + ",";
     s += "\"theory_score\":" + std::to_string(snap.theory_score) + ",";
+    s += "\"score_cur\":" + std::to_string(snap.score_cur) + ",";
     s += "\"best_score\":" + std::to_string(snap.best_score) + ",";
     s += "\"combo\":" + std::to_string(snap.combo) + ",";
     s += "\"max_combo\":" + std::to_string(snap.max_combo) + ",";

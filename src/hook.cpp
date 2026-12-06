@@ -71,6 +71,7 @@ static const uint8_t kOrigDiff[6] = {0x88, 0x98, 0xC0, 0x02, 0x00, 0x00};
 // 理论最高分原始指令：mov [rcx+0x18C], eax（6 字节）
 static const uint8_t kOrigMaxScore[6] = {0x89, 0x81, 0x8C, 0x01, 0x00, 0x00};
 static const uint8_t kOrigTheory[3] = {0x89, 0x57, 0x3C};
+static const uint8_t kOrigScoreCur[3] = {0x89, 0x4F, 0x38};
 
 // 历史最佳分数原始指令：mov [ecx+0x24C], edx（6 字节）
 static const uint8_t kOrigBestScore[6] = {0x89, 0x91, 0x4C, 0x02, 0x00, 0x00};
@@ -88,6 +89,8 @@ static bool g_fl_installed = false;
 static bool g_maxscore_installed = false;
 static bool g_bestscore_installed = false;
 static bool g_theory_installed = false;
+static bool g_scorecur_installed = false;
+static volatile uint32_t g_score_cur = 0;
 static volatile uint32_t g_best_score = 0;
 static volatile uint32_t g_max_score = 0;
 static volatile uint32_t g_theory_score = 0;
@@ -108,6 +111,8 @@ volatile uint32_t csk_hook_max_score = 0;
 void* csk_hook_max_score_back = nullptr;
 volatile uint32_t csk_hook_theory = 0;
 void* csk_hook_theory_back = nullptr;
+volatile uint32_t csk_hook_score_cur = 0;
+void* csk_hook_score_cur_back = nullptr;
 volatile uint32_t csk_hook_diff = 0;
 void* csk_hook_diff_back = nullptr;
 volatile uint32_t csk_hook_fl_main = 0;
@@ -198,6 +203,17 @@ extern "C" __attribute__((naked)) void csk_maxscore_stub() {
         "popal\n\t"
         "movl %eax, 0x18c(%ecx)\n\t"
         "jmp *csk_hook_max_score_back\n\t"
+    );
+}
+
+// 当前分（SCORE+）stub：捕获 ecx，重放 mov [edi+0x38], ecx 后跳回
+extern "C" __attribute__((naked)) void csk_scorecur_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl %ecx, csk_hook_score_cur\n\t"
+        "popal\n\t"
+        "movl %ecx, 0x38(%edi)\n\t"
+        "jmp *csk_hook_score_cur_back\n\t"
     );
 }
 
@@ -552,6 +568,22 @@ bool TheoryInstalled() { return g_theory_installed; }
 uint32_t TheoryScore() { g_theory_score = csk_hook_theory; return g_theory_score; }
 
 void ResetTheory() { csk_hook_theory = 0; g_theory_score = 0; }
+
+
+bool InstallScoreCur() {
+    if (g_scorecur_installed) return true;
+    g_scorecur_installed = InstallAt(kScoreCurWriteRva, kOrigScoreCur, sizeof(kOrigScoreCur),
+                                     (void*)&csk_scorecur_stub, &csk_hook_score_cur,
+                                     &csk_hook_score_cur_back);
+    HookLog("score_cur hook: %s", g_scorecur_installed ? "ok" : "fail");
+    return g_scorecur_installed;
+}
+
+bool ScoreCurInstalled() { return g_scorecur_installed; }
+
+uint32_t ScoreCur() { g_score_cur = csk_hook_score_cur; return g_score_cur; }
+
+void ResetScoreCur() { csk_hook_score_cur = 0; g_score_cur = 0; }
 
 } // namespace hook
 } // namespace csk

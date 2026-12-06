@@ -348,6 +348,7 @@ public:
             if (fields_[F_SCORE].use_hook) hook::Reset();
             hook::ResetMaxScore();
         hook::ResetTheory();
+        hook::ResetScoreCur();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) hook::ResetCombo();
             if (fields_[F_SCORE].use_hook) score = hook::Score();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) {
@@ -386,6 +387,8 @@ public:
         // 同一语义的另一处写入（0x1F534）：范围校验同上，异常值当未知
         uint32_t theoryHook = hook::TheoryInstalled() ? hook::TheoryScore() : 0;
         snap.theory_score = (theoryHook >= score && theoryHook <= 1010000) ? theoryHook : 0;
+        uint32_t curHook = hook::ScoreCurInstalled() ? hook::ScoreCur() : 0;
+        snap.score_cur = (curHook <= 1010000) ? curHook : 0;
         snap.best_score = best_sticky_;
         snap.combo = combo_;
         snap.max_combo = (maxCombo > combo_max_) ? maxCombo : combo_max_;
