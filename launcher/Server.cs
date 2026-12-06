@@ -822,7 +822,7 @@ namespace StreamKit.Launcher
                     var payload = enc.GetBytes("data: " + BuildStateJson() + "\n\n");
                     res.OutputStream.Write(payload, 0, payload.Length);
                     res.OutputStream.Flush();
-                    Thread.Sleep(700);
+                    Thread.Sleep(150);   // 选歌界面换歌要跟手：700ms 会明显滞后
                 }
             }
             catch { }

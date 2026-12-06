@@ -479,7 +479,13 @@
     if (pf && lastPluginUp !== true) {
       var want = boardPreviewSrc();
       if ((pf.getAttribute('data-src') || '') !== want) pf.setAttribute('data-src', want);
-      if ((pf.getAttribute('src') || '') !== want) pf.setAttribute('src', want);
+      // 只在"真的指向别处"时才改 src。直接比字符串会被浏览器解析成绝对地址后对不上，
+      // 每次 refresh 都重设一次 → 预览整块反复重载（看起来一直在刷新）。
+      var curAttr = pf.getAttribute('src') || '';
+      var wantAbs = '';
+      try { wantAbs = new URL(want, location.href).href; } catch (e) { wantAbs = want; }
+      var curAbs = pf.src || '';
+      if (curAttr !== want && curAbs !== wantAbs) pf.setAttribute('src', want);
     }
 
     var frames = document.querySelectorAll('iframe');
