@@ -3046,9 +3046,11 @@
       '<div class="card-h">账号卡号</div>' +
       '<div id="cardBody"><div class="hint">读取中…</div></div>' +
       '<div class="hint" id="cardNote"></div>';
-    var anchor = document.getElementById('stGamePath');
-    var anchorCard = anchor ? (anchor.closest ? anchor.closest('.card') : null) : null;
-    if (anchorCard && anchorCard.parentNode === sec) sec.insertBefore(box, anchorCard.nextSibling);
+    // 摆在 Segatools 卡下面（用户要求）；它不在时退到显示模式卡前面，再不行放页首
+    var segCard = document.getElementById('cardSegatools');
+    var dispCard = document.getElementById('cardDisplay');
+    if (segCard && segCard.parentNode === sec) sec.insertBefore(box, segCard.nextSibling);
+    else if (dispCard && dispCard.parentNode === sec) sec.insertBefore(box, dispCard);
     else sec.insertBefore(box, sec.firstChild);
     return box;
   }
