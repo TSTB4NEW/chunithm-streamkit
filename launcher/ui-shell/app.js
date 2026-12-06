@@ -827,7 +827,8 @@
       var roomIn = document.getElementById('biliRoom');
       if (roomIn && document.activeElement !== roomIn) roomIn.value = b.room_set || (b.room ? String(b.room) : '');
       var bs = String(b.state || '');
-      if (b.online) { dmDot('biliConnDot', 'on'); dmText('biliConnText', '已连接 · 房间 ' + b.room); }
+      if (d.enabled === false) { dmDot('biliConnDot', ''); dmText('biliConnText', '已关闭 · ' + (d.off_reason || '弹幕总闸没开')); }
+      else if (b.online) { dmDot('biliConnDot', 'on'); dmText('biliConnText', '已连接 · 房间 ' + b.room); }
       else if (!b.room_set) { dmDot('biliConnDot', ''); dmText('biliConnText', '未设置 · 收不到弹幕'); }
       else if (bs.indexOf('error') === 0 || bs === 'closed') { dmDot('biliConnDot', 'warn'); dmText('biliConnText', '连不上，自动重试中 · 房间 ' + b.room_set); }
       else { dmDot('biliConnDot', 'warn'); dmText('biliConnText', '连接中 · 房间 ' + b.room_set); }
@@ -847,7 +848,8 @@
       /* Twitch ① 频道 */
       var chIn = document.getElementById('twChannel');
       if (chIn && document.activeElement !== chIn) chIn.value = t.channel_set || t.channel || '';
-      if (t.joined) { dmDot('twConnDot', 'on'); dmText('twConnText', '已连接 · #' + (t.channel || t.channel_set)); }
+      if (d.enabled === false) { dmDot('twConnDot', ''); dmText('twConnText', '已关闭 · ' + (d.off_reason || '弹幕总闸没开')); }
+      else if (t.joined) { dmDot('twConnDot', 'on'); dmText('twConnText', '已连接 · #' + (t.channel || t.channel_set)); }
       else if (!t.channel_set) { dmDot('twConnDot', ''); dmText('twConnText', '未设置 · 收不到弹幕'); }
       else { dmDot('twConnDot', 'warn'); dmText('twConnText', '连接中 · #' + t.channel_set); }
       var tSave = document.getElementById('twSave');

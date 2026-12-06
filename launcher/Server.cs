@@ -90,34 +90,44 @@ namespace StreamKit.Launcher
                 var vals = IniFile.AllValues(ini);
                 string Get(string k) => vals.TryGetValue(k, out var v) ? v : "";
                 var plat = Get("danmaku.platform");
-                if (plat.IndexOf("bili", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("dm: bili disabled"); return; }
-                if (Get("feature.danmaku") == "0") { Log.Write("dm: feature.danmaku=0 (总闸关闭)"); return; }
-                if (Get("danmaku.enabled") == "0") { Log.Write("dm: disabled"); return; }
+                // platform 只决定"要不要连 B 站"，不能因为它不含 bili 就把 Twitch 一起掐掉
+                bool biliWanted = plat.Length == 0 || plat.IndexOf("bili", StringComparison.OrdinalIgnoreCase) >= 0;
+                _dmOffReason = "";
+                if (Get("feature.danmaku") == "0") { _dmOffReason = "feature.danmaku=0（弹幕总闸关闭）"; Log.Write("dm: feature.danmaku=0 (总闸关闭)"); return; }
+                if (Get("danmaku.enabled") == "0") { _dmOffReason = "danmaku.enabled=0（收弹幕关着）"; Log.Write("dm: disabled"); return; }
+                if (!biliWanted) Log.Write("dm: bili skipped (platform=" + plat + ")");
                 // 示例 ini 写明「两处都填时 [bili] 优先」，这里照着来
                 var room = Get("bili.room_id");
                 if (string.IsNullOrWhiteSpace(room)) room = Get("danmaku.room_id");
                 uint rid = 0;
                 uint.TryParse(room, out rid);
-                if (rid == 0) { _bili.RoomId = 0; Log.Write("dm: room_id empty"); return; }
-                _bili.RoomId = rid;
-                var ck = Danmaku.BiliSender.LoadCookie();
-                if (!string.IsNullOrEmpty(ck))
+                if (biliWanted)
                 {
-                    _bili.Cookie = ck;
-                    foreach (var part in ck.Split(';'))
-                    {
-                        var kv = part.Trim();
-                        if (kv.StartsWith("DedeUserID=", StringComparison.Ordinal))
-                        {
-                            uint u2;
-                            if (uint.TryParse(kv.Substring("DedeUserID=".Length), out u2)) _bili.Uid = u2;
-                        }
-                    }
-                    Log.Write("dm: auth.txt found (uid " + _bili.Uid + ")");   // 不打 cookie 内容
+                    if (rid == 0) { _bili.RoomId = 0; Log.Write("dm: room_id empty"); }
+                    else _bili.RoomId = rid;
                 }
-                else Log.Write("dm: no auth.txt — 匿名连接，昵称会打码");
-                _bili.Start();
-                Log.Write("dm: starting bili room " + rid);
+                else _bili.RoomId = 0;
+                if (biliWanted && rid > 0)
+                {
+                    var ck = Danmaku.BiliSender.LoadCookie();
+                    if (!string.IsNullOrEmpty(ck))
+                    {
+                        _bili.Cookie = ck;
+                        foreach (var part in ck.Split(';'))
+                        {
+                            var kv = part.Trim();
+                            if (kv.StartsWith("DedeUserID=", StringComparison.Ordinal))
+                            {
+                                uint u2;
+                                if (uint.TryParse(kv.Substring("DedeUserID=".Length), out u2)) _bili.Uid = u2;
+                            }
+                        }
+                        Log.Write("dm: auth.txt found (uid " + _bili.Uid + ")");   // 不打 cookie 内容
+                    }
+                    else Log.Write("dm: no auth.txt — 匿名连接，昵称会打码");
+                    _bili.Start();
+                    Log.Write("dm: starting bili room " + rid);
+                }
 
                 // Twitch：同一个 chat 列表，plat=twitch
                 var twCh = Get("twitch.channel");
@@ -332,6 +342,8 @@ namespace StreamKit.Launcher
 
         // 直播弹幕（第一步：先把 B 站的接进来，以后 /state 的 chat 就从这里来）
         /// <summary>点歌：曲库 + 别名 + 插件同款匹配/队列规则</summary>
+        /// <summary>弹幕为什么没连（空串 = 没被配置挡住）。界面要显示这个，别让人对着"连接中"干等。</summary>
+        private string _dmOffReason = "";
         private readonly SongReq _req = new SongReq();
         private readonly Danmaku.BiliChat _bili = new Danmaku.BiliChat();
         private readonly Danmaku.TwitchChat _tw = new Danmaku.TwitchChat();
@@ -919,6 +931,8 @@ namespace StreamKit.Launcher
             TryJson(ctx, 200, new JsonObject
             {
                 ["ok"] = true,
+                ["enabled"] = IniGet("feature.danmaku") != "0" && IniGet("danmaku.enabled") != "0",
+                ["off_reason"] = _dmOffReason,
                 ["bili"] = new JsonObject
                 {
                     ["logged_in"] = cookie.Length > 0,
