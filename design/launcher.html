@@ -470,10 +470,12 @@
               <div class="sw on" data-sw id="swScoreCard"></div>
             </div>
             <div class="cg" id="gScore">
+            <div class="sgroup">
             <div class="srow">
               <div class="t"><div class="n">分数<span class="dep2">显示</span><span class="mem m0">内存 无</span></div><div class="d">本局分数画不画；数值来自下面那个 SCORE+ 钩子</div></div>
               <div class="sw on" data-sw id="swScoreVal"></div>
             </div>
+            <div class="cg" id="gScoreSub">
             <div class="subcfg" id="rowScoreMode">
               <span class="sl">显示计分方式</span>
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
@@ -489,6 +491,8 @@
                 <div class="d">0x1F534 捕获 mov [edi+0x3C], edx → 兜底；平时按判定数公式算</div></div>
               <div class="sw" data-sw id="swTheory"></div>
             </div>
+            </div>
+            </div>
             <div class="srow" id="rowScoreRank">
               <div class="t"><div class="n">显示评级<span class="mem m0">内存 无</span></div><div class="d">靠分数算出 S / SS / SSS</div></div>
               <div class="sw on" data-sw id="swRank"></div>
@@ -497,6 +501,7 @@
               <div class="t"><div class="n">显示达成徽章<span class="mem m0">内存 无</span></div><div class="d">按判定数算出 ALL JUSTICE / FULL COMBO，显示在 SCORE 卡里</div></div>
               <div class="sw on" data-sw id="swBadge"></div>
             </div>
+            <div class="sgroup">
             <div class="srow" id="rowComboVal">
               <div class="t"><div class="n">连击<span class="dep2">显示</span><span class="mem m0">内存 无</span></div>
                 <div class="d">当前连击 / 最大连击画不画；数值按判定计数自己算</div></div>
@@ -508,6 +513,7 @@
                   <div class="d">0x7B81F6 捕获 COMBO / MAX COMBO → 更精确，可替掉推算</div></div>
                 <div class="sw" data-sw id="swCombo"></div>
               </div>
+            </div>
             </div>
 
             </div>
