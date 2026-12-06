@@ -3677,6 +3677,12 @@
     } catch (e) {}
   }
 
+  function fmtAsiTime(ms) {
+    if (!ms) return '—';
+    var d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
   function paintSettings() {
     var S = READY_ST.settings;
     if (!S || !S.ok) return;
@@ -3700,9 +3706,12 @@
     var files = document.getElementById('stFiles');
     if (files) {
       var web = st.web_files || 0;
+      var asi = (S && S.plugin && S.plugin.asi_installed) || null;   // 已装文件的指纹
+      var pv = (S && S.plugin && S.plugin.version) || '';             // 插件自报版本（游戏在跑才有）
       var ver = d.update_available === true ? '发布包有更新'
-        : (inst ? ('已装 v' + (inst.launcher_version || '?'))
-                : (d.asi ? '已装 · 判不出（没台账）' : '未安装'));
+        : (asi ? ('asi ' + (asi.sha12 || '?') + ' · ' + fmtAsiTime(asi.mtime))
+                : (d.asi ? '已装 · 判不出' : '未安装'));
+      if (pv) ver = pv + ' · ' + ver;
       files.innerHTML =
         kv(!!d.asi, 'chunithm_streamkit.asi', d.asi ? '在 bin 根目录' : '缺失') +
         kv(!!d.loader, 'ASI loader', d.loader ? 'chusanhook / segatools 就绪' : '没找到 loader') +

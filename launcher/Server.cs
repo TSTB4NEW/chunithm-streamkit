@@ -1621,6 +1621,7 @@ namespace StreamKit.Launcher
                     ["plugin_up"] = diag != null,
                     // 装的是哪一份 asi：时间 + 哈希前 12 位，用来确认"点了安装到底装没装新的"
                     ["asi_installed"] = AsiInstalledInfo(),
+                    ["version"] = diag?["version"]?.ToString() ?? null,   // 插件自报的版本（游戏在跑时才有）
                     // 插件自己报的钩子安装情况（/diag 的 hooks + hooks_ok），界面据此说"用的是 hook 还是推算"
                     ["hooks"] = CloneNode(diag?["hooks"]),
                     ["hooks_ok"] = CloneNode(diag?["hooks_ok"]),
