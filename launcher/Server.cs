@@ -1427,7 +1427,9 @@ namespace StreamKit.Launcher
             if (health != null)
             {
                 obj["plugin_up"] = true;
-                obj["health"] = health;
+                // health 是 4 秒缓存里的同一个节点，直接塞进新对象会抛
+                // "The node already has a parent."（/api/status 每 2 秒一次，第 2 次就炸）
+                obj["health"] = CloneNode(health);
             }
             TryJson(ctx, 200, obj);
         }
@@ -1477,7 +1479,7 @@ namespace StreamKit.Launcher
             // 3) 插件是否真的活着：能在游戏进程里应答 /diag，说明 loader 已生效
             var diag = ProbeDiag();
             obj["plugin_up"] = diag != null;
-            if (diag != null) obj["diag"] = diag;
+            if (diag != null) obj["diag"] = CloneNode(diag);   // 同上：缓存节点不能二次挂载
             obj["verdict"] = VerdictOf(diag, asiOk);
             // 发布包在不在、能装什么，和 verdict 一起给，前端一张卡就能说清「点哪个按钮」
             obj["package_dir"] = PluginInstall.PackageDir;
@@ -1485,7 +1487,7 @@ namespace StreamKit.Launcher
             obj["launcher_data"] = PluginInstall.LauncherDataDir;
             // 安装台账：装的是哪一份 asi、什么时候装的；对不上发布包就是有新版本
             var ledgerObj = PluginInstall.ReadLedger();
-            obj["installed"] = ledgerObj;
+            obj["installed"] = CloneNode(ledgerObj);
             obj["update_available"] = PluginInstall.UpdateAvailable();
             obj["installed_source"] = ledgerObj != null ? "ledger" : (asiOk ? "hash" : null);
             TryJson(ctx, 200, obj);

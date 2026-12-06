@@ -328,6 +328,7 @@
       if (!d) return;
       var running = !!d.game_running;
       if (running !== launchState.running) {
+        try { post({ cmd: 'log', msg: 'status: game_running ' + launchState.running + ' -> ' + running }); } catch (e) {}
         launchState.running = running;
         if (running && !launchState.startedAt) launchState.startedAt = Date.now();
         if (running) {
@@ -3697,6 +3698,16 @@
           flagF.exists ? dataAct('全部打开', { reset: 'uiflags' }) : '');
     }
     wireDataActions();
+  }
+
+  /* 取证：开关的 class 真的变化时记一行（不变就不该有动画，也就不会"闪"） */
+  function noteSw(id, on) {
+    try {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var had = el.classList.contains('on');
+      if (had !== !!on) post({ cmd: 'log', msg: 'sw ' + id + ' ' + had + ' -> ' + !!on });
+    } catch (e) {}
   }
 
   function paintSettings() {

@@ -381,6 +381,11 @@ def main():
            "namespace StreamKit.Launcher" not in tbody and "private void ServeWebFile" not in tbody,
            tbody[:120])
 
+        # /api/status 每 2 秒被轮询：连续调三次都必须 ok（缓存节点二次挂载会炸）
+        sts = [get(port, "/api/status") for _ in range(3)]
+        ok("/api/status 连续三次都 ok", all(bool(x.get("ok")) for x in sts),
+           str([x.get("error") for x in sts if not x.get("ok")])[:120])
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 
