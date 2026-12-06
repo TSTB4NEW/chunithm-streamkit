@@ -4282,17 +4282,17 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       var judged = jcN + juN + atN + miN;
       var nt = g.note_total | 0, th = 0;
       var ms = g.max_score | 0;
-      // max_score hook 抓的就是 "剩余全 JC 的最终分"，直接可用；公式只在拿不到 hook 时用
+      // 公式优先（note_total 现在由曲库带入，对局中就有），钩子只兜底
       var th2 = g.theory_score | 0;
-      if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
-        th = ms;
-      } else if (nt > 0 && judged <= nt) {
+      if (nt > 0 && judged <= nt) {
         th = Math.round((1.01 * jcN + juN + 0.5 * atN + 1.01 * (nt - judged)) / nt * 1000000);
         if (th > 1010000) th = 1010000;
       } else if (th2 > 0 && th2 <= 1010000 && th2 >= (g.score | 0)) {
         th = th2;
+      } else if (ms > 0 && ms <= 1010000 && ms >= (g.score | 0)) {
+        th = ms;
       } else {
-        th = 0;   // 两边都没有：宁可显示 0，也别拿 NaN 去算评级
+        th = 0;   // 都没有：宁可显示 0，也别拿 NaN 去算评级
       }
       return th;
     })();

@@ -658,6 +658,7 @@ static void WorkerThread() {
 
             app.MaybeReloadQueueFromFile();   // 点歌队列和计分板无关，先看文件有没有被外部改过
             local = Snapshot{};
+            local.note_total = 0;
             if (!app.scoreboard.load()) {
                 // 计分板关闭：完全不读游戏内存，只保留心跳；同时把对外状态清空，
                 // 避免叠加层继续显示上一局的旧数字。
@@ -689,6 +690,13 @@ static void WorkerThread() {
             local.plugin_version = app.version;
             local.db_size = (uint32_t)app.db.size();
             local.demo = false;
+            // 音符数：内存里读不到就用曲库补（c2s 里的 T_JUDGE_ALL），对局中也能拿到
+            if (!local.note_total && local.music_id) {
+                if (const SongInfo* si = app.db.FindById(local.music_id)) {
+                    int d = local.difficulty;
+                    if (d >= 0 && d < 6 && si->notes[d]) local.note_total = si->notes[d];
+                }
+            }
             // 进入游玩：标记对应点歌为「正在游玩」；回到选歌：移除该点歌
             if (app.request_enabled) {
                 if (local.in_game) {
