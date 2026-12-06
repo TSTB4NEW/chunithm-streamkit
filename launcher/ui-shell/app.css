@@ -1,3 +1,10 @@
+/* 显示模式卡：只留摘要，设置进弹窗（S4-A） */
+#cardDisplay.dm-slim > .row, #cardDisplay.dm-slim > .srow { display: none !important }
+.csk-dm-sum { display: flex; align-items: center; gap: 10px; padding: 10px 2px 2px; }
+.csk-dm-sum .k { color: #8b8f99; font-size: 12px; min-width: 46px; }
+.csk-dm-sum .v { font-size: 13px; font-weight: 600; color: #2a2d34; }
+.csk-dm-sum .grow { flex: 1 }
+
 /* 启动器窗口补丁 —— 只在 WebView2 里生效（由 Server.ShellTransform 注入）。
    设计稿 design/launcher.html 本身保持不变，浏览器预览照旧。 */
 

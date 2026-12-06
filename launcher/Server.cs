@@ -1358,6 +1358,15 @@ namespace StreamKit.Launcher
             }
             if (!running && _wasRunning)
             {
+                // 游戏结束：把我们切过的显示模式还原（binstart.bat 自己也会还原，双保险）
+                if (_displayAppliedByUs)
+                {
+                    _displayAppliedByUs = false;
+                    try { if (DisplayModes.Restore(out var rmsg)) Log.Write("display: restored"); else Log.Write("display: restore failed — " + rmsg); }
+                    catch (Exception e2) { Log.Write("display: restore threw " + e2.Message); }
+                }
+            }
+            {
                 _lastStartMs = new DateTimeOffset(_runStart).ToUnixTimeMilliseconds();
                 _lastEndMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
                 Paths.StateSet("last_run_start", _lastStartMs.ToString());
@@ -3506,6 +3515,20 @@ namespace StreamKit.Launcher
                     });
                     return;
                 }
+                // 启动前按「显示模式」的目标切一次（auto 开着才动）
+                {
+                    var t = DisplayTargetJson();
+                    if (Bool(t["auto"]))
+                    {
+                        int tw = IntOf(t, "w", 1920), th = IntOf(t, "h", 1080), thz = IntOf(t, "hz", 120);
+                        if (DisplayModes.Apply(tw, th, thz, out var dmsg))
+                        {
+                            _displayAppliedByUs = true;
+                            Log.Write("display: applied " + tw + "x" + th + "@" + thz);
+                        }
+                        else Log.Write("display: apply failed — " + dmsg);
+                    }
+                }
                 try
                 {
                     var psi = new ProcessStartInfo
@@ -3534,6 +3557,7 @@ namespace StreamKit.Launcher
         }
 
         private static DateTime _lastLaunch = DateTime.MinValue;
+        private static bool _displayAppliedByUs;   // 我们在启动前切过显示模式 → 游戏退出时还原
 
         /// <summary>启动入口：优先 bin\start.bat（含 amdaemon/inject/显示模式），退而求其次才是 chusanApp.exe。</summary>
         private static (string file, string dir, string note) LaunchCommand()
@@ -3754,6 +3778,26 @@ namespace StreamKit.Launcher
             return outText;
         }
 
+        /// <summary>启动时用的显示目标（启动器状态里，不改 ini）。</summary>
+        private static JsonObject DisplayTargetJson()
+        {
+            int w, h, hz;
+            int.TryParse(Paths.StateGet("display_w"), out w);
+            int.TryParse(Paths.StateGet("display_h"), out h);
+            int.TryParse(Paths.StateGet("display_hz"), out hz);
+            if (w <= 0) w = 1920;
+            if (h <= 0) h = 1080;
+            if (hz <= 0) hz = 120;
+            var autoRaw = Paths.StateGet("display_auto");
+            return new JsonObject
+            {
+                ["w"] = w,
+                ["h"] = h,
+                ["hz"] = hz,
+                ["auto"] = autoRaw != "0"   // 没设过时默认开
+            };
+        }
+
         private void Display(HttpListenerContext ctx, string method)
         {
             if (method == "GET")
@@ -3769,7 +3813,8 @@ namespace StreamKit.Launcher
                     ["ok"] = true,
                     ["current"] = cur,
                     ["modes"] = modes,
-                    ["saved"] = DisplayModes.HasSaved
+                    ["saved"] = DisplayModes.HasSaved,
+                    ["target"] = DisplayTargetJson()
                 });
                 return;
             }
@@ -3789,6 +3834,18 @@ namespace StreamKit.Launcher
                 {
                     bool ok = DisplayModes.Restore(out var msg);
                     TryJson(ctx, 200, new JsonObject { ["ok"] = ok, ["msg"] = msg });
+                    return;
+                }
+                if (act == "target")
+                {
+                    // 只存"启动时用哪套"，不立刻改显示器
+                    int tw = IntOf(body, "w", 1920), th = IntOf(body, "h", 1080), thz = IntOf(body, "hz", 120);
+                    bool tauto = body["auto"] == null || Bool(body["auto"]);
+                    Paths.StateSet("display_w", tw.ToString());
+                    Paths.StateSet("display_h", th.ToString());
+                    Paths.StateSet("display_hz", thz.ToString());
+                    Paths.StateSet("display_auto", tauto ? "1" : "0");
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["target"] = DisplayTargetJson() });
                     return;
                 }
                 if (act == "save")

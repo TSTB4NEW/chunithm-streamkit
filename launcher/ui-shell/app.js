@@ -3027,6 +3027,133 @@
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
   /* 封面缓存上限：0 = 不自动清。改了立刻按新上限检查一次。 */
+  /* ---- 显示模式：卡片只留摘要，设置走弹窗（S4-A） ---- */
+  var DM_RES = [[1920,1080],[2560,1440],[1280,720],[3840,2160]];
+
+  function ensureDisplaySlim() {
+    var card = document.getElementById('cardDisplay');
+    if (!card || card.getAttribute('data-slim')) return;
+    card.setAttribute('data-slim', '1');
+    card.classList.add('dm-slim');
+    var sum = document.createElement('div');
+    sum.className = 'csk-dm-sum';
+    sum.innerHTML =
+      '<span class="k">当前</span><span class="v" id="dmCurV">—</span>' +
+      '<span class="k">启动时</span><span class="v" id="dmTgtV">—</span>' +
+      '<span class="grow"></span>' +
+      '<button class="sm ghost" id="dmOpenBtn">打开设置</button>';
+    var h = card.querySelector('.card-h');
+    if (h && h.nextSibling) card.insertBefore(sum, h.nextSibling); else card.appendChild(sum);
+    var btn = sum.querySelector('#dmOpenBtn');
+    if (btn) btn.addEventListener('click', openDisplayModal);
+    paintDisplaySummary();
+  }
+
+  function paintDisplaySummary() {
+    var cur = document.getElementById('dmCurV');
+    var tgt = document.getElementById('dmTgtV');
+    if (!cur || !tgt) return;
+    getJson('/api/display').then(function (d) {
+      if (!d || !d.ok) { cur.textContent = '读取失败'; return; }
+      var c = d.current;
+      cur.textContent = c ? (c.width + '×' + c.height + ' @' + c.hz + 'Hz') : '未知';
+      var t = d.target || {};
+      tgt.textContent = (t.w || 1920) + '×' + (t.h || 1080) + ' @' + (t.hz || 120) + 'Hz' +
+        (t.auto === false ? '（不自动切）' : '');
+    }).catch(function () {});
+  }
+
+  function openDisplayModal() {
+    var old = document.getElementById('cskDisplayDlg');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    getJson('/api/display').then(function (d) {
+      var t = (d && d.target) || { w: 1920, h: 1080, hz: 120, auto: true };
+      var wrap = document.createElement('div');
+      wrap.id = 'cskDisplayDlg';
+      wrap.className = 'csk-consent';
+      var opts = DM_RES.map(function (r) {
+        var sel = (r[0] === t.w && r[1] === t.h) ? ' selected' : '';
+        return '<option value="' + r.join('x') + '"' + sel + '>' + r[0] + '×' + r[1] + '</option>';
+      }).join('');
+      wrap.innerHTML =
+        '<div class="cc-card" role="dialog" aria-modal="true">' +
+          '<div class="cc-h">显示模式</div>' +
+          '<div class="cc-body">' +
+            '<div class="cc-sec"><div class="cc-t">启动游戏时切到</div>' +
+              '<div class="cc-d"><select id="dmDlgRes" class="sb-in">' + opts + '</select> ' +
+              '<select id="dmDlgHz" class="sb-in" style="width:110px"></select></div></div>' +
+            '<div class="cc-sec"><div class="cc-t">自动切换</div>' +
+              '<div class="cc-d"><label><input type="checkbox" id="dmDlgAuto"' + (t.auto === false ? '' : ' checked') + '> ' +
+              '启动游戏前切到上面这套，退出后还原</label></div></div>' +
+            '<div class="cc-sec"><div class="cc-d">只改主显示器；目标刷新率不支持时退到不高于它的最高值。</div></div>' +
+          '</div>' +
+          '<div class="cc-foot">' +
+            '<button class="sm ghost" data-dd="restore">恢复原模式</button>' +
+            '<button class="sm ghost" data-dd="now">立即应用</button>' +
+            '<button class="sm pri" data-dd="save">保存</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(wrap);
+
+      function fillHz(modes, want) {
+        var hz = document.getElementById('dmDlgHz');
+        if (!hz) return;
+        var list = (modes && modes.length) ? modes : [60, 120];
+        hz.innerHTML = list.map(function (f) {
+          return '<option value="' + f + '"' + (f === want ? ' selected' : '') + '>' + f + ' Hz</option>';
+        }).join('');
+      }
+      fillHz(d && d.modes, t.hz);
+
+      var resSel = document.getElementById('dmDlgRes');
+      if (resSel) resSel.addEventListener('change', function () {
+        var p = this.value.split('x');
+        getJson('/api/display?w=' + p[0] + '&h=' + p[1]).then(function (r) {
+          fillHz(r && r.modes, t.hz);
+        }).catch(function () {});
+      });
+
+      function curTarget() {
+        var p = (document.getElementById('dmDlgRes') || {}).value.split('x');
+        return {
+          w: parseInt(p[0], 10) || 1920,
+          h: parseInt(p[1], 10) || 1080,
+          hz: parseInt((document.getElementById('dmDlgHz') || {}).value, 10) || 120,
+          auto: !!(document.getElementById('dmDlgAuto') || {}).checked
+        };
+      }
+
+      wrap.addEventListener('click', function (e) {
+        if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
+        var b = e.target.closest ? e.target.closest('[data-dd]') : null;
+        if (!b) return;
+        var act = b.getAttribute('data-dd');
+        if (act === 'restore') {
+          postJson('/api/display', { action: 'restore' }).then(function (r) {
+            toastMessage(r && r.ok ? '已恢复原模式' : ('恢复失败：' + ((r && r.msg) || '未知')));
+            paintDisplaySummary();
+          });
+          return;
+        }
+        var t2 = curTarget();
+        if (act === 'now') {
+          postJson('/api/display', { action: 'apply', w: t2.w, h: t2.h, hz: t2.hz }).then(function (r) {
+            toastMessage(r && r.ok ? ('已切到 ' + t2.w + '×' + t2.h + ' @' + t2.hz) : ('切换失败：' + ((r && r.msg) || '未知')));
+            paintDisplaySummary();
+          });
+          return;
+        }
+        postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz, auto: t2.auto }).then(function (r) {
+          if (r && r.ok) {
+            toastMessage('已保存：启动时切到 ' + t2.w + '×' + t2.h + ' @' + t2.hz + (t2.auto ? '' : '（不自动切）'));
+            wrap.parentNode.removeChild(wrap);
+            paintDisplaySummary();
+          } else toastMessage('保存失败');
+        });
+      });
+    }).catch(function () { toastMessage('读取显示信息失败'); });
+  }
+
   function openCacheLimit() {
     var cur = 200;
     try {
@@ -3808,6 +3935,7 @@
       try {
         paintSettings();
         paintHookHints(READY_ST.settings);
+        ensureDisplaySlim();
         paintDataCards();
         loadCardInfo();
         paintOptionalTag();
