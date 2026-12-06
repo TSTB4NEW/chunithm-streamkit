@@ -433,3 +433,13 @@ html.app #cardCard .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(
 html.app #cskCardEdit .sb-in{width:100%;box-sizing:border-box;padding:7px 10px;font-size:12.5px;
   border:1px solid #e2e4ea;border-radius:8px;background:#fff;color:var(--ink,#1f2328)}
 
+/* 账号管理弹窗：和卡片同一套两行式 */
+html.app #cskCards .ditem{padding:9px 2px;border-top:1px solid #eef0f4}
+html.app #cskCards .ditem:first-of-type{border-top:0}
+html.app #cskCards .dtop{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+html.app #cskCards .dn{color:var(--ink,#1f2328);font-weight:600;font-size:13px;min-width:76px}
+html.app #cskCards .ds{color:var(--ink,#1f2328);font-size:12.5px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+html.app #cskCards .ds.ok{color:#0d7a55}
+html.app #cskCards .dact{margin-left:auto;display:flex;gap:6px;align-items:center}
+html.app #cskCards .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
+

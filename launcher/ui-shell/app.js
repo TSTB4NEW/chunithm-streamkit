@@ -3030,7 +3030,8 @@
 
 
   /* ---------------- 账号卡号（游戏目录 bin\\DEVICE\\aime.txt） ----------------
-     卡号在界面上永远只显示前 4 后 4；完整值只留在服务端。 */
+     卡号只显示前 4 后 4；完整值不下发到界面。
+     预设列表不摆在卡片里 —— 卡片只回答"现在是谁"，其余进弹窗。 */
   var CARD_ST = null;
 
   function ensureCardCard() {
@@ -3042,7 +3043,7 @@
     box.className = 'card';
     box.id = 'cardCard';
     box.innerHTML =
-      '<div class="card-h">账号卡号<span class="card-act" id="cardNew"></span></div>' +
+      '<div class="card-h">账号卡号</div>' +
       '<div id="cardBody"><div class="hint">读取中…</div></div>' +
       '<div class="hint" id="cardNote"></div>';
     var anchor = document.getElementById('stGamePath');
@@ -3052,58 +3053,160 @@
     return box;
   }
 
-  function cardRow(name, state, ok, desc, act) {
-    var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
-    return '<div class="ditem"><div class="dtop">' +
-      '<span class="dn">' + esc(name) + '</span>' +
-      '<span class="ds' + cls + '">' + esc(state) + '</span>' +
-      '<span class="dact">' + (act || '') + '</span>' +
-      '</div><div class="dd">' + esc(desc || '') + '</div></div>';
-  }
-
   function paintCardInfo(c) {
     CARD_ST = c;
     if (!ensureCardCard()) return;
     var body = document.getElementById('cardBody');
     if (!body) return;
+    var list = c.presets || [];
+    var names = list.map(function (p) { return p.name || '（未命名）'; }).slice(0, 3).join('、');
+    body.innerHTML =
+      '<div class="ditem"><div class="dtop">' +
+        '<span class="dn">当前卡号</span>' +
+        '<span class="ds' + (c.current_valid ? ' ok' : ' bad') + '">' +
+          esc(c.current_masked || '（没有）') + '</span>' +
+        '<span class="dact"><button class="sm ghost" data-card="manage">切换账号</button></span>' +
+      '</div><div class="dd">' +
+        esc(c.exists ? ('来源：' + c.path) : '这个目录下还没有 aime.txt') + '</div></div>' +
+      (list.length
+        ? '<div class="hint" style="margin-top:8px">已存 ' + list.length + ' 个账号：' +
+            esc(names) + (list.length > 3 ? '…' : '') + '</div>'
+        : '<div class="hint" style="margin-top:8px">还没有保存过账号。点「切换账号」→ 新建预设。</div>');
     var note = document.getElementById('cardNote');
     if (note) {
       note.textContent = c.game_running
         ? '游戏正在运行：现在换卡号会被拒绝，先关掉游戏。'
         : '换卡号 = 改游戏目录里的 bin\\DEVICE\\aime.txt，下次启动游戏才生效。';
     }
-    var html = cardRow('当前卡号',
-      c.current_masked || '（没有）',
-      c.current_valid === true,
-      c.exists ? ('来源：' + c.path) : '这个目录下还没有 aime.txt');
-    (c.presets || []).forEach(function (p) {
-      html += cardRow(p.name || '（未命名）',
-        p.masked,
-        p.is_current ? true : null,
-        p.is_current ? '当前正在用这张'
-          : (p.valid ? (p.has_scores ? '有成绩存档' : '还没有成绩存档') : '卡号无效'),
-        (p.is_current ? '' : '<button class="sm ghost" data-card="switch" data-id="' + esc(p.id) + '">切换</button>') +
-          '<button class="sm ghost" data-card="edit" data-id="' + esc(p.id) + '">改名</button>' +
-          '<button class="sm ghost" data-card="del" data-id="' + esc(p.id) + '">删除</button>');
-    });
-    if (!(c.presets || []).length) {
-      html += '<div class="hint" style="margin-top:6px">还没有预设。点右上「新建预设」把当前卡号存一份，之后就能一键切换。</div>';
-    }
-    body.innerHTML = html;
-
-    var nb = document.getElementById('cardNew');
-    if (nb && !nb.getAttribute('data-wired')) {
-      nb.setAttribute('data-wired', '1');
-      nb.innerHTML = '<button class="sm ghost">新建预设</button>';
-      nb.firstChild.addEventListener('click', function () { openCardEditor(null); });
-    }
   }
 
   function loadCardInfo() {
     return getJson('/api/card').then(function (c) {
       if (c && c.ok) paintCardInfo(c);
+      if (document.getElementById('cskCards')) renderCardManager();
     }).catch(function () {});
   }
+
+  /* 账号管理弹窗：列表 + 切换 / 改名 / 删除 + 新建 */
+  function openCardManager() {
+    var old = document.getElementById('cskCards');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'cskCards';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h">账号卡号<span class="sb-count" id="cmCount"></span></div>' +
+        '<div class="cc-body" id="cmBody"></div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm pri" data-cm="new">新建预设</button>' +
+          '<button class="sm ghost" data-cm="close">关闭</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { wrap.parentNode.removeChild(wrap); return; }
+      var b = e.target.closest ? e.target.closest('[data-cm],[data-card]') : null;
+      if (!b) return;
+      var cm = b.getAttribute('data-cm');
+      if (cm === 'close') { wrap.parentNode.removeChild(wrap); return; }
+      if (cm === 'new') { openCardEditor(null); return; }
+      var kind = b.getAttribute('data-card');
+      var id = b.getAttribute('data-id');
+      var preset = ((CARD_ST || {}).presets || []).filter(function (p) { return p.id === id; })[0];
+      if (kind === 'edit') { openCardEditor(preset); return; }
+      if (kind === 'del') { deleteCardPreset(id); return; }
+      if (kind === 'switch') { switchCard(id); }
+    });
+    renderCardManager();
+  }
+
+  function renderCardManager() {
+    var body = document.getElementById('cmBody');
+    if (!body || !CARD_ST) return;
+    var list = CARD_ST.presets || [];
+    var count = document.getElementById('cmCount');
+    if (count) count.textContent = CARD_ST.current_masked ? ('当前 ' + CARD_ST.current_masked) : '';
+    if (!list.length) {
+      body.innerHTML = '<div class="hint">还没有保存过账号。点下面「新建预设」把当前卡号存一份。</div>';
+      return;
+    }
+    body.innerHTML = list.map(function (p) {
+      return '<div class="ditem"><div class="dtop">' +
+        '<span class="dn">' + esc(p.name || '（未命名）') + '</span>' +
+        '<span class="ds' + (p.is_current ? ' ok' : '') + '">' + esc(p.masked) + '</span>' +
+        '<span class="dact">' +
+          (p.is_current ? '<span class="hint">当前</span>'
+            : '<button class="sm ghost" data-card="switch" data-id="' + esc(p.id) + '">切换</button>') +
+          '<button class="sm ghost" data-card="edit" data-id="' + esc(p.id) + '">改名</button>' +
+          '<button class="sm ghost" data-card="del" data-id="' + esc(p.id) + '">删除</button>' +
+        '</span></div><div class="dd">' +
+          (p.is_current ? '正在用的就是这张'
+            : (p.valid ? (p.has_scores ? '有成绩存档' : '还没有成绩存档') : '卡号无效')) +
+        '</div></div>';
+    }).join('');
+  }
+
+  function deleteCardPreset(id) {
+    cskConfirm({
+      title: '删除卡号预设',
+      okLabel: '删除',
+      sections: [{ t: '会做什么', html: '只删启动器里的这条记录，<b>不会动游戏里的 aime.txt</b>，也不动成绩文件。' }]
+    }).then(function (go) {
+      if (!go) return;
+      postJson('/api/card/delete', { id: id }).then(function () { loadCardInfo(); });
+    });
+  }
+
+  function switchCard(id) {
+    postJson('/api/card/switch', { id: id }).then(function (d) {
+      if (!d || !d.needs_confirm) {
+        toastMessage((d && d.error) || '换不了');
+        return;
+      }
+      cskConfirm({
+        title: '切换账号卡号（改游戏文件）',
+        okLabel: '写入 aime.txt',
+        sections: [
+          { t: '改哪个文件', html: '<code>' + esc(d.path) + '</code>' },
+          { t: '改成什么', html: esc(d.from_masked) + ' → <b>' + esc(d.to_masked) + '</b>' },
+          { t: '为什么要确认', html: '这是游戏目录里的文件，不是启动器自己的。' +
+              '换完<b>下次启动游戏</b>会登录另一个账号，成绩、订阅都会跟着换。' },
+          { t: '本地成绩会怎么处理', html: '切之前先把当前 <code>best.json / plays.json</code> 收进这张卡的目录，' +
+              '再把目标卡的成绩激活出来。<b>只复制，不删</b>。' }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/card/switch', { id: id, confirm: true }).then(function (r) {
+          if (r && r.ok) {
+            var sc = r.scores || {};
+            var note = [];
+            if (sc['best.json'] === 'activated') note.push('成绩已切换');
+            else if (sc['best.json'] === 'missing') note.push('这张卡还没有成绩存档');
+            toastMessage('卡号已换成 ' + r.masked +
+              (note.length ? ' · ' + note.join('，') : '') +
+              '（' + (r.restart || '下次启动生效') + '）');
+            loadCardInfo();
+          } else {
+            toastMessage('写入失败：' + ((r && r.error) || '未知'));
+          }
+        });
+      });
+    });
+  }
+
+  function wireCardActions() {
+    var box = document.getElementById('cardCard');
+    if (!box || box.getAttribute('data-wired')) return;
+    box.setAttribute('data-wired', '1');
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-card]') : null;
+      if (!b) return;
+      if (b.getAttribute('data-card') === 'manage') openCardManager();
+    });
+  }
+
+
 
   function openCardEditor(preset) {
     var old = document.getElementById('cskCardEdit');
