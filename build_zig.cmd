@@ -19,7 +19,7 @@ if defined ZIG (
 )
 
 if not exist build_zig mkdir build_zig
-set "CFLAGS=-target x86-windows-gnu -O2 -std=c++17 -Isrc -Ithird_party\brotli\include -D_WIN32_WINNT=0x0601 -DWIN32_LEAN_AND_MEAN -DNOMINMAX"
+set "CFLAGS=-target x86-windows-gnu -O2 -std=c++17 -Isrc -Ibuild_zig -Ithird_party\brotli\include -D_WIN32_WINNT=0x0601 -DWIN32_LEAN_AND_MEAN -DNOMINMAX"
 
 echo == building brotli decoder (C) ==
 set "BRLI=third_party\brotli"
@@ -35,6 +35,10 @@ for %%f in (constants context dictionary transform platform) do (
     if errorlevel 1 exit /b 1
     set "BROBJ=!BROBJ! build_zig\br_%%f.obj"
 )
+
+rem 每次构建生成时间戳头文件：main.cpp 一重编，插件自报的版本就变，
+rem 界面上「插件版本」和日志里的 plugin build 就能确认装的是哪一次编译
+> build_zig\build_stamp.h echo #define CSK_BUILD_STAMP "%DATE% %TIME%"
 
 echo == building ASI (x86) ==
 "%ZIGEXE%" c++ %CFLAGS% -shared -s -o build_zig\chunithm_streamkit.asi src\main.cpp src\app.cpp src\httpd.cpp src\hook.cpp %BROBJ% -lws2_32 -lpsapi -liphlpapi -ladvapi32
