@@ -1959,17 +1959,55 @@
     { id: 'swBadge', key: 'badge' },
     { id: 'swScoreCard', key: 'scorecard' },
     { id: 'swJudgeCard', key: 'judgecard' },
-    { id: 'swQueue', key: 'queue' }
+    { id: 'swQueue', key: 'queue' },
+    // 判定数没有 id，只有一个 data-collect="judge" 的 .sw
+    { sel: '[data-collect="judge"]', key: 'judgecount' }
   ];
+
+  function flagEl(m) {
+    return m.id ? document.getElementById(m.id) : document.querySelector(m.sel);
+  }
   var FLAGS = null;
 
   function paintUiFlags() {
     if (!FLAGS) return;
     UI_FLAGS.forEach(function (m) {
-      var el = document.getElementById(m.id);
+      var el = flagEl(m);
       if (!el) return;
       el.classList.toggle('on', FLAGS[m.key] !== false);
       el.title = 'ui-flags.json · ' + m.key + ' = ' + (FLAGS[m.key] !== false ? '1' : '0');
+    });
+    paintScoreMode();
+  }
+
+  function paintScoreMode() {
+    var seg = document.getElementById('scoreSeg');
+    if (!seg || !FLAGS) return;
+    var mode = FLAGS.scoremode === 'minus' ? 'minus' : 'plus';
+    [].forEach.call(seg.querySelectorAll('button[data-mode]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-mode') === mode);
+    });
+  }
+
+  function bindScoreMode() {
+    var seg = document.getElementById('scoreSeg');
+    if (!seg || seg.getAttribute('data-cs')) return;
+    seg.setAttribute('data-cs', '1');
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-mode]') : null;
+      if (!b) return;
+      if (seg.closest('.locked')) { toastMessage('先启用上级开关'); return; }
+      var mode = b.getAttribute('data-mode') === 'minus' ? 'minus' : 'plus';
+      postJson('/api/ui/flags', { scoremode: mode }).then(function (d) {
+        if (d && d.ok) {
+          FLAGS = d.flags || {};
+          FLAGS.scoremode = d.scoremode;
+          paintUiFlags();
+          toastMessage('计分方式已保存：' + (mode === 'minus' ? '极限 −' : '累计 +') + '（叠层 5 秒内跟上）');
+        } else {
+          toastMessage((d && d.error) || '保存失败');
+        }
+      });
     });
   }
 
@@ -1990,18 +2028,20 @@
   function initUiFlags() {
     getJson('/api/ui/flags').then(function (d) {
       if (!d || !d.ok) return;
-      FLAGS = d.flags;
+      FLAGS = d.flags || {};
+      FLAGS.scoremode = d.scoremode;
       paintUiFlags();
     }).catch(function () {});
 
     UI_FLAGS.forEach(function (m) {
-      var el = document.getElementById(m.id);
+      var el = flagEl(m);
       if (!el) return;
       el.addEventListener('click', function () {
         if (el.closest('.locked')) { toastMessage('先启用上级开关'); return; }
         setTimeout(function () { saveUiFlag(m.key, el.classList.contains('on')); }, 0);
       });
     });
+    bindScoreMode();
   }
 
   // 三个预览的 iframe 是异步塞进去的，所以每次都试一遍（makePannable 自带 __pannable 去重）

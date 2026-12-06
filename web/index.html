@@ -2200,6 +2200,8 @@
   /* 整卡隐藏：SCORE 卡 / JUDGE 卡 */
   html.noscore .scoreline { display: none !important; }
   html.nojudge .judges { display: none !important; }
+/* 「判定数」单独关：只藏四个判定数那一行，判定条和快慢照常 */
+html.nojudgecount .judges { display: none !important; }
 
   /* 预览精简模式：停掉所有动画/过渡，减少合成开销 */
   html.lite *, html.lite *::before, html.lite *::after {
@@ -2384,7 +2386,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   (function () {
     var MAP = {
       songinfo: 'nosong', jacket: 'nojacket', best: 'nobest', diffbar: 'nodiffbar',
-      rank: 'norank', badge: 'nobadge', scorecard: 'noscore', judgecard: 'nojudge'
+      rank: 'norank', badge: 'nobadge', scorecard: 'noscore', judgecard: 'nojudge',
+      judgecount: 'nojudgecount'
     };
     function applyFlags(f) {
       if (!f) return;
@@ -2394,6 +2397,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       }
       var qp = document.getElementById('queuePanel');
       if (qp && f.queue === false) qp.classList.add('hidden');
+      // 计分方式：URL 参数优先（OBS 每个源可单独钉），否则跟随启动器
+      if (f.scoremode && window.__cskApplyScoreMode) window.__cskApplyScoreMode(f.scoremode);
     }
     function loadFlags() {
       fetch('ui-flags.json?t=' + Date.now(), { cache: 'no-store' })
@@ -2582,6 +2587,15 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       : '当前：累计分数。点击切换为极限分数';
   }
   applyScoreModeUI();
+  // 启动器「显示计分方式」写进 ui-flags.json；这里接上（URL 参数仍然优先）
+  window.__cskApplyScoreMode = function (m) {
+    if (qm) return;
+    var next = (m === 'minus') ? 'minus' : 'plus';
+    if (next === scoreMode) return;
+    scoreMode = next;
+    applyScoreModeUI();
+    renderScore();
+  };
 
   var DIFF_NAMES = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', "WORLD'S END"];
   var DIFF_COLORS = ['#5aff9a', '#ffb03a', '#ff5a3c', '#b45aff', '#ff3b3b', '#ff5ad8'];

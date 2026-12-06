@@ -330,6 +330,12 @@ def main():
         bcode, _b = post(port, "/api/best/import", {"path": "Z:/nope.json"})
         ok("导入成绩：文件不存在会被挡", bcode == 400, "code=%s" % bcode)
 
+        # ---- 显示开关：判定数 + 计分方式都要有落脚点 ----
+        uf = get(port, "/api/ui/flags")
+        ok("/api/ui/flags 带判定数键", isinstance((uf.get("flags") or {}).get("judgecount"), bool),
+           str((uf.get("flags") or {}).get("judgecount")))
+        ok("/api/ui/flags 带计分方式", uf.get("scoremode") in ("plus", "minus"), str(uf.get("scoremode")))
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

@@ -2615,8 +2615,21 @@ namespace StreamKit.Launcher
         private static readonly string[] UiFlagKeys =
         {
             "songinfo", "jacket", "best", "diffbar", "rank", "badge",
-            "scorecard", "judgecard", "queue"
+            "scorecard", "judgecard", "queue", "judgecount"
         };
+
+        /// <summary>计分方式：plus = 累计分数，minus = 距满分。默认 plus。</summary>
+        private static string ReadScoreMode()
+        {
+            try
+            {
+                if (!File.Exists(UiFlagsPath)) return "plus";
+                if (JsonNode.Parse(File.ReadAllText(UiFlagsPath)) is JsonObject o && o["scoremode"] != null)
+                    return o["scoremode"]!.ToString() == "minus" ? "minus" : "plus";
+            }
+            catch { }
+            return "plus";
+        }
 
         private static string UiFlagsPath =>
             System.IO.Path.Combine(Paths.PluginDataDir, "web", "ui-flags.json");
@@ -2632,7 +2645,11 @@ namespace StreamKit.Launcher
                     {
                         var node = JsonNode.Parse(File.ReadAllText(UiFlagsPath)) as JsonObject;
                         if (node != null)
-                            foreach (var kv in node) flags[kv.Key] = kv.Value != null && Bool(kv.Value);
+                            foreach (var kv in node)
+                            {
+                                if (kv.Key == "scoremode") continue;   // 字符串键，不当布尔处理
+                                flags[kv.Key] = kv.Value != null && Bool(kv.Value);
+                            }
                     }
                 }
                 catch (Exception e) { Log.Write("ui-flags read failed: " + e.Message); }
@@ -2640,7 +2657,13 @@ namespace StreamKit.Launcher
                 foreach (var k in UiFlagKeys)
                     if (flags[k] == null) flags[k] = true;      // 没写过的默认显示
 
-                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["flags"] = flags, ["path"] = UiFlagsPath });
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["flags"] = flags,
+                    ["scoremode"] = ReadScoreMode(),
+                    ["path"] = UiFlagsPath
+                });
                 return;
             }
 
@@ -2653,7 +2676,12 @@ namespace StreamKit.Launcher
                     if (File.Exists(UiFlagsPath))
                     {
                         var node = JsonNode.Parse(File.ReadAllText(UiFlagsPath)) as JsonObject;
-                        if (node != null) foreach (var kv in node) cur[kv.Key] = kv.Value != null && Bool(kv.Value);
+                        if (node != null)
+                            foreach (var kv in node)
+                            {
+                                if (kv.Key == "scoremode") continue;
+                                cur[kv.Key] = kv.Value != null && Bool(kv.Value);
+                            }
                     }
                 }
                 catch { }
@@ -2666,11 +2694,19 @@ namespace StreamKit.Launcher
 
                 foreach (var k in UiFlagKeys) if (cur[k] == null) cur[k] = true;
 
+                // 计分方式（累计 + / 极限 −）：字符串键，只认这两个值
+                var scoreMode = ReadScoreMode();
+                var modeRaw = body["scoremode"]?.ToString();
+                if (modeRaw == "minus" || modeRaw == "plus") scoreMode = modeRaw;
+
                 try
                 {
                     var dir = System.IO.Path.GetDirectoryName(UiFlagsPath);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    File.WriteAllText(UiFlagsPath, cur.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                    var outObj = new JsonObject();
+                    foreach (var kv in cur) outObj[kv.Key] = kv.Value != null && Bool(kv.Value);
+                    outObj["scoremode"] = scoreMode;
+                    File.WriteAllText(UiFlagsPath, outObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 }
                 catch (Exception e)
                 {
@@ -2678,7 +2714,13 @@ namespace StreamKit.Launcher
                     return;
                 }
 
-                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["flags"] = cur, ["path"] = UiFlagsPath });
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = true,
+                    ["flags"] = cur,
+                    ["scoremode"] = scoreMode,
+                    ["path"] = UiFlagsPath
+                });
             });
         }
 
