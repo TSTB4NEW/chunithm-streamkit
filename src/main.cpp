@@ -718,6 +718,12 @@ static void WorkerThread() {
                 playEntry.mi = local.mi;
                 if (local.max_combo > playEntry.max_combo) playEntry.max_combo = local.max_combo;
                 if (local.note_total) playEntry.note_total = local.note_total;
+                else {
+                    // 内存里的总音符数读不到（profile 偏移不对）：
+                    // 已判定数之和在结算时正好等于总音符数，白捡
+                    uint32_t judged = local.jc + local.ju + local.at + local.mi;
+                    if (judged > playEntry.note_total) playEntry.note_total = judged;
+                }
             } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
                 plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
                 // 明细在结算那一刻写（见下面 result_score 分支）；这里只在没抓到结算值时补一条
