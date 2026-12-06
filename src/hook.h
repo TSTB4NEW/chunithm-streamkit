@@ -56,9 +56,9 @@ constexpr uintptr_t kDiffWriteRva = 0x8B76CF;
 // 0x7B2E5B 已废弃：那条指令写的是对象指针（edi），不是分数。
 // 分数改由 kScoreCurWriteRva（0x1F528）提供。
 
-// —— 选歌界面历史最佳分数 hook ——
-// chusanApp.exe + 0x6E09D9:  89 91 4C 02 00 00   mov [ecx+0x24C], edx
-// edx = 该谱面历史最佳分数（选歌界面写入，进游玩会被清 0）
+// —— 选歌界面历史最佳分数：改成 hook "读" ——
+// chusanApp.exe + 0x6E031A:  8B 83 58 02 00 00   mov eax,[ebx+0x258]
+// 一局/一屏读 6000+ 次，选歌界面翻页就会读 → 不依赖"谁去写它"
 bool InstallBestScore();
 bool BestScoreInstalled();
 uint32_t BestScore();
@@ -66,7 +66,7 @@ void ResetBestScore();
 // 注意：指令本身在 0x6E09DA，不是 0x6E09D9。
 // 日志里 "bytes mismatch at 00AE09D9: 04 89 91 4C 02 00" 的那个 04 是上一条指令的尾巴，
 // 地址差一个字节就会一直装不上。
-constexpr uintptr_t kBestScoreWriteRva = 0x6E09DA;
+constexpr uintptr_t kBestScoreReadRva = 0x6E031A;
 
 // —— 理论最高分 hook ——
 // chusanApp.exe + 0x96A427:  89 81 8C 01 00 00   mov [rcx+0x18C], eax

@@ -362,8 +362,7 @@ static void WorkerThread() {
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
     bool wantResultHook = sbOn && parse_i32(ini.Get(profileName, "result.hook", "1"), 1) != 0;
     bool resultHookOk = wantResultHook ? hook::InstallResultScore() : false;
-    // 对照用：另一处写 [ecx+0x258] 的指令，先都装上，看谁是真 BEST
-    bool bestAltOk = sbOn && hook::InstallBestScoreAlt();
+    bool bestAltOk = false;   // 已改用读 hook，写 hook 不再安装
     bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
     bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
@@ -693,15 +692,6 @@ static void WorkerThread() {
             local.plugin_version = app.version;
             local.db_size = (uint32_t)app.db.size();
             local.demo = false;
-            // 对照：另一处 BEST 写入抓到的值（>=10000 才记，避免刷屏）
-            {
-                static uint32_t lastAlt = 0;
-                uint32_t alt = hook::BestScoreAltInstalled() ? hook::BestScoreAlt() : 0;
-                if (alt != lastAlt && alt <= 1010000) {
-                    lastAlt = alt;
-                    L().Info("best_alt captured: %u (music %u diff %d)", alt, local.music_id, local.difficulty);
-                }
-            }
             // 音符数：内存里读不到就用曲库补（c2s 里的 T_JUDGE_ALL），对局中也能拿到
             if (!local.note_total && local.music_id) {
                 if (const SongInfo* si = app.db.FindById(local.music_id)) {

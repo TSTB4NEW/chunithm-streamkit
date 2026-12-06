@@ -77,7 +77,7 @@ static const uint8_t kOrigResult[6] = {0x89, 0x83, 0xFC, 0x02, 0x00, 0x00};
 static const uint8_t kOrigBestAlt[6] = {0x89, 0x91, 0x58, 0x02, 0x00, 0x00};
 
 // 历史最佳分数原始指令：mov [ecx+0x24C], edx（6 字节）
-static const uint8_t kOrigBestScore[6] = {0x89, 0x91, 0x4C, 0x02, 0x00, 0x00};
+static const uint8_t kOrigBestScore[6] = {0x8B, 0x83, 0x58, 0x02, 0x00, 0x00};
 
 static volatile uint32_t g_score = 0;
 static volatile uint32_t g_combo = 0;
@@ -252,9 +252,10 @@ extern "C" __attribute__((naked)) void csk_theory_stub() {
 extern "C" __attribute__((naked)) void csk_bestscore_stub() {
     __asm__ __volatile__(
         "pushal\n\t"
-        "movl %edx, csk_hook_best_score\n\t"
+        "movl 0x258(%ebx), %eax\n\t"
+        "movl %eax, csk_hook_best_score\n\t"
         "popal\n\t"
-        "movl %edx, 0x24c(%ecx)\n\t"
+        "movl 0x258(%ebx), %eax\n\t"
         "jmp *csk_hook_best_score_back\n\t"
     );
 }
@@ -557,7 +558,7 @@ void ResetMaxScore() {
 
 bool InstallBestScore() {
     if (g_bestscore_installed) return true;
-    g_bestscore_installed = InstallAt(kBestScoreWriteRva, kOrigBestScore, sizeof(kOrigBestScore),
+    g_bestscore_installed = InstallAt(kBestScoreReadRva, kOrigBestScore, sizeof(kOrigBestScore),
                                       (void*)&csk_bestscore_stub, &csk_hook_best_score,
                                       &csk_hook_best_score_back);
     HookLog("best_score hook: %s", g_bestscore_installed ? "ok" : "fail");
