@@ -3184,12 +3184,30 @@
           return;
         }
         var t2 = curTarget();
-        postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz, auto: t2.auto }).then(function (r) {
-          if (r && r.ok) {
-            toastMessage('已保存：启动时切到 ' + t2.w + '×' + t2.h + ' @' + t2.hz + (t2.auto ? '' : '（不自动切）'));
+        // 保存 = 改 <游戏>\bin\start.bat 里的 DISP_W/H/HZ —— 先拿计划，再确认
+        postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz }).then(function (r) {
+          if (r && r.ok) {   // 已经写过（极少见）
+            toastMessage('已写入 start.bat：' + t2.w + '×' + t2.h + ' @' + t2.hz);
             wrap.parentNode.removeChild(wrap);
             paintDisplaySummary();
-          } else toastMessage('保存失败');
+            return;
+          }
+          if (!r || !r.needs_confirm) { toastMessage('保存失败：' + ((r && r.error) || '未知')); return; }
+          var f = r.from || {}, to = r.to || {};
+          var fmt = function (o) { return (o.w || 0) + '×' + (o.h || 0) + ' @' + (o.hz || 0) + 'Hz'; };
+          showDisplayConfirm(wrap, '修改 start.bat', 
+            '将修改游戏目录下的文件：\n\n' + r.path + '\n\n' +
+            'DISP_W/H/HZ：' + fmt(f) + ' → ' + fmt(to) + '\n\n' +
+            '原文件备份为 start.bat.bak-display。\n这个改动决定"启动游戏时切到哪个分辨率"，下次启动生效。',
+            function () {
+              postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz, confirm: true }).then(function (r2) {
+                if (r2 && r2.ok) {
+                  toastMessage('已写入 start.bat：' + t2.w + '×' + t2.h + ' @' + t2.hz);
+                  wrap.parentNode.removeChild(wrap);
+                  paintDisplaySummary();
+                } else toastMessage('写入失败：' + ((r2 && r2.error) || '未知'));
+              });
+            });
         });
       });
     }).catch(function () { toastMessage('读取显示信息失败'); });

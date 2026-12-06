@@ -1358,13 +1358,6 @@ namespace StreamKit.Launcher
             }
             if (!running && _wasRunning)
             {
-                // 游戏结束：把我们切过的显示模式还原（binstart.bat 自己也会还原，双保险）
-                if (_displayAppliedByUs)
-                {
-                    _displayAppliedByUs = false;
-                    try { if (DisplayModes.Restore(out var rmsg)) Log.Write("display: restored"); else Log.Write("display: restore failed — " + rmsg); }
-                    catch (Exception e2) { Log.Write("display: restore threw " + e2.Message); }
-                }
                 _lastStartMs = new DateTimeOffset(_runStart).ToUnixTimeMilliseconds();
                 _lastEndMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
                 Paths.StateSet("last_run_start", _lastStartMs.ToString());
@@ -3513,20 +3506,6 @@ namespace StreamKit.Launcher
                     });
                     return;
                 }
-                // 启动前按「显示模式」的目标切一次（auto 开着才动）
-                {
-                    var t = DisplayTargetJson();
-                    if (Bool(t["auto"]))
-                    {
-                        int tw = IntOf(t, "w", 1920), th = IntOf(t, "h", 1080), thz = IntOf(t, "hz", 120);
-                        if (DisplayModes.Apply(tw, th, thz, out var dmsg))
-                        {
-                            _displayAppliedByUs = true;
-                            Log.Write("display: applied " + tw + "x" + th + "@" + thz);
-                        }
-                        else Log.Write("display: apply failed — " + dmsg);
-                    }
-                }
                 try
                 {
                     var psi = new ProcessStartInfo
@@ -3776,7 +3755,69 @@ namespace StreamKit.Launcher
             return outText;
         }
 
-        /// <summary>启动时用的显示目标（启动器状态里，不改 ini）。</summary>
+        private static string StartBatPath()
+        {
+            try
+            {
+                var p = System.IO.Path.Combine(Paths.GameBin, "start.bat");
+                return File.Exists(p) ? p : null;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>读 start.bat 里的 DISP_W / DISP_H / DISP_HZ。</summary>
+        private static JsonObject ReadStartBatDisplay(string path)
+        {
+            int w = 0, h = 0, hz = 0;
+            try
+            {
+                foreach (var raw in File.ReadAllLines(path))
+                {
+                    var line = raw.Trim();
+                    int eq = line.LastIndexOf('=');
+                    if (eq < 0) continue;
+                    var val = line.Substring(eq + 1).Trim().Trim('"');
+                    if (line.StartsWith("set \"DISP_W=", StringComparison.OrdinalIgnoreCase)) int.TryParse(val, out w);
+                    else if (line.StartsWith("set \"DISP_H=", StringComparison.OrdinalIgnoreCase)) int.TryParse(val, out h);
+                    else if (line.StartsWith("set \"DISP_HZ=", StringComparison.OrdinalIgnoreCase)) int.TryParse(val, out hz);
+                }
+            }
+            catch { }
+            return new JsonObject { ["w"] = w, ["h"] = h, ["hz"] = hz };
+        }
+
+        /// <summary>改 start.bat 的三行；先备份 .bak-display。</summary>
+        private static bool WriteStartBatDisplay(string path, int w, int h, int hz, out string error)
+        {
+            error = "";
+            try
+            {
+                var bak = path + ".bak-display";
+                if (!File.Exists(bak)) File.Copy(path, bak, true);
+                var lines = new System.Collections.Generic.List<string>(File.ReadAllLines(path));
+                int hitW = -1, hitH = -1, hitZ = -1;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    var t = lines[i].Trim();
+                    if (t.StartsWith("set \"DISP_W=", StringComparison.OrdinalIgnoreCase)) hitW = i;
+                    else if (t.StartsWith("set \"DISP_H=", StringComparison.OrdinalIgnoreCase)) hitH = i;
+                    else if (t.StartsWith("set \"DISP_HZ=", StringComparison.OrdinalIgnoreCase)) hitZ = i;
+                }
+                if (hitW < 0 || hitH < 0 || hitZ < 0)
+                {
+                    error = "start.bat 里没找到 DISP_W / DISP_H / DISP_HZ 三行";
+                    return false;
+                }
+                lines[hitW] = "set \"DISP_W=" + w + "\"";
+                lines[hitH] = "set \"DISP_H=" + h + "\"";
+                lines[hitZ] = "set \"DISP_HZ=" + hz + "\"";
+                File.WriteAllLines(path, lines);
+                return true;
+            }
+            catch (Exception e) { error = e.Message; return false; }
+        }
+
+        /// <summary>启动时用的显示目标：优先读 start.bat（真值），没有再退回 state。</summary>
         private static JsonObject DisplayTargetJson()
         {
             int w, h, hz;
@@ -3786,13 +3827,22 @@ namespace StreamKit.Launcher
             if (w <= 0) w = 1920;
             if (h <= 0) h = 1080;
             if (hz <= 0) hz = 120;
-            var autoRaw = Paths.StateGet("display_auto");
+            var bat = StartBatPath();
+            if (bat != null)
+            {
+                var bd = ReadStartBatDisplay(bat);
+                int bw = IntOf(bd, "w", 0), bh = IntOf(bd, "h", 0), bhz = IntOf(bd, "hz", 0);
+                if (bw > 0) w = bw;
+                if (bh > 0) h = bh;
+                if (bhz > 0) hz = bhz;
+            }
             return new JsonObject
             {
                 ["w"] = w,
                 ["h"] = h,
                 ["hz"] = hz,
-                ["auto"] = autoRaw != "0"   // 没设过时默认开
+                ["auto"] = true,          // 由 start.bat 控制，恒为 true
+                ["source"] = bat != null ? "start.bat" : "state"
             };
         }
 
@@ -3836,14 +3886,36 @@ namespace StreamKit.Launcher
                 }
                 if (act == "target")
                 {
-                    // 只存"启动时用哪套"，不立刻改显示器
+                    // 「启动游戏时切到哪套」= 改 <bin>\start.bat 里的 DISP_W / DISP_H / DISP_HZ。
+                    // 这是对游戏目录的写入，必须先预演再确认。
                     int tw = IntOf(body, "w", 1920), th = IntOf(body, "h", 1080), thz = IntOf(body, "hz", 120);
-                    bool tauto = body["auto"] == null || Bool(body["auto"]);
+                    var bat = StartBatPath();
+                    if (bat == null) { TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "找不到 start.bat" }); return; }
+                    var before = ReadStartBatDisplay(bat);
+                    bool confirm = body["confirm"] != null && Bool(body["confirm"]);
+                    if (!confirm)
+                    {
+                        TryJson(ctx, 409, new JsonObject
+                        {
+                            ["ok"] = false,
+                            ["needs_confirm"] = true,
+                            ["path"] = bat,
+                            ["backup"] = bat + ".bak-display",
+                            ["from"] = before,
+                            ["to"] = new JsonObject { ["w"] = tw, ["h"] = th, ["hz"] = thz }
+                        });
+                        return;
+                    }
+                    if (!WriteStartBatDisplay(bat, tw, th, thz, out var werr))
+                    {
+                        TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = werr });
+                        return;
+                    }
                     Paths.StateSet("display_w", tw.ToString());
                     Paths.StateSet("display_h", th.ToString());
                     Paths.StateSet("display_hz", thz.ToString());
-                    Paths.StateSet("display_auto", tauto ? "1" : "0");
-                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["target"] = DisplayTargetJson() });
+                    Log.Write("display: start.bat -> " + tw + "x" + th + "@" + thz);
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["target"] = DisplayTargetJson(), ["path"] = bat });
                     return;
                 }
                 if (act == "save")
