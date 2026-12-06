@@ -3080,6 +3080,9 @@
         ? '游戏正在运行：现在换卡号会被拒绝，先关掉游戏。'
         : '换卡号 = 改游戏目录里的 bin\\DEVICE\\aime.txt，下次启动游戏才生效。';
     }
+    // 卡片是这里才建出来的，所以绑定也放这里 —— 放到外面会赶在卡片存在之前，
+    // 第一次点击就会没反应（要等下一轮 15 秒轮询才绑上）。
+    wireCardActions();
   }
 
   function loadCardInfo() {
@@ -3543,7 +3546,6 @@
       try {
         paintSettings();
         paintDataCards();
-        wireCardActions();
         loadCardInfo();
         paintOptionalTag();
       } catch (err) {
