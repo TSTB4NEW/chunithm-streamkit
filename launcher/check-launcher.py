@@ -339,6 +339,48 @@ def main():
         ok("/api/settings 带 hook 状态字段",
            "hooks" in (st.get("plugin") or {}) and "hooks_ok" in (st.get("plugin") or {}))
 
+        # ---- 叠层静态页：启动器自己也能当 OBS 的源 ----
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/web/index.html" % port, timeout=5) as r:
+                html = r.read().decode("utf-8", "replace")
+                ok("/web/index.html 由启动器直接提供", "queuePanel" in html and r.status == 200)
+        except Exception as e:
+            ok("/web/index.html 由启动器直接提供", False, str(e))
+        # 用裸 socket 发原始路径，绕开 urllib 的 .. 规范化
+        def _raw_get(p):
+            import socket as _s
+            sk = _s.create_connection(("127.0.0.1", port), timeout=5)
+            sk.sendall(("GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n" % p).encode())
+            buf = b""
+            while True:
+                chunk = sk.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+            sk.close()
+            try:
+                return int(buf.split(b" ")[1])
+            except Exception:
+                return 0
+
+        def _raw_get_body(p):
+            import socket as _s
+            sk = _s.create_connection(("127.0.0.1", port), timeout=5)
+            sk.sendall(("GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n" % p).encode())
+            buf = b""
+            while True:
+                chunk = sk.recv(8192)
+                if not chunk:
+                    break
+                buf += chunk
+            sk.close()
+            return buf.decode("utf-8", "replace")
+
+        tbody = _raw_get_body("/web/../launcher/Server.cs") + _raw_get_body("/web/%2e%2e/launcher/Server.cs")
+        ok("静态路由挡目录穿越（没把源码发出去）",
+           "namespace StreamKit.Launcher" not in tbody and "private void ServeWebFile" not in tbody,
+           tbody[:120])
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

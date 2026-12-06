@@ -1501,6 +1501,13 @@
   .qgrid.hidden { display: none; }
   .qgrid.fast .qslot { transition-duration: .18s; }
   #qnormalWrap { position: relative; }
+/* 新受理的点歌：整张卡闪一下（2 秒），不改变布局 */
+@keyframes qFlash {
+  0%   { box-shadow: 0 0 0 3px rgba(255,214,0,.95), 0 0 22px rgba(255,214,0,.55); }
+  60%  { box-shadow: 0 0 0 2px rgba(255,214,0,.45), 0 0 12px rgba(255,214,0,.25); }
+  100% { box-shadow: 0 0 0 0 rgba(255,214,0,0); }
+}
+.qslot.qflash { animation: qFlash 2s ease-out 1; }
 
   /* 固定 4 个候选位；没有点歌时保留空位 */
   .qslot {
@@ -3740,6 +3747,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     return d;
   }
 
+  var qFirstPaint = true;
+
   function renderSlots(items, max) {
     lastQueueItems = items || [];
     var seen = {};
@@ -3751,6 +3760,11 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
         if (!el) {
           el = newCard();
           qEls[key] = el;
+          // 新受理的点歌：闪 2 秒，让观众看到"我的歌进队了"
+          if (!qFirstPaint) {
+            el.classList.add('qflash');
+            setTimeout(function (node) { node.classList.remove('qflash'); }, 2000, el);
+          }
         }
         renderCard(el, it);
         el.dataset.key = 'r' + key;
@@ -3788,6 +3802,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     } else if (qMoreEl && qMoreEl.parentNode) {
       qMoreEl.parentNode.removeChild(qMoreEl);
     }
+    qFirstPaint = false;
     layoutQueue();
     // 第二页跟着队列走：开着就重绘，掉到 4 首以下就自动翻回去
     if (qallOpen()) {

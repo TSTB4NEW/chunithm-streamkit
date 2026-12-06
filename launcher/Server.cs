@@ -272,6 +272,15 @@ namespace StreamKit.Launcher
                 return;
             }
 
+            // 叠层静态页：把 <data>\web 当根发出去，OBS 可以直接指启动器
+            //   http://127.0.0.1:<port>/web/index.html?only=queue
+            // 这样"不开游戏也能上墙"——插件缺席时页面还在，数据也从本进程出。
+            if (path.StartsWith("/web/", StringComparison.OrdinalIgnoreCase))
+            {
+                ServeWebFile(ctx, path.Substring("/web/".Length));
+                return;
+            }
+
             // 曲绘：优先本地缓存，其次向插件要（8770），拿到就落盘
             if (path.StartsWith("/jacket/", StringComparison.OrdinalIgnoreCase))
             {
@@ -291,7 +300,27 @@ namespace StreamKit.Launcher
                 return;
             }
 
-            ServeFile(ctx, Paths.Root, path.TrimStart('/'));
+            // 兜底：其余路径按"仓库根"当静态目录找。必须挡住绝对路径和越界，
+            // 否则 /C:/Windows/win.ini 这种会被 Combine 直接解析到仓库外。
+            var rel = (path ?? "").TrimStart('/');
+            // 只放行预览要用的两个目录；其余（源码、配置、日志）一律 404。
+            var seg = rel.Split('/')[0].ToLowerInvariant();
+            if (seg != "web" && seg != "design")
+            {
+                TryText(ctx, 404, "not found");
+                return;
+            }
+            var rootFull = System.IO.Path.GetFullPath(Paths.Root);
+            string full = null;
+            try { full = System.IO.Path.GetFullPath(System.IO.Path.Combine(rootFull, rel)); }
+            catch { }
+            if (string.IsNullOrEmpty(full) || !full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(full))
+            {
+                TryText(ctx, 404, "not found");
+                return;
+            }
+            ServeFile(ctx, Paths.Root, rel);
         }
 
         // ---------------- 演示点歌队列 ----------------
@@ -1594,6 +1623,40 @@ namespace StreamKit.Launcher
                 },
                 ["legacy_state"] = Paths.LegacyStateFound ? Paths.LegacyStateDir : null
             });
+        }
+
+        /// <summary>把 &lt;data&gt;\web 当静态根发出去（只读，防目录穿越）。</summary>
+        private void ServeWebFile(HttpListenerContext ctx, string rel)
+        {
+            try
+            {
+                rel = (rel ?? "").Replace('/', System.IO.Path.DirectorySeparatorChar);
+                var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Paths.PluginDataDir, "web"));
+                var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, rel));
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+                {
+                    TryText(ctx, 404, "not found");
+                    return;
+                }
+                var bytes = File.ReadAllBytes(full);
+                var ext = System.IO.Path.GetExtension(full).ToLowerInvariant();
+                string ct =
+                    ext == ".html" ? "text/html; charset=utf-8" :
+                    ext == ".css" ? "text/css; charset=utf-8" :
+                    ext == ".js" ? "application/javascript; charset=utf-8" :
+                    ext == ".json" ? "application/json; charset=utf-8" :
+                    ext == ".svg" ? "image/svg+xml" :
+                    ext == ".png" ? "image/png" :
+                    (ext == ".jpg" || ext == ".jpeg") ? "image/jpeg" :
+                    ext == ".woff2" ? "font/woff2" : "application/octet-stream";
+                ctx.Response.StatusCode = 200;
+                ctx.Response.ContentType = ct;
+                ctx.Response.Headers["Cache-Control"] = "no-store";
+                ctx.Response.ContentLength64 = bytes.Length;
+                ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                ctx.Response.OutputStream.Close();
+            }
+            catch (Exception e) { TryText(ctx, 500, e.Message); }
         }
 
         /// <summary>叠层「显示 xx」开关的摘要：一共几个、关掉的是哪几个。只读 JSON，不写。</summary>
