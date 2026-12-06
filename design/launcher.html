@@ -471,23 +471,25 @@
             </div>
             <div class="cg" id="gScore">
             <div class="srow">
-              <div class="t"><div class="n">分数<span class="dep2">hook</span><span class="mem m0">内存 极小</span></div><div class="d">0x7B2E5B 捕获写入值 → 本局分数、最高分</div></div>
-              <div class="sw on" data-sw data-collect="score"></div>
+              <div class="t"><div class="n">分数<span class="dep2">hook</span><span class="dep2">常开</span><span class="mem m0">内存 极小</span></div><div class="d">0x7B2E5B 捕获写入值 → 本局分数；钩子常开，这个开关只管画不画</div></div>
+              <div class="sw on" data-sw id="swScoreVal"></div>
             </div>
             <div class="subcfg" id="rowScoreMode">
               <span class="sl">显示计分方式</span>
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
               <span class="hint" id="scoreModeHint">SCORE 右上角那个 +/−；极限分数优先用「SCORE− 钩子」，没开就按判定数推算</span>
             </div>
-            <div class="srow" id="rowScoreCur">
-              <div class="t"><div class="n">SCORE+ 钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
-                <div class="d">0x1F528 捕获 mov [edi+0x38], ecx → 和 0x7B2E5B 同一个分，主钩子失效时顶上</div></div>
-              <div class="sw" data-sw id="swScoreCur"></div>
-            </div>
-            <div class="srow" id="rowTheory">
-              <div class="t"><div class="n">SCORE− 钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
-                <div class="d">0x1F534 捕获 mov [edi+0x3C], edx → 极限分数直接用游戏给的值</div></div>
-              <div class="sw" data-sw id="swTheory"></div>
+            <div class="cg" id="gScoreHooks">
+              <div class="srow" id="rowScoreCur">
+                <div class="t"><div class="n">SCORE+ 钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
+                  <div class="d">0x1F528 捕获 mov [edi+0x38], ecx → 主钩子失效时顶上</div></div>
+                <div class="sw" data-sw id="swScoreCur"></div>
+              </div>
+              <div class="srow" id="rowTheory">
+                <div class="t"><div class="n">SCORE− 钩子<span class="dep2">hook</span><span class="dep2">默认关</span><span class="mem m0">内存 极小</span></div>
+                  <div class="d">0x1F534 捕获 mov [edi+0x3C], edx → 极限分数直接用游戏给的值</div></div>
+                <div class="sw" data-sw id="swTheory"></div>
+              </div>
             </div>
             <div class="srow" id="rowScoreRank">
               <div class="t"><div class="n">显示评级<span class="mem m0">内存 无</span></div><div class="d">靠分数算出 S / SS / SSS</div></div>

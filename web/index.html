@@ -2209,6 +2209,8 @@
   html.nojudge .judges { display: none !important; }
 /* 「判定数」单独关：只藏四个判定数那一行，判定条和快慢照常 */
 html.nojudgecount .judges { display: none !important; }
+/* 「分数」只管数字：藏起来但保留占位，避免整行跳动 */
+html.noscorevalue #score { visibility: hidden; }
 
   /* 预览精简模式：停掉所有动画/过渡，减少合成开销 */
   html.lite *, html.lite *::before, html.lite *::after {
@@ -2394,7 +2396,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var MAP = {
       songinfo: 'nosong', jacket: 'nojacket', best: 'nobest', diffbar: 'nodiffbar',
       rank: 'norank', badge: 'nobadge', scorecard: 'noscore', judgecard: 'nojudge',
-      judgecount: 'nojudgecount'
+      judgecount: 'nojudgecount',
+      scorevalue: 'noscorevalue'
     };
     function applyFlags(f) {
       if (!f) return;

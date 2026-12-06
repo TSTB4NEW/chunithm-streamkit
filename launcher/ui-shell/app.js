@@ -1461,7 +1461,6 @@
   // 计分板页那几个开关有真 ini 键（[mate-2.50] 的 xxx.hook）
   var INI_SWITCHES = [
     { sel: '#swCombo', keys: ['mate-2.50.combo.hook'] },
-    { sel: '[data-collect="score"]', keys: ['mate-2.50.score.hook'] },
     { sel: '#swScoreCur', keys: ['mate-2.50.score_cur.hook'] },
     { sel: '#swTheory', keys: ['mate-2.50.theory.hook'] },
     { sel: '[data-collect="music"]', keys: ['mate-2.50.music_id.hook'] },
@@ -1990,7 +1989,9 @@
     { id: 'swJudgeCard', key: 'judgecard' },
     { id: 'swQueue', key: 'queue' },
     // 判定数没有 id，只有一个 data-collect="judge" 的 .sw
-    { sel: '[data-collect="judge"]', key: 'judgecount' }
+    { sel: '[data-collect="judge"]', key: 'judgecount' },
+    // 分数：钩子常开，这个开关只管画不画
+    { id: 'swScoreVal', key: 'scorevalue' }
   ];
 
   function flagEl(m) {

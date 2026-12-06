@@ -2706,7 +2706,7 @@ namespace StreamKit.Launcher
         private static readonly string[] UiFlagKeys =
         {
             "songinfo", "jacket", "best", "diffbar", "rank", "badge",
-            "scorecard", "judgecard", "queue", "judgecount"
+            "scorecard", "judgecard", "queue", "judgecount", "scorevalue"
         };
 
         /// <summary>计分方式：plus = 累计分数，minus = 距满分。默认 plus。</summary>
