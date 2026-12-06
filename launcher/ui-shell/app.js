@@ -2859,6 +2859,10 @@
         openSongBrowser();
         return;
       }
+      if (act.purge) {
+        purgeData(act.purge);
+        return;
+      }
       if (act.importBest) {
         openBestImport();
         return;
@@ -2904,6 +2908,35 @@
 
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
+  /* 清理可再生数据：先问"删多少"，确认了才动。只删文件，不删目录。 */
+  function purgeData(target) {
+    var label = target === 'cache' ? '封面缓存' : '日志';
+    postJson('/api/data/purge', { target: target }).then(function (d) {
+      if (!d || !d.needs_confirm) { toastMessage((d && d.error) || '清理不了'); return; }
+      cskConfirm({
+        title: '清理' + label,
+        okLabel: '删除',
+        sections: [
+          { t: '会删什么', html: '<code>' + esc(d.path) + '</code><br>共 ' +
+              (d.files | 0) + ' 个文件 · ' + fmtBytes(d.bytes) },
+          { t: '影响', html: '这些都是可再生的：以后用到时会自动重新生成 / 重新下载。' +
+              '不碰配置、成绩、点歌队列。' },
+          { t: '还原', html: '删了就没了，但内容能再生，不需要备份。' }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/data/purge', { target: target, confirm: true }).then(function (r) {
+          if (r && r.ok) {
+            toastMessage('已清理 ' + (r.deleted | 0) + ' 个文件（' + fmtBytes(r.bytes) + '）');
+            refreshReady();
+          } else {
+            toastMessage('清理失败：' + ((r && r.error) || '未知'));
+          }
+        });
+      });
+    });
+  }
+
   /* 导入成绩：文件是整份的，没有"挑几首"；只回答"这份有多少 / 现在有多少 / 覆盖到哪"。 */
   function openBestImport() {
     toastMessage('正在选成绩文件…');
@@ -3369,7 +3402,8 @@
           cache.exists ? ((cache.count | 0) + ' 个文件') : '没有缓存',
           cache.exists === true,
           '歌曲封面的本地副本，叠层靠它快速显示。' +
-            '来源：看过的封面自动存下来，不是下载的整包。可随便删，会重新下。');
+            '来源：看过的封面自动存下来，不是下载的整包。可随便删，会重新下。',
+          cache.exists ? dataAct('清理', { purge: 'cache' }) : '');
     }
     var where = document.getElementById('dcWhere');
     if (where) where.textContent = (S.paths || {}).data ? ('以上都在 ' + S.paths.data) : '';

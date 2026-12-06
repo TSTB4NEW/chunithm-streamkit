@@ -1247,6 +1247,7 @@ namespace StreamKit.Launcher
                 case "pick-folder": PickFolderEndpoint(ctx); return;
                 case "card": CardEndpoint(ctx); return;
                 case "pick-file": PickFileEndpoint(ctx); return;
+                case "data/purge": DataPurgeEndpoint(ctx); return;
                 case "best/import": BestImportEndpoint(ctx); return;
                 case "card/save": CardSaveEndpoint(ctx); return;
                 case "card/delete": CardDeleteEndpoint(ctx); return;
@@ -2191,6 +2192,83 @@ namespace StreamKit.Launcher
                 {
                     TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
                 }
+            });
+        }
+
+        /// <summary>
+        /// 清理可再生数据（目前只允许 cache / logs）。只删目录里的文件，不删目录本身。
+        /// 不确认先回"要删多少、在哪"；确认后才动手。
+        /// </summary>
+        private void DataPurgeEndpoint(HttpListenerContext ctx)
+        {
+            ReadBody(ctx, body =>
+            {
+                var target = (body["target"]?.ToString() ?? "").Trim().ToLowerInvariant();
+                if (target != "cache" && target != "logs")
+                {
+                    TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "只能清理 cache / logs" });
+                    return;
+                }
+                var root = System.IO.Path.Combine(Paths.PluginDataDir, target);
+                if (!Directory.Exists(root))
+                {
+                    TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "这个目录不存在", ["path"] = root });
+                    return;
+                }
+
+                long bytes = 0;
+                int files = 0;
+                var list = new List<string>();
+                try
+                {
+                    foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                    {
+                        files++;
+                        try { bytes += new FileInfo(f).Length; } catch { }
+                        if (list.Count < 5000) list.Add(f);
+                    }
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                    return;
+                }
+
+                bool confirm = false;
+                try { if (body["confirm"] != null) confirm = body["confirm"].GetValue<bool>(); } catch { }
+                if (!confirm)
+                {
+                    TryJson(ctx, 409, new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["needs_confirm"] = true,
+                        ["target"] = target,
+                        ["path"] = root,
+                        ["files"] = files,
+                        ["bytes"] = bytes
+                    });
+                    return;
+                }
+
+                int deleted = 0;
+                var errors = new JsonArray();
+                foreach (var f in list)
+                {
+                    try { File.Delete(f); deleted++; }
+                    catch (Exception e) { if (errors.Count < 5) errors.Add(e.Message); }
+                }
+                // 删完把目录自己补回来，插件下次直接写
+                try { Directory.CreateDirectory(root); } catch { }
+                if (target == "cache") { lock (DirGate) DirCache.Remove(root); }
+                TryJson(ctx, 200, new JsonObject
+                {
+                    ["ok"] = errors.Count == 0,
+                    ["deleted"] = deleted,
+                    ["files"] = files,
+                    ["bytes"] = bytes,
+                    ["errors"] = errors,
+                    ["path"] = root
+                });
             });
         }
 
