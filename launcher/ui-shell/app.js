@@ -3468,6 +3468,28 @@
     });
   }
 
+  /* 钩子装没装上，直接决定界面上的数到底是"游戏给的"还是"推算的"。
+     插件没在跑（game 没启动）时只能显示"看不到"。 */
+  function paintHookHints(S) {
+    var pl = (S || {}).plugin || {};
+    var hooks = pl.hooks || null;
+    var up = pl.plugin_up === true;
+    var bestHint = document.getElementById('bestScoreHint');
+    var modeHint = document.getElementById('scoreModeHint');
+    if (bestHint) {
+      if (!up || !hooks) bestHint.textContent = '游戏内 BEST（插件没在跑，看不到 hook 状态）';
+      else bestHint.textContent = hooks.best_score
+        ? '游戏内 BEST（best_score hook 已装上，用的是游戏里的值）'
+        : '游戏内 BEST（best_score hook 没装上 → 退回本地成绩表）';
+    }
+    if (modeHint) {
+      if (!up || !hooks) modeHint.textContent = 'SCORE 右上角那个 +/−（插件没在跑，看不到 hook 状态）';
+      else modeHint.textContent = hooks.max_score
+        ? 'SCORE 右上角那个 +/−；极限模式用的是 max_score hook 给的理论最高分'
+        : 'SCORE 右上角那个 +/−；max_score hook 没装上 → 按判定数推算（有误差）';
+    }
+  }
+
   function paintDataCards() {
     var S = READY_ST.settings;
     if (!S || !S.ok) return;
@@ -3711,6 +3733,7 @@
       paintReadyPanel();
       try {
         paintSettings();
+        paintHookHints(READY_ST.settings);
         paintDataCards();
         loadCardInfo();
         paintOptionalTag();

@@ -336,6 +336,9 @@ def main():
            str((uf.get("flags") or {}).get("judgecount")))
         ok("/api/ui/flags 带计分方式", uf.get("scoremode") in ("plus", "minus"), str(uf.get("scoremode")))
 
+        ok("/api/settings 带 hook 状态字段",
+           "hooks" in (st.get("plugin") or {}) and "hooks_ok" in (st.get("plugin") or {}))
+
         # /api/launch 不测：会真的把 chusanApp.exe 拉起来
         ok("（跳过 /api/launch，避免真的拉起游戏）", True)
 

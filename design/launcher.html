@@ -438,7 +438,7 @@
                   <div class="sw on" data-sw id="swJacket"></div>
                 </div>
                 <div class="srow">
-                  <div class="t"><div class="n">显示最佳成绩<span class="mem m0">内存 无</span></div><div class="d">游戏内 BEST（来自 best_score hook）；拿不到时用本地成绩表</div></div>
+                  <div class="t"><div class="n">显示最佳成绩<span class="mem m0">内存 无</span></div><div class="d" id="bestScoreHint">游戏内 BEST（来自 best_score hook）；拿不到时用本地成绩表</div></div>
                   <div class="sw on" data-sw id="swBest"></div>
                 </div>
               <div class="srow" id="rowDiffBar">
@@ -477,7 +477,7 @@
             <div class="subcfg" id="rowScoreMode">
               <span class="sl">显示计分方式</span>
               <div class="seg seg-sm" id="scoreSeg"><button class="on" data-mode="plus">累计 +</button><button data-mode="minus">极限 −</button></div>
-              <span class="hint">SCORE 右上角那个 +/−；极限模式依赖 max_score hook，拿不到时按判定数推算</span>
+              <span class="hint" id="scoreModeHint">SCORE 右上角那个 +/−；极限模式依赖 max_score hook，拿不到时按判定数推算</span>
             </div>
             <div class="srow" id="rowScoreRank">
               <div class="t"><div class="n">显示评级<span class="mem m0">内存 无</span></div><div class="d">靠分数算出 S / SS / SSS</div></div>

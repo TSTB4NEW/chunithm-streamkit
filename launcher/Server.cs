@@ -1572,6 +1572,9 @@ namespace StreamKit.Launcher
                     ["loader"] = loaderOk,
                     ["loader_hints"] = hintsArr,
                     ["plugin_up"] = diag != null,
+                    // 插件自己报的钩子安装情况（/diag 的 hooks + hooks_ok），界面据此说"用的是 hook 还是推算"
+                    ["hooks"] = CloneNode(diag?["hooks"]),
+                    ["hooks_ok"] = CloneNode(diag?["hooks_ok"]),
                     ["verdict"] = VerdictOf(diag, asiOk),
                     ["package_ok"] = Directory.Exists(PluginInstall.PackageDir),
                     ["ledger"] = PluginInstall.ReadLedger(),
@@ -1621,6 +1624,13 @@ namespace StreamKit.Launcher
             }
             catch { }
             return new JsonObject { ["total"] = total, ["off"] = off };
+        }
+
+        /// <summary>JsonNode 不能同时挂在两棵树上，跨对象复用要重新解析一份。</summary>
+        private static JsonNode CloneNode(JsonNode n)
+        {
+            if (n == null) return null;
+            try { return JsonNode.Parse(n.ToJsonString()); } catch { return null; }
         }
 
         private static JsonObject SongdbBlock()
