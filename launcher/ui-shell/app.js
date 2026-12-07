@@ -3478,7 +3478,7 @@
     var box = document.createElement('div');
     box.id = 'cskDmConfirm';
     box.className = 'csk-consent';
-    box.style.zIndex = '60';
+    box.style.zIndex = '320';   // 必须高于所有弹窗（.csk-consent 是 200）
     box.innerHTML =
       '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:420px">' +
         '<div class="cc-h">' + title + '</div>' +
