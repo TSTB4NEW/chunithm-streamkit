@@ -380,7 +380,7 @@ inline bool ScanSongStruct(uintptr_t& outAddr, uint32_t& outMusicId, uint32_t& o
     uint32_t bestMid = 0, bestEnc = 0;
     const size_t kChunk = 4 << 20;
     std::vector<uint8_t>& buf = ScanBuf(kChunk);
-    ForEachPrivateRegion(0x50000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
+    ForEachPrivateRegion(0x10000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
         if (size < 16) return true;
         size_t done = 0;
         while (done < size) {
@@ -413,6 +413,45 @@ inline bool ScanSongStruct(uintptr_t& outAddr, uint32_t& outMusicId, uint32_t& o
     outMusicId = bestMid;
     outDiffEnc = bestEnc;
     return true;
+}
+
+// —— 改「当前选中曲目」——
+// 曲目结构 [difficulty 0..4][music_id 1..8000][0x40000|difficulty][9] 在内存里有多份副本
+// （游戏每次改选会把同一份数据写进好几个 UI/状态对象）。所以一条都不漏：全都改成目标。
+// 返回成功写入的副本数（-1/-2 = 参数不合理）。
+inline int RetargetSongStruct(uint32_t musicId, uint32_t diff) {
+    if (musicId < 1 || musicId > 8000) return -1;
+    if (diff > 4) return -2;
+    int hits = 0;
+    const size_t kChunk = 4 << 20;
+    std::vector<uint8_t>& buf = ScanBuf(kChunk);
+    ForEachPrivateRegion(0x10000000, kScanMaxAddr, [&](uintptr_t base, size_t size) -> bool {
+        if (size < 16) return true;
+        size_t done = 0;
+        while (done < size) {
+            size_t n = std::min(kChunk, size - done);
+            if (!SafeRead(base + done, buf.data(), n)) break;
+            const uint32_t* a = reinterpret_cast<const uint32_t*>(buf.data());
+            size_t cnt = n / 4;
+            for (size_t i = 0; i + 4 <= cnt; ++i) {
+                uint32_t d = a[i];
+                if (d > 4) continue;
+                uint32_t mid = a[i + 1];
+                if (mid < 1 || mid > 8000) continue;
+                if (a[i + 2] != (0x40000u + d)) continue;
+                if (a[i + 3] != 9) continue;
+                if (mid == musicId && d == diff) continue;    // 已经是目标，不重复计数
+                uintptr_t addr = base + done + i * 4;
+                uint32_t nDiff = diff, nMid = musicId, nEnc = 0x40000u + diff;
+                if (SafeWrite(addr, &nDiff, 4) && SafeWrite(addr + 4, &nMid, 4) &&
+                    SafeWrite(addr + 8, &nEnc, 4)) ++hits;
+            }
+            if (n <= 16) break;
+            done += n - 12;
+        }
+        return true;
+    });
+    return hits;
 }
 
 // —— 当前难度扫描 ——

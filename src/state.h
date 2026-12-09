@@ -83,13 +83,21 @@ struct Snapshot {
     // —— 本局进度 ——
     uint32_t score = 0;
     uint32_t max_score = 0;   // 理论最高分（hook 捕获；0=未知）
-    uint32_t theory_score = 0; // 当局理论最高值（SCORE− 那条写入指令捕获；0=未知）
-    uint32_t score_cur = 0;    // 当前分（SCORE+ 另一处写入捕获；0=未知）
+    // 分数结构体相邻字段（0x96A427 捕获的 ecx + 0x184/0x188/0x190/0x194）—— 找 SCORE+ 用的探针
+    uint32_t score_cur = 0;    // 当前分（SCORE+；读分数结构体 +0x184；0=未知）
+    uint32_t score_disp_combo = 0;  // 结构体 +0x180（带脏标记，候选=连击显示值）
+    uint32_t score_disp_extra = 0;  // 结构体 +0x190（无脏标记）
     uint32_t result_score = 0; // 结算界面写入的最终分（每首一次；0=未知）
     uint32_t best_score = 0;  // 当前所选谱面的历史最佳（选歌界面）
     uint32_t combo = 0;
     uint32_t max_combo = 0;
     uint32_t note_total = 0;   // 已知谱面音符数；0=未知（由 max_combo 推断）
+    uint32_t track = 0;        // 当前第几首（0x6D4744 三份互证；0=未知）
+    uint32_t track_raw = 0;    // 最近一次写入的 ax（会跳，仅诊断）
+    uint32_t track_v0 = 0;     // slot 0 的互证值
+    uint32_t track_v1 = 0;     // slot 1 的互证值
+    uint32_t track_ret = 0;    // 最近一次写入的调用者返回地址（锁调用点用）
+    uint32_t track_slot = 0;   // 最近一次写入的 slot
     // —— 歌曲 ——
     uint32_t music_id = 0;
     int difficulty = -1;       // 0..5；-1=未知

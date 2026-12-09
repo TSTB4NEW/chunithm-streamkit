@@ -12,6 +12,9 @@
 
 namespace csk {
 
+// 当前成绩归属的账号键（由 <data_dir>\account.txt 决定，空 = 本机不分账号）
+std::string AccountKey();
+
 class App {
 public:
     static App& Get() { static App inst; return inst; }
@@ -42,6 +45,8 @@ public:
     std::atomic<bool> feat_mascot{true};
     // FAST/LATE hook 单独开关：关掉只影响快慢统计，判定四数不受影响
     std::atomic<bool> feat_fastlate{true};
+    // 点歌跳转：允许 /select 改写游戏内存里「当前选中曲目」（默认关，重开游戏生效）
+    std::atomic<bool> feat_songjump{false};
     // 演示模式使用的临时歌曲表（与 db 同锁保护）
     std::unordered_map<uint32_t, SongInfo> demoSongs;
 

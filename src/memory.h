@@ -21,6 +21,13 @@ inline bool SafeReadT(uintptr_t addr, T& out) {
     return SafeRead(addr, &out, sizeof(T));
 }
 
+// 写自身进程内存。只给「点歌跳转」这类明确开启的功能用（[feature] songjump=1）。
+inline bool SafeWrite(uintptr_t addr, const void* buf, size_t n) {
+    if (!addr || !buf || !n) return false;
+    SIZE_T done = 0;
+    return WriteProcessMemory(GetCurrentProcess(), (LPVOID)addr, buf, n, &done) && done == n;
+}
+
 inline uintptr_t ReadPtr(uintptr_t addr) {
     uintptr_t v = 0;
     SafeReadT(addr, v);

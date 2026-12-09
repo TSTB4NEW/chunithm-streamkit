@@ -284,31 +284,12 @@ public:
         // 历史最佳：换曲清空，捕获到非 0 值就粘住（进游玩后游戏会写 0）
         // 没选中歌曲时不采 BEST：那条写入在别处也会动（结算/回放），
         // 会把 99 这种中间值粘到徽章上，出现 "WAITING FOR SELECT + BEST 99"
-        if (hook::BestScoreInstalled() && musicId > 0 && difficulty >= 0) {
-            uint32_t bs = hook::BestScore();
-            uint32_t bbase = hook::BestScoreBase();
-            // 换曲或换难度都要清：BEST 是 (曲目, 难度) 维度的，只判曲目会把上一档的值带过来
-            uint32_t bestKey = (musicId << 3) | (uint32_t)(difficulty < 0 ? 7 : difficulty);
-            if (bestKey != best_music_id_) {
-                best_music_id_ = bestKey;
-                best_sticky_ = 0;
-                best_confirmed_ = false;
-            }
-            // 0x6E031A 是「读」指令，不是写：选歌界面 ebx 指的对象一直在换，
-            // 实测 950 次命中里 350 次读到 99、190 次读到 2、其余是 89/9/1/16 这种小整数，
-            // 真正的谱面分（1006862 等）只占个位数。所以不能「谁最后写谁算数」。
-            // 只接受两种值：>=50 万的谱面分，或 0（这首没打过）；其余全部丢弃。
-            // 模板值（555555 / 999999 / 123456…）一律当脏值：那是游戏内嵌的示例记录，
-            // 不是玩家的 BEST。这条读指令命中模板对象时读到的就是它们。
-            if (bs >= hook::kBestScoreMinPlausible && bs <= 1010000 && !hook::IsTemplateNumber(bs)) {
-                if (bs != best_sticky_)
-                    L().Info("best_score captured: %u (music %u, base %08X)", bs, musicId, bbase);
-                best_sticky_ = bs;
-                best_confirmed_ = true;
-            } else if (bs == 0 && !best_confirmed_) {
-                best_sticky_ = 0;   // 还没拿到过真值：维持 0，页面回落到 best.json
-            }
-        }
+        // BEST：不再从游戏内存读。
+        // 0x6E031A 那条「读」指令会命中游戏内嵌的模板记录（555555 / 999999 / 123456 这类整齐数），
+        // 抓不准，2026-12-07 整体移除（见 docs/HANDOFF-best-score.md）。
+        // 叠层用 best.json（私服抓取的账号成绩）+ plays.json（本机每局记录）合并显示，
+        // 插件这里固定报 0，让前端走表。
+        snap.best_score = 0;
         if (fields_[F_SCORE].use_hook && hook::Installed()) score = hook::Score();
         else ReadField(fields_[F_SCORE], score);
         if (fields_[F_COMBO].use_hook && hook::ComboInstalled()) combo = hook::Combo();
@@ -369,9 +350,10 @@ public:
             ring_head_valid_ = false;
             if (fields_[F_SCORE].use_hook) hook::Reset();
             hook::ResetMaxScore();
-        hook::ResetTheory();
-        hook::ResetScoreCur();
-        hook::ResetResultScore();
+            hook::ResetScoreCur();
+            last_disp_ = 0;
+            last_disp_max_ = 0;
+            hook::ResetResultScore();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) hook::ResetCombo();
             if (fields_[F_SCORE].use_hook) score = hook::Score();
             if (fields_[F_COMBO].use_hook || fields_[F_MAX_COMBO].use_hook) {
@@ -407,11 +389,65 @@ public:
         snap.score = score;
         // 只接受合理范围，避免 hook 抓到别的结构体字段
         snap.max_score = (maxScoreHook >= score && maxScoreHook <= 1010000) ? maxScoreHook : 0;
-        // 同一语义的另一处写入（0x1F534）：范围校验同上，异常值当未知
-        uint32_t theoryHook = hook::TheoryInstalled() ? hook::TheoryScore() : 0;
-        snap.theory_score = (theoryHook >= score && theoryHook <= 1010000) ? theoryHook : 0;
-        uint32_t curHook = hook::ScoreCurInstalled() ? hook::ScoreCur() : 0;
+        // SCORE+（0x6E09DA：mov [ecx+0x24C], edx），范围校验同上
+        // SCORE+：分数结构体基址由 max_score stub 捕获，当前分是紧挨着的 +0x184。
+        // （0x96A493 处写入前会 cmp 旧值、变了才写并置脏标记 +0x196 —— 这就是 HUD 那个数。）
+        uint32_t curHook = 0;
+        // 主来源：0x7B8336 那条 mov [ebx+0xF4],eax（CE 实测 = HUD 分数，Count 5581）
+        if (hook::ScoreCurInstalled()) {
+            uint32_t v = hook::ScoreCur();
+            if (v <= 1010000) curHook = v;
+        }
+        uint32_t scoreBase = hook::ScoreBase();
+        if (scoreBase) {
+            uint32_t vCombo = 0, vCur = 0, vMax = 0, vExtra = 0;
+            bool readOk = SafeRead(scoreBase + hook::kScoreBaseOffCombo, &vCombo, 4) &&
+                          SafeRead(scoreBase + hook::kScoreBaseOffCur, &vCur, 4) &&
+                          SafeRead(scoreBase + hook::kScoreBaseOffMax, &vMax, 4) &&
+                          SafeRead(scoreBase + hook::kScoreBaseOffExtra, &vExtra, 4);
+            if (readOk) {
+                snap.score_disp_combo = (vCombo <= 1010000) ? vCombo : 0;
+                snap.score_disp_extra = (vExtra <= 1010000) ? vExtra : 0;
+                // 当前分不可能超过同一结构体里的理论最高分（+0x18C，已验证过）
+                // 兜底：只在 hook 这一版完全没装时才用结构体 +0x184。
+                // （hook 有值时绝不能用：离开对局我们刚把 hook 值清零，这个持久对象里还留着上一首的分，
+                //   兜底会把它又填回来。）
+                if (!hook::ScoreCurInstalled() && vCur <= 1010000 && (vMax == 0 || vMax > 1010000 || vCur <= vMax)) curHook = vCur;
+                if (inGame && (vCur != last_disp_ || vMax != last_disp_max_)) {
+                    last_disp_ = vCur;
+                    last_disp_max_ = vMax;
+                    L().Debug("score disp: combo=%u cur=%u max=%u extra=%u (base %08X)",
+                              vCombo, vCur, vMax, vExtra, scoreBase);
+                }
+            }
+        }
         snap.score_cur = (curHook <= 1010000) ? curHook : 0;
+        // 曲目进度（第几首）：0x6D4744 被多个对象共用 —— 先采数据，锁调用点。
+        if (hook::TrackInstalled()) {
+            snap.track_v0 = hook::TrackV0();
+            snap.track_v1 = hook::TrackV1();
+            uint32_t v = (snap.track_v0 >= 1 && snap.track_v0 <= 99) ? snap.track_v0 : 0;
+            snap.track = v;
+            snap.track_raw = hook::TrackRaw();
+            snap.track_ret = hook::TrackRet();
+            snap.track_slot = hook::TrackSlot();
+            // 每个「调用点 + 值」只记一次：找到给出 1→2→3 递增的那个 ret 就能锁定
+            if (hook::TrackRaw() != last_track_val_) {
+                last_track_val_ = hook::TrackRaw();
+                uint32_t key = snap.track_ret ^ (hook::TrackRaw() << 20);
+                bool seen = false;
+                for (uint32_t k : track_seen_) if (k == key) { seen = true; break; }
+                if (!seen && track_seen_.size() < 200) {
+                    track_seen_.push_back(key);
+                    uint32_t m24c = 0, m258 = 0;
+                    SafeRead(hook::TrackEcx() + 0x24C, &m24c, 4);
+                    SafeRead(hook::TrackEcx() + 0x258, &m258, 4);
+                    L().Info("track probe: ret=%08X slot=%u val=%u ecx=%08X m24c=%u m258=%u",
+                             snap.track_ret, snap.track_slot, hook::TrackRaw(),
+                             hook::TrackEcx(), m24c, m258);
+                }
+            }
+        }
         uint32_t resHook = hook::ResultScoreInstalled() ? hook::ResultScore() : 0;
         snap.result_score = (resHook <= 1010000) ? resHook : 0;
         snap.best_score = best_sticky_;
@@ -605,6 +641,12 @@ private:
     bool had_game_ = false;
     uint32_t last_head_ = 0;
     bool ring_head_valid_ = false;
+    // SCORE+：分数结构体 +0x184 的上一帧值（只在变化时打日志）
+    uint32_t last_disp_ = 0;
+    uint32_t last_disp_max_ = 0;
+    // 曲目进度探针：已记录过的「调用点 + 值」组合
+    uint32_t last_track_val_ = 0;
+    std::vector<uint32_t> track_seen_;
 };
 
 } // namespace csk

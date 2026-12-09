@@ -71,13 +71,14 @@ static const uint8_t kOrigDiff[6] = {0x88, 0x98, 0xC0, 0x02, 0x00, 0x00};
 
 // 理论最高分原始指令：mov [rcx+0x18C], eax（6 字节）
 static const uint8_t kOrigMaxScore[6] = {0x89, 0x81, 0x8C, 0x01, 0x00, 0x00};
-static const uint8_t kOrigTheory[3] = {0x89, 0x57, 0x3C};
-static const uint8_t kOrigScoreCur[3] = {0x89, 0x4F, 0x38};
+// CE 2026-12-08: chusanApp.exe+0x6E09DA  mov [ecx+0x24C], edx  ← 当局当前分
 static const uint8_t kOrigResult[6] = {0x89, 0x83, 0xFC, 0x02, 0x00, 0x00};
 static const uint8_t kOrigBestAlt[6] = {0x89, 0x91, 0x58, 0x02, 0x00, 0x00};
+// CE 2026-12-08 实测：0x7B8336  mov [ebx+0xF4], eax  ← SCORE+（值 = HUD 分数）
+static const uint8_t kOrigScoreCur[6] = {0x89, 0x83, 0xF4, 0x00, 0x00, 0x00};
+// CE 2026-12-08：0xAD4744  mov word [ecx+0x130], ax  ← 曲目进度（TRACK n）
+static const uint8_t kOrigTrack[7] = {0x66, 0x89, 0x81, 0x30, 0x01, 0x00, 0x00};
 
-// 历史最佳分数原始指令：mov eax,[ebx+0x258] (read, not write)（6 字节）
-static const uint8_t kOrigBestScore[6] = {0x8B, 0x83, 0x58, 0x02, 0x00, 0x00};
 
 static volatile uint32_t g_score = 0;
 static volatile uint32_t g_combo = 0;
@@ -90,14 +91,12 @@ static volatile uint32_t g_diff = 0;
 static bool g_diff_installed = false;
 static bool g_fl_installed = false;
 static bool g_maxscore_installed = false;
-static bool g_bestscore_installed = false;
 static bool g_theory_installed = false;
-static bool g_scorecur_installed = false;
+static bool g_scorecur_installed = false;   // 0x7B8336 mov [ebx+0xF4],eax（SCORE+）
+static bool g_track_installed = false;      // 0xAD4744 mov word [ecx+0x130],ax（曲目进度）
 static bool g_result_installed = false;
 static bool g_bestalt_installed = false;
 static volatile uint32_t g_result_score = 0;
-static volatile uint32_t g_score_cur = 0;
-static volatile uint32_t g_best_score = 0;
 static volatile uint32_t g_max_score = 0;
 static volatile uint32_t g_theory_score = 0;
 
@@ -111,16 +110,21 @@ volatile uint32_t csk_hook_song_id = 0;
 volatile uint32_t csk_hook_song_ptr = 0;
 void* csk_hook_song_target = nullptr;
 void* csk_hook_song_back = nullptr;
-volatile uint32_t csk_hook_best_score = 0;
-volatile uint32_t csk_hook_best_base = 0;
-void* csk_hook_best_score_back = nullptr;
 volatile uint32_t csk_hook_max_score = 0;
+// 0x96A427 那条写 [ecx+0x18C] 时 ecx 就是分数结构体基址，顺手存下来，
+// 这样 +0x184/+0x188/+0x190/+0x194 只读不补丁就能看到
+volatile uint32_t csk_hook_score_base = 0;
 void* csk_hook_max_score_back = nullptr;
-volatile uint32_t csk_hook_theory = 0;
-void* csk_hook_theory_back = nullptr;
+volatile uint32_t csk_hook_result = 0;
 volatile uint32_t csk_hook_score_cur = 0;
 void* csk_hook_score_cur_back = nullptr;
-volatile uint32_t csk_hook_result = 0;
+volatile uint32_t csk_hook_track_v0 = 0;   // slot 0 三份互证通过
+volatile uint32_t csk_hook_track_v1 = 0;   // slot 1 三份互证通过
+volatile uint32_t csk_hook_track_raw = 0;  // 最近一次 ax（会跳）
+volatile uint32_t csk_hook_track_ret = 0;  // 调用者返回地址
+volatile uint32_t csk_hook_track_slot = 0; // arg2 & 1
+volatile uint32_t csk_hook_track_ptr = 0;  // 对象指针（slot 已偏移）
+void* csk_hook_track_back = nullptr;
 void* csk_hook_result_back = nullptr;
 volatile uint32_t csk_hook_best_alt = 0;
 void* csk_hook_best_alt_back = nullptr;
@@ -200,6 +204,7 @@ extern "C" __attribute__((naked)) void csk_maxscore_stub() {
     __asm__ __volatile__(
         "pushal\n\t"
         "movl %eax, csk_hook_max_score\n\t"
+        "movl %ecx, csk_hook_score_base\n\t"
         "popal\n\t"
         "movl %eax, 0x18c(%ecx)\n\t"
         "jmp *csk_hook_max_score_back\n\t"
@@ -217,6 +222,51 @@ extern "C" __attribute__((naked)) void csk_bestalt_stub() {
     );
 }
 
+// 当前分（SCORE+）stub：捕获 eax，重放 mov [ebx+0xF4], eax 后跳回
+extern "C" __attribute__((naked)) void csk_scorecur_stub() {
+    __asm__ __volatile__(
+        "pushal\n\t"
+        "movl %eax, csk_hook_score_cur\n\t"
+        "popal\n\t"
+        "movl %eax, 0xf4(%ebx)\n\t"
+        "jmp *csk_hook_score_cur_back\n\t"
+    );
+}
+
+// 曲目进度 stub：只有「三份互证」通过才采信。
+// 0x6D4744 是个被多个对象共用的 16 位字段写入器（单纯 hook 会抓到 1/2/4/9 这类杂值），
+// 但真正装曲目号的那个对象把同一个数存了三份：+0x130（本指令）/ +0x24C / +0x258。
+// 所以：先比 [ecx+0x24C] 与 [ecx+0x258] 是否都等于 ax，都对才写 csk_hook_track。
+extern "C" __attribute__((naked)) void csk_track_stub() {
+    __asm__ __volatile__(
+        // pushal 之后原来的 [esp] 在 esp+0x20，arg1 在 +0x24，arg2 在 +0x28
+        "pushal\n\t"
+        "movzwl %ax, %eax\n\t"
+        "movl %eax, csk_hook_track_raw\n\t"
+        "movl %ecx, csk_hook_track_ptr\n\t"
+        "movl 0x20(%esp), %edx\n\t"
+        "movl %edx, csk_hook_track_ret\n\t"
+        "movl 0x28(%esp), %edx\n\t"
+        "andl $1, %edx\n\t"
+        "movl %edx, csk_hook_track_slot\n\t"
+        // 三份互证：+0x130（本条）/ +0x24C / +0x258 都等于 ax 才算这个对象的数
+        "cmpl %eax, 0x24c(%ecx)\n\t"
+        "jne 1f\n\t"
+        "cmpl %eax, 0x258(%ecx)\n\t"
+        "jne 1f\n\t"
+        "testl %edx, %edx\n\t"
+        "jnz 2f\n\t"
+        "movl %eax, csk_hook_track_v0\n\t"
+        "jmp 1f\n\t"
+        "2:\n\t"
+        "movl %eax, csk_hook_track_v1\n\t"
+        "1:\n\t"
+        "popal\n\t"
+        "movw %ax, 0x130(%ecx)\n\t"
+        "jmp *csk_hook_track_back\n\t"
+    );
+}
+
 // 结算分数 stub：捕获 eax，重放 mov [ebx+0x2FC], eax 后跳回
 extern "C" __attribute__((naked)) void csk_result_stub() {
     __asm__ __volatile__(
@@ -228,40 +278,8 @@ extern "C" __attribute__((naked)) void csk_result_stub() {
     );
 }
 
-// 当前分（SCORE+）stub：捕获 ecx，重放 mov [edi+0x38], ecx 后跳回
-extern "C" __attribute__((naked)) void csk_scorecur_stub() {
-    __asm__ __volatile__(
-        "pushal\n\t"
-        "movl %ecx, csk_hook_score_cur\n\t"
-        "popal\n\t"
-        "movl %ecx, 0x38(%edi)\n\t"
-        "jmp *csk_hook_score_cur_back\n\t"
-    );
-}
-
+// 当前分（SCORE+）stub：捕获 edx，重放 mov [ecx+0x24C], edx 后跳回
 // 当局理论最高值（SCORE−）stub：捕获 edx，重放 mov [edi+0x3C], edx 后跳回
-extern "C" __attribute__((naked)) void csk_theory_stub() {
-    __asm__ __volatile__(
-        "pushal\n\t"
-        "movl %edx, csk_hook_theory\n\t"
-        "popal\n\t"
-        "movl %edx, 0x3c(%edi)\n\t"
-        "jmp *csk_hook_theory_back\n\t"
-    );
-}
-
-extern "C" __attribute__((naked)) void csk_bestscore_stub() {
-    __asm__ __volatile__(
-        "pushal\n\t"
-        "movl 0x258(%ebx), %eax\n\t"
-        "movl %ebx, csk_hook_best_base\n\t"
-        "movl %eax, csk_hook_best_score\n\t"
-        "popal\n\t"
-        "movl 0x258(%ebx), %eax\n\t"
-        "jmp *csk_hook_best_score_back\n\t"
-    );
-}
-
 static bool InstallAt(uintptr_t rva, const uint8_t* orig, size_t n,
                       void* stub, volatile uint32_t* outVal, void** back) {
     HMODULE base = GetModuleHandleA(nullptr);
@@ -274,6 +292,16 @@ static bool InstallAt(uintptr_t rva, const uint8_t* orig, size_t n,
                  "hook: bytes mismatch at %p: %02X %02X %02X %02X %02X %02X",
                  (void*)target, p[0], p[1], p[2], p[3], p[4], p[5]);
         HookLog("%s", buf);
+        // 常见错法：把 CE 指令列表里显示的绝对地址（模块基址+偏移）当成 RVA 传进来。
+        // 若「rva 减去基址」之后字节正好对上，就直接把正确答案写进日志。
+        uintptr_t b = (uintptr_t)base;
+        if (rva > b) {
+            uintptr_t altRva = rva - b;
+            if (memcmp((const void*)(b + altRva), orig, n) == 0) {
+                HookLog("hook: hint — rva 参数看起来是绝对地址；正确 RVA = 0x%X",
+                        (unsigned)altRva);
+            }
+        }
         return false;
     }
     DWORD oldProt = 0;
@@ -297,13 +325,14 @@ static bool InstallAt(uintptr_t rva, const uint8_t* orig, size_t n,
     return true;
 }
 
-// 兼容层：老接口现在指向 score_cur（0x1F528），不再打 0x7B2E5B 的补丁
-bool Install() { return InstallScoreCur(); }
 
-bool Installed() { return ScoreCurInstalled(); }
+// 兼容层：老接口现在指向 score_cur（0x1F528），不再打 0x7B2E5B 的补丁
+bool Install() { return false; }
+
+bool Installed() { return false; }
 
 uint32_t Score() {
-    g_score = ScoreCur();
+    g_score = 0;
     return g_score;
 }
 
@@ -558,54 +587,8 @@ void ResetMaxScore() {
 }
 
 
-bool InstallBestScore() {
-    if (g_bestscore_installed) return true;
-    g_bestscore_installed = InstallAt(kBestScoreReadRva, kOrigBestScore, sizeof(kOrigBestScore),
-                                      (void*)&csk_bestscore_stub, &csk_hook_best_score,
-                                      &csk_hook_best_score_back);
-    HookLog("best_score hook: %s", g_bestscore_installed ? "ok" : "fail");
-    return g_bestscore_installed;
-}
-
-bool BestScoreInstalled() { return g_bestscore_installed; }
-
-uint32_t BestScore() { g_best_score = csk_hook_best_score; return g_best_score; }
-
-uint32_t BestScoreBase() { return csk_hook_best_base; }
-
-void ResetBestScore() { csk_hook_best_score = 0; g_best_score = 0; }
 
 
-bool InstallTheory() {
-    if (g_theory_installed) return true;
-    g_theory_installed = InstallAt(kTheoryWriteRva, kOrigTheory, sizeof(kOrigTheory),
-                                   (void*)&csk_theory_stub, &csk_hook_theory,
-                                   &csk_hook_theory_back);
-    HookLog("theory hook: %s", g_theory_installed ? "ok" : "fail");
-    return g_theory_installed;
-}
-
-bool TheoryInstalled() { return g_theory_installed; }
-
-uint32_t TheoryScore() { g_theory_score = csk_hook_theory; return g_theory_score; }
-
-void ResetTheory() { csk_hook_theory = 0; g_theory_score = 0; }
-
-
-bool InstallScoreCur() {
-    if (g_scorecur_installed) return true;
-    g_scorecur_installed = InstallAt(kScoreCurWriteRva, kOrigScoreCur, sizeof(kOrigScoreCur),
-                                     (void*)&csk_scorecur_stub, &csk_hook_score_cur,
-                                     &csk_hook_score_cur_back);
-    HookLog("score_cur hook: %s", g_scorecur_installed ? "ok" : "fail");
-    return g_scorecur_installed;
-}
-
-bool ScoreCurInstalled() { return g_scorecur_installed; }
-
-uint32_t ScoreCur() { g_score_cur = csk_hook_score_cur; return g_score_cur; }
-
-void ResetScoreCur() { csk_hook_score_cur = 0; g_score_cur = 0; }
 
 
 bool InstallResultScore() {
@@ -639,5 +622,49 @@ uint32_t BestScoreAlt() { return csk_hook_best_alt; }
 
 void ResetBestScoreAlt() { csk_hook_best_alt = 0; }
 
+// SCORE+：0x6E09DA 不再 hook。那条是通用 (int,double,flag) setter（0x6E09B0 起，
+// 还会按 flag 把同一个值镜像写到 +0x258），ecx 上下文不唯一，装上只能抓到别的对象的整数（实测 52）。
+// 当前分改读分数结构体：max_score stub 已经把 ecx（= 结构体基址）存进 csk_hook_score_base，
+// 结构体 +0x184 就是 HUD 那个当前分，见 hook.h 的 kScoreBaseOff* 与 profile.h 的读取处。
+bool InstallScoreCur() {
+    if (g_scorecur_installed) return true;
+    g_scorecur_installed = InstallAt(kScoreCurWriteRva, kOrigScoreCur, sizeof(kOrigScoreCur),
+                                    (void*)&csk_scorecur_stub, &csk_hook_score_cur,
+                                    &csk_hook_score_cur_back);
+    HookLog("score_cur hook: %s (back=%p)", g_scorecur_installed ? "ok" : "fail", csk_hook_score_cur_back);
+    return g_scorecur_installed;
+}
+bool ScoreCurInstalled() { return g_scorecur_installed; }
+uint32_t ScoreCur() { return csk_hook_score_cur; }
+void ResetScoreCur() { csk_hook_score_cur = 0; }
+// 分数结构体基址（0x96A427 的 ecx）；0 = 还没捕获到
+uint32_t ScoreBase() { return csk_hook_score_base; }
+
+// —— 曲目进度（第几首）——
+bool InstallTrack() {
+    if (g_track_installed) return true;
+    g_track_installed = InstallAt(kTrackWriteRva, kOrigTrack, sizeof(kOrigTrack),
+                                  (void*)&csk_track_stub, &csk_hook_track_raw,
+                                  &csk_hook_track_back);
+    HookLog("track hook: %s (back=%p)", g_track_installed ? "ok" : "fail", csk_hook_track_back);
+    return g_track_installed;
+}
+bool TrackInstalled() { return g_track_installed; }
+uint32_t Track() { return csk_hook_track_v0; }
+uint32_t TrackV0() { return csk_hook_track_v0; }
+uint32_t TrackV1() { return csk_hook_track_v1; }
+uint32_t TrackRaw() { return csk_hook_track_raw; }
+uint32_t TrackRet() { return csk_hook_track_ret; }
+uint32_t TrackSlot() { return csk_hook_track_slot; }
+uint32_t TrackEcx() { return csk_hook_track_ptr; }
+uint32_t TrackPtr() { return csk_hook_track_ptr; }
+void ResetTrack() {
+    csk_hook_track_v0 = 0;
+    csk_hook_track_v1 = 0;
+    csk_hook_track_raw = 0;
+    csk_hook_track_ret = 0;
+    csk_hook_track_slot = 0;
+    csk_hook_track_ptr = 0;
+}
 } // namespace hook
 } // namespace csk

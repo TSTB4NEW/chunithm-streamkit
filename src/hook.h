@@ -56,57 +56,7 @@ constexpr uintptr_t kDiffWriteRva = 0x8B76CF;
 // 0x7B2E5B 已废弃：那条指令写的是对象指针（edi），不是分数。
 // 分数改由 kScoreCurWriteRva（0x1F528）提供。
 
-// —— 选歌界面历史最佳分数：改成 hook "读" ——
-// chusanApp.exe + 0x6E031A:  8B 83 58 02 00 00   mov eax,[ebx+0x258]
-// 一局/一屏读 6000+ 次，选歌界面翻页就会读 → 不依赖"谁去写它"
-bool InstallBestScore();
-bool BestScoreInstalled();
-uint32_t BestScore();
-// 最近一次命中的对象基址（ebx）。CE 对照用：拿到它就能确认命中的是不是谱面成绩对象。
-uint32_t BestScoreBase();
-void ResetBestScore();
-// 注意：指令本身在 0x6E09DA，不是 0x6E09D9。
-// 日志里 "bytes mismatch at 00AE09D9: 04 89 91 4C 02 00" 的那个 04 是上一条指令的尾巴，
-// 地址差一个字节就会一直装不上。
-constexpr uintptr_t kBestScoreReadRva = 0x6E031A;
-// 这条读指令命中的对象不唯一：只有 >= 这个值的读数才当成谱面成绩（0 单独判）。
-// 实测脏值是 99/2/89/9/1/16 这种小整数；真值都 >= 100 万。低分谱面要收进来就往下调。
-constexpr uint32_t kBestScoreMinPlausible = 500000;
 
-// 模板值：游戏内存里到处是「示例/模板」记录（存档模板 NUM_* 那一批），
-// 里面的分数是 999999 / 123456 / 555555 / 88888 这种整齐数字。
-// 实测 0x6E031A 这条读指令经常命中这些模板对象——2026-12-06 选「勇者 BASIC」
-// 时抓到的 555555 就是它，不是玩家的 BEST。
-// 判据（纯算术，不引 snprintf）：
-//   1) 所有位相同：999、8888、111111
-//   2) 整串是某个短块重复：555555 = "55"×3、4444 = "44"×2、999999 = "999"×2
-//   3) 顺序连号：123456、1234567、987654
-inline bool IsTemplateNumber(uint32_t v) {
-    if (v < 10) return false;
-    int d[12];
-    int n = 0;
-    for (uint32_t t = v; t != 0 && n < 12; t /= 10) d[n++] = (int)(t % 10);
-    // d[0] 是个位；按「高位在前」比第 i 位
-    auto dig = [&](int i) -> int { return d[n - 1 - i]; };
-
-    bool allSame = true;
-    for (int i = 1; i < n; ++i) if (dig(i) != dig(0)) { allSame = false; break; }
-    if (allSame) return true;
-
-    for (int p = 1; p <= n / 2; ++p) {
-        if (n % p != 0) continue;
-        bool same = true;
-        for (int i = p; i < n && same; ++i) if (dig(i) != dig(i % p)) same = false;
-        if (same) return true;
-    }
-
-    bool seqUp = true, seqDown = true;
-    for (int i = 1; i < n; ++i) {
-        if (dig(i) != dig(i - 1) + 1) seqUp = false;
-        if (dig(i) != dig(i - 1) - 1) seqDown = false;
-    }
-    return seqUp || seqDown;
-}
 
 // —— 理论最高分 hook ——
 // chusanApp.exe + 0x96A427:  89 81 8C 01 00 00   mov [rcx+0x18C], eax
@@ -117,24 +67,66 @@ uint32_t MaxScore();
 void ResetMaxScore();
 constexpr uintptr_t kMaxScoreWriteRva = 0x96A427;
 
+// —— SCORE+（当前分）：不另开 hook，直接读分数结构体的相邻字段 ——
+// 0x96A420  mov ecx,[ecx+8] / 0x96A423 mov eax,[esp+4] / 0x96A427 mov [ecx+0x18C],eax
+// 这条指令的 ecx 就是分数结构体基址（max_score stub 已经顺手存进 csk_hook_score_base），
+// 同一个结构体后面跟着一组同形状的「写字段」小函数：
+//   0x96A484  cmp [ecx+0x184],eax / 0x96A48C mov [ecx+0x196],1 / 0x96A493 mov [ecx+0x184],eax
+//   0x96A514  cmp [ecx+0x180],eax / 0x96A51C mov [ecx+0x195],1 / 0x96A523 mov [ecx+0x180],eax
+//   0x96A4B7 / 0x96A4D4  mov [ecx+0x190],eax（无脏标记）
+// 带「变了才置脏标记」的那两个就是 HUD 显示值：+0x184 = 当前分，+0x180 = 另一个显示值（候选连击）。
+uint32_t ScoreBase();
+constexpr uint32_t kScoreBaseOffCombo = 0x180;
+constexpr uint32_t kScoreBaseOffCur   = 0x184;
+constexpr uint32_t kScoreBaseOffMax   = 0x18C;
+constexpr uint32_t kScoreBaseOffExtra = 0x190;
+
 // —— 当局理论最高值（SCORE−）hook ——
 // chusanApp.exe + 0x1F534:  89 57 3C   mov [edi+0x3C], edx
 // edx = 这一局现在还能打到的最高分（SCORE− 显示的那个数）；失误会把它压低
-bool InstallTheory();
-bool TheoryInstalled();
-uint32_t TheoryScore();
-void ResetTheory();
-constexpr uintptr_t kTheoryWriteRva = 0x1F534;
 
-// —— 当前分（SCORE+）第二条写入 ——
-// chusanApp.exe + 0x1F528:  89 4F 38   mov [edi+0x38], ecx
-// 和 0x1F534 是同一个结构体的相邻字段（+0x38 当前分 / +0x3C 理论最高值），
-// 一局各写 ~200 次。score.hook 失效时用它兜底。
+// —— 当前分（SCORE+）——
+// CE 实测（2026-12-08，对局中，值 = HUD 的 SCORE 90312，Count 5581）：
+//   chusanApp.exe + 0x7B8336:  89 83 F4 00 00 00   mov [ebx+0xF4], eax
+// 这条在一个「整结构体逐字段拷贝」的函数里（edx = 源对象，ebx = 目标对象，
+// 结尾 mov eax,ebx / ret 4）。这个拷贝每个 UI 同步帧都会跑，所以 Count 很高、
+// eax 就是当前分；多个对象各自持有一份同样的值（CE 里那 11 个地址同值）。
+// 注：0x6E09DA（mov [ecx+0x24C],edx）不是分数，那是通用 setter，ecx 上下文不唯一。
 bool InstallScoreCur();
 bool ScoreCurInstalled();
 uint32_t ScoreCur();
 void ResetScoreCur();
-constexpr uintptr_t kScoreCurWriteRva = 0x1F528;
+constexpr uintptr_t kScoreCurWriteRva = 0x7B8336;
+
+// —— 当前游玩曲目进度（第几首 / TRACK n）——
+// CE 2026-12-08 实测（对局中显示 TRACK 5，地址 844EC698 值 5，Count 6936）：
+//   RVA 0x6D4744:  66 89 81 30 01 00 00   mov word [ecx+0x130], ax
+// 注意：CE 指令列表里显示的是绝对地址 00AD4744（= 模块基址 0x400000 + 0x6D4744），
+//      这里要填的是 RVA，也就是 0x6D4744。填 0xAD4744 会去 0xED4744 打补丁 → bytes mismatch。
+// 它在这么一个小函数里（专用 setter，不是通用写入器）：
+//   6D4730  mov eax,[esp+8] / and eax,1 / lea eax,[eax+eax*2] / shl eax,4  ; ecx += 0x30*slot
+//   6D473F  mov ax,[esp+4]                                                 ; ax = 新值
+//   6D4744  mov word [ecx+0x130], ax   ← 这里   （16 位写入）
+//   6D474B  mov byte [ecx+0x134], 0    ; 顺带清脏标记
+//   6D4752  ret 8
+// ax = 曲目序号（1..99）；ecx = 已按 slot 偏移过的进度对象指针，
+// 所以「值地址」恒等于 ecx + 0x130，另一个 slot 在 ecx + 0x160（可交叉校验）。
+bool InstallTrack();
+bool TrackInstalled();
+// 采集：这条指令被多个对象共用，所以先观望 —— 记下「调用者 + 值 + slot」，
+// 找到真正给出 1→2→3 递增序列的那个调用点后再锁定（见 docs/HANDOFF-track-progress.md）。
+uint32_t Track();         // 兼容：slot 0 的三份互证值
+uint32_t TrackV0();       // slot 0：三份互证通过的值
+uint32_t TrackV1();       // slot 1
+uint32_t TrackRaw();      // 最近一次写入的 ax（会跳）
+uint32_t TrackRet();      // 最近一次写入的调用者返回地址
+uint32_t TrackSlot();     // 最近一次写入的 slot（0/1）
+uint32_t TrackEcx();      // 最近一次写入的对象指针（slot 已偏移）
+void ResetTrack();
+constexpr uintptr_t kTrackWriteRva = 0x6D4744;   // RVA（CE 里显示为 00AD4744）
+constexpr uint32_t kTrackOffValue = 0x130;
+constexpr uint32_t kTrackOffAlt   = 0x160;
+
 
 // —— 结算分数 hook ——
 // chusanApp.exe + 0x7FA06E:  89 83 FC 02 00 00   mov [ebx+0x2FC], eax

@@ -8,6 +8,17 @@ CHUNITHM的**只读**直播数据插件。
 
 > 第一次使用建议先看 **[简易说明](说明书.md)**（安装、端口、OBS、点歌命令）。
 
+## 版本约定
+
+| 线 | 含义 |
+|---|---|
+| **2.x** | 启动器 + 插件（当前主线）。从 2.0.0 起附带桌面启动器 |
+| 1.0.x | 纯插件时代，最后一版 1.0.7，已停止维护 |
+
+- Release **标题只写数字**（如 `2.0.0`），tag 一律带 `v`（`v2.0.0`）
+- 插件自身版本（如 `0.3.2`）不进标题，只在启动器「插件设置 → 版本」和 `/api/status` 里显示
+- 只有**数据布局 / 安装方式**变了才跳大版本（2.0.0 就是这种情况）
+
 ---
 
 ## 界面
@@ -56,32 +67,58 @@ CHUNITHM的**只读**直播数据插件。
 
 ## 安装
 
-**前置条件**：游戏需要已经有可用的 ASI loader（一般玩家使用 `segatools` / `chusanhook` 环境即可）。本发布包**不附带** loader，也不会修改游戏文件；如果游戏没有 loader，`chunithm_streamkit.asi` 不会加载。
+**运行环境**（发布包**不捆绑**这些，只声明要求）：
 
-首次安装建议按顺序：
+| 需要 | 说明 |
+|---|---|
+| **Windows 10 1607+ / Windows 11** | WebView2 从 2023 年起不再支持 Win7 / 8.1，本程序依赖 WebView2，所以最低就是 Win10 |
+| **.NET Desktop Runtime 6.0 或更高** | [下载](https://dotnet.microsoft.com/download/dotnet)（选 ".NET Desktop Runtime"）。装 6 / 8 / 9 / 10 都行——启动器已设 `RollForward=LatestMajor`，会向上找最新的运行时。系统**不自带**，没有就装一次 |
+| **WebView2 Runtime** | Win11 自带；Win10 多半随 Edge 已有；没有就装 [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)（**不需要**装 Edge 浏览器本体） |
+| 游戏侧 **ASI loader** | `segatools` / `chusanhook` 环境；发布包**不附带** loader，也不修改游戏文件 |
 
-1. 解压发布包，双击 **`ChunithmStreamkit.Launcher.exe`**
-2. 首次运行选择游戏 `bin` 目录，按提示确认安装（会复制 ASI、曲库、网页文件，不覆盖已有 ini/auth/队列）
-3. 扫码登录 B站，直播间号会自动获取；确认点歌/弹幕开关
-4. 保存并启动游戏
-5. OBS 使用 `http://127.0.0.1:8770/`，独立弹幕 `chat.html`
+> 不想装 .NET 运行时的机器，可以下 `ChunithmStreamkit-<版本>-full.zip`（自带运行时，约 94MB）。
+> 默认包只有 34MB —— 不带任何运行时，只有启动器本体 + 叠层素材 + 插件。
 
-把 `bin` 目录里的内容整个复制到游戏根目录的 `bin` 下：
+### 解压即用（推荐）
+
+1. 解压 `ChunithmStreamkit-<版本>.zip` 到任意目录（**别解压进游戏目录**）
+2. 双击 **`ChunithmStreamkit.Launcher.exe`**
+3. 「游戏设置」→ 选中游戏的 `bin` 目录 → 「插件设置」→ **安装 · 更新插件**
+4. 启动游戏；OBS 用启动器「皮肤」页给的那个地址
+
+装完**游戏目录里只多两样**，其余全在启动器目录下：
 
 ```
-<游戏>\bin\chunithm_streamkit.asi          ← 插件本体
-<游戏>\bin\chunithm_streamkit\
-    chunithm_streamkit.ini                 ← 配置
-    music_db.tsv                           ← 曲库
-    music_alias.tsv                        ← 可选：点歌别名表
-    web\index.html                         ← OBS 叠加层页面
-    web\login.html                         ← B站 扫码登录页
-    web\qrcode.min.js                      ← 二维码库（login.html 引用）
-    web\chat.html                          ← 独立弹幕栏（另开浏览器源）
+<游戏>\bin\chunithm_streamkit.asi          插件本体（唯一的真实文件）
+<游戏>\bin\chunithm_streamkit\  →  <启动器>\data\plugin-cfg\   （目录联接）
+
+<启动器>\data\web        叠层素材（OBS 页面、曲绘缓存、小人精灵图）
+<启动器>\data\logs       日志
+<启动器>\data\backups    改过的 exe / ini / start.bat / aime.txt 备份
 ```
 
-启动游戏后插件会自动加载。数据目录（日志、缓存、登录态）也会自动创建在
-`<游戏>\bin\chunithm_streamkit\` 下：
+两种包：
+
+| 包 | 大小 | 需要 |
+|---|---|---|
+| `ChunithmStreamkit-<版本>.zip` | ~34 MB | 机器已装 **.NET 6 Desktop Runtime** |
+| `ChunithmStreamkit-<版本>-full.zip` | ~150 MB | 自带运行时，解压双击即用 |
+
+包里的用户数据（成绩 `best.json`、`plays.json`、登录凭据、缓存、备份、面板开关）**一律不打包**，
+首次启动是干净的；`plugin\` 里带齐 asi、ini 模板和全部网页素材，所以「配置好 → 点安装」就够了，不需要再下载任何东西。
+
+### 不用启动器时的手动安装
+
+```
+<游戏>\bin\chunithm_streamkit.asi           ← 插件本体（loader 只扫 bin\*.asi）
+<启动器>\data\plugin-cfg\
+    chunithm_streamkit.ini                 ← 配置（general.data_dir 指向 <启动器>\data）
+<启动器>\data\web\index.html               ← OBS 叠加层页面（不再放游戏目录）
+```
+
+手动装 = 把 asi 放进 `bin` + ini 放进配置目录（没有就从 `plugin\chunithm_streamkit.ini.example` 复制）+ 改 `data_dir`。
+用启动器点一次「安装」这三步会自动做完。数据目录（日志、缓存、登录态）在
+`<启动器>\data\` 下：
 
 ```
 logs\chunithm_streamkit.log    运行日志
@@ -492,7 +529,7 @@ id	曲名	曲师	BPM	BASIC	ADVANCED	EXPERT	MASTER	ULTIMA	WORLD'S END	WE标签	�
 - **修复**（进行中）FAST/LATE 统计只读取单个统计对象导致的计数偏少
 - **新增** 点歌卡显示该曲最佳成绩（`BEST 分数 · 次数 · FC/AJ`）：支持服务器导出导入、面板 API 批量拉取、本地游玩自动记录，三者取最大值
 - **新增** 点歌卡谱面密度条：把谱面切成 10 段统计密度并归类（前半型 / 后半型 / 中盤型 / 局部型 / 均一型），离线由 `tools/gen_density.py` 生成
-- **新增** `tools/fetch_dashboard.py`：从 ShiroNet 面板 API 批量拉取全部最佳成绩
+- **新增** `tools/fetch_dashboard.py`：从「网页面板 API」批量拉取全部最佳成绩（域名用 env 传入，仓库不预置服务器）
 - **优化** 前端数据体积：`density.json` 628KB→213KB（压缩编码 + 展开时才加载），删除无人引用的 `notes.json`
 - **优化** 静态资源改走 ETag + 304，并用内存缓存避免重复读盘；OBS 刷新不再需要手动清缓存
 - **清理** 删除失败的内存成绩采集实验代码（结论保留在 `docs/RE-best-score-table.md`）

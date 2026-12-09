@@ -20,6 +20,41 @@
 
 static std::string g_playsPath;    // web\plays.json（聚合：最高分/次数）
 static std::string playsLogPath;   // web\plays_log.jsonl（每局一行明细）
+
+// —— 账号隔离 ——
+// 一个「卡 + 服务器」就是一套成绩，plays 也必须按账号分开存：
+// 同一台机换张卡玩，A 的成绩不该被 B 的 BEST 读走。
+// 账号键由启动器写到 <data_dir>\account.txt（不写游戏目录），形如 shiroaura_10229。
+static std::string g_webRoot;   // <data_dir>\web
+static bool g_acctWarned = false;   // 「account.txt 缺失」只提示一次
+
+static std::string TrimAscii(const std::string& s) {
+    size_t b = 0, e = s.size();
+    while (b < e && (s[b] == ' ' || s[b] == '\r' || s[b] == '\n' || s[b] == '\t')) ++b;
+    while (e > b && (s[e-1] == ' ' || s[e-1] == '\r' || s[e-1] == '\n' || s[e-1] == '\t')) --e;
+    return s.substr(b, e - b);
+}
+
+static std::string PlaysAccount() {
+    if (g_webRoot.empty()) return "";
+    std::string p = g_webRoot + "\\..\\account.txt";
+    FILE* f = fopen(p.c_str(), "rb");
+    if (!f) return "";
+    char buf[80] = {0};
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    std::string s = TrimAscii(std::string(buf, n));
+    for (auto& c : s) if (!(isalnum((unsigned char)c) || c == '_')) c = '_';
+    return s;
+}
+
+static std::string PlaysSuffix() {
+    std::string a = PlaysAccount();
+    return a.empty() ? std::string() : ("_" + a);
+}
+
+static std::string PlaysFile()    { return g_webRoot + "\\plays" + PlaysSuffix() + ".json"; }
+static std::string PlaysLogFile() { return g_webRoot + "\\plays_log" + PlaysSuffix() + ".jsonl"; }
 #include "ini.h"
 #include "log.h"
 #include "memory.h"
@@ -32,6 +67,8 @@ static std::string playsLogPath;   // web\plays_log.jsonl（每局一行明细�
 #include "sigscan.h"
 #include "state.h"
 #include "util.h"
+
+namespace csk { std::string AccountKey() { return PlaysAccount(); } }
 
 namespace csk {
 
@@ -186,7 +223,7 @@ static void WorkerThread() {
     App& app = App::Get();
     // 版本号带构建时间戳（build_zig.cmd 每次生成 build_stamp.h）：
     // 装完到底跑的是哪一次编译，看界面「插件版本」或日志 plugin build 就知道
-    app.version = std::string("0.2.0");   // theory / score_cur / result_score 三个钩子上线
+    app.version = std::string("0.3.2");   // /select 只写 +0x94（让游戏自己走换曲流程），mirror=1 才同步 +0x60
     L().Info("plugin build: %s", app.version.c_str());
     std::string dllDir = DllDir();
     BootTrace(("dllDir=" + dllDir).c_str());
@@ -251,14 +288,18 @@ static void WorkerThread() {
     bool featSong = ini.Get("feature", "songrequest", "1") != "0";
     bool featMascot = ini.Get("feature", "mascot", "1") != "0";
     bool featFastLate = ini.Get("feature", "fastlate", "1") != "0";
+    bool featSongJump = ini.Get("feature", "songjump", "0") != "0";
     app.scoreboard.store(sbOn);
     app.feat_danmaku.store(featDm);
     app.feat_songrequest.store(featSong);
     app.feat_mascot.store(featMascot);
     app.feat_fastlate.store(featFastLate);
+    app.feat_songjump.store(featSongJump);
     L().Info("feature gates: scoreboard=%d danmaku=%d songrequest=%d mascot=%d",
              sbOn, featDm, featSong, featMascot);
     if (!sbOn) L().Info("feature: scoreboard disabled — no hooks, no sampling");
+    L().Info("feature: songjump=%d (%s)", featSongJump ? 1 : 0,
+             featSongJump ? "/select 可改写选中曲目" : "/select 只读，不写内存");
 
 
     // —— 歌曲库 ——
@@ -355,16 +396,21 @@ static void WorkerThread() {
     bool wantMaxScoreHook = sbOn && parse_i32(ini.Get(profileName, "max_score.hook", "1"), 1) != 0;
     bool maxScoreHookOk = wantMaxScoreHook ? hook::InstallMaxScore() : false;
     // SCORE− 那条写入（0x1F534）：默认开，装不上自动退化成推算
-    bool wantTheoryHook = sbOn && parse_i32(ini.Get(profileName, "theory.hook", "0"), 0) != 0;
-    bool theoryHookOk = wantTheoryHook ? hook::InstallTheory() : false;
     // 0x1F528 这个 RVA 实测对不上（字节是 E9 xx xx xx xx，不是 mov），先默认关
-    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "0"), 0) != 0;
+    // 现在 score_cur 不另开 hook：只读 max_score 捕获的分数结构体 +0x184，默认开
+    // 曲目进度（第几首）：写入点未锁定（0x6D4744 被多个对象共用），默认关。
+    // 详见 docs/HANDOFF-track-progress.md —— 换 track.hook=1 会抓到别的对象的整数。
+    bool wantTrackHook = sbOn && parse_i32(ini.Get(profileName, "track.hook", "0"), 0) != 0;
+    bool trackHookOk = wantTrackHook ? hook::InstallTrack() : false;
+    bool wantScoreCurHook = sbOn && parse_i32(ini.Get(profileName, "score_cur.hook", "1"), 1) != 0;
     bool scoreCurHookOk = wantScoreCurHook ? hook::InstallScoreCur() : false;
+    // 装不上（换版本 RVA 变了）就把候选点扫出来，方便重新定位
     bool wantResultHook = sbOn && parse_i32(ini.Get(profileName, "result.hook", "1"), 1) != 0;
     bool resultHookOk = wantResultHook ? hook::InstallResultScore() : false;
     bool bestAltOk = false;   // 已改用读 hook，写 hook 不再安装
-    bool wantBestScoreHook = sbOn && parse_i32(ini.Get(profileName, "best_score.hook", "1"), 1) != 0;
-    bool bestScoreHookOk = wantBestScoreHook ? hook::InstallBestScore() : false;
+    // BEST 不再从游戏内存读：0x6E031A 那条读指令会命中内嵌模板记录（555555 这类整齐数），
+    // 抓不准。叠层改用 best.json（私服抓取的账号成绩）+ plays.json（本机每局记录）。
+    const bool bestScoreHookOk = false;
     // FAST/LATE 计数 hook：捕获统计数组元素地址，用于定位各计数器偏移
     bool flHookOk = (sbOn && featFastLate) ? hook::InstallFastLate() : false;
     if (sbOn && !featFastLate) L().Info("feature: fastlate disabled — FAST/LATE will stay 0");
@@ -382,11 +428,11 @@ static void WorkerThread() {
     L().Info("song hook: %s", songHookOk ? "installed" : (wantSongHook ? "failed" : "disabled"));
     L().Info("diff hook: %s", diffHookOk ? "installed" : (wantDiffHook ? "failed" : "disabled"));
     L().Info("max_score hook: %s", maxScoreHookOk ? "installed" : (wantMaxScoreHook ? "failed" : "disabled"));
-    L().Info("theory hook: %s", theoryHookOk ? "installed" : (wantTheoryHook ? "failed" : "disabled"));
     L().Info("score_cur hook: %s", scoreCurHookOk ? "installed" : (wantScoreCurHook ? "failed" : "disabled"));
+    L().Info("track hook: %s", trackHookOk ? "installed" : (wantTrackHook ? "failed" : "disabled"));
     L().Info("result_score hook: %s", resultHookOk ? "installed" : (wantResultHook ? "failed" : "disabled"));
     L().Info("best_score_alt hook: %s", bestAltOk ? "installed" : "failed");
-    L().Info("best_score hook: %s", bestScoreHookOk ? "installed" : (wantBestScoreHook ? "failed" : "disabled"));
+    L().Info("best_score hook: removed — BEST comes from best.json + plays.json");
     // 存到 App：/diag 与叠层提示要用，用户不该靠翻日志才能知道插件有没有生效
     app.hook_score = scoreCurHookOk;
     app.hook_combo = comboHookOk;
@@ -408,8 +454,9 @@ static void WorkerThread() {
         if (GetFileAttributesA((webRoot + "\\index.html").c_str()) == INVALID_FILE_ATTRIBUTES)
             webRoot = dllDir + "\\" + sub;   // 旧版布局兜底
     }
-    g_playsPath = webRoot + (char)92 + "plays.json";
-    playsLogPath = webRoot + (char)92 + "plays_log.jsonl";
+    g_webRoot = webRoot;
+    g_playsPath = PlaysFile();
+    playsLogPath = PlaysLogFile();
     bool playsLoaded = plays::Load(g_playsPath);
     L().Info("plays: %s (%zu entries)", playsLoaded ? "loaded" : "new", plays::Table().size());
     g_http.Start(port, host, webRoot);
@@ -618,6 +665,7 @@ static void WorkerThread() {
     int playDiff = -1;
     // 结算时写进 plays_log.jsonl 的那份快照
     plays::Entry playEntry;
+    bool playResultDone = false;   // 本局已按结算分记过账（退出时不再重复记）
     uint32_t lastResultScore = 0;   // 上一次看到的结算分（0 = 还没到结算）
     uint32_t prevMusicId = 0;
     Snapshot local;
@@ -713,8 +761,9 @@ static void WorkerThread() {
                 }
             }
             // 本局成绩跟踪：进入对局后取分数最大值，结束时落盘
+    // playResultDone：结算分已经写进聚合表/明细，退出时不要再记一遍（否则会出现 score=0 的脏行）
             if (local.in_game) {
-                if (!prevInGame) { playMusicId = 0; playMaxScore = 0; playDiff = -1; playEntry = plays::Entry(); }
+                if (!prevInGame) { playMusicId = 0; playMaxScore = 0; playDiff = -1; playEntry = plays::Entry(); playResultDone = false; }
                 if (local.music_id) playMusicId = local.music_id;
                 if (local.difficulty >= 0) playDiff = local.difficulty;
                 if (local.score > playMaxScore) playMaxScore = local.score;
@@ -734,20 +783,32 @@ static void WorkerThread() {
                     uint32_t judged = local.jc + local.ju + local.at + local.mi;
                     if (judged > playEntry.note_total) playEntry.note_total = judged;
                 }
-            } else if (prevInGame && playMusicId && playDiff >= 0 && playMaxScore) {
+            } else if (prevInGame && playMusicId && playDiff >= 0) {
                 // 内存里读不到总音符数时，用曲库里的（从 c2s 数的）补
                 if (!playEntry.note_total && playMusicId && playDiff >= 0) {
                     if (const SongInfo* si = app.db.FindById(playMusicId))
                         if (playDiff < 6) playEntry.note_total = si->notes[playDiff];
                 }
-                plays::Record(g_playsPath, playMusicId, playDiff, playMaxScore);
-                // 明细在结算那一刻写（见下面 result_score 分支）；这里只在没抓到结算值时补一条
-                if (playEntry.music_id) {
+                if (PlaysAccount().empty() && !g_acctWarned) {
+                    g_acctWarned = true;
+                    L().Info("plays: account.txt 缺失或为空 -> 按本机记录（换卡玩会混账号）");
+                }
+                // 结算分已经记过，就别用局内最高分（score hook 失效时它是 0）再记一次
+                if (!playResultDone) {
+                    plays::Record(PlaysFile(), playMusicId, playDiff, playMaxScore);
+                    L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
+                } else {
+                    // 结算时已经记过账，这里只是退出，别打"record -> 0"误导人
+                    L().Info("plays: exit %u/%d (already recorded by result)", playMusicId, playDiff);
+                }
+                // 明细在结算那一刻写（见 result_score 分支）；这里只在没抓到结算值时补一条。
+                // 必须看 playResultDone：局内跟踪每 tick 都会把 music_id 填回来，
+                // 只判 music_id 会在退出时再写一条 score=0 的重复明细。
+                if (!playResultDone && playEntry.music_id) {
                     playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
                                        std::chrono::system_clock::now().time_since_epoch()).count();
-                    plays::AppendEntry(playsLogPath, playEntry);
+                    plays::AppendEntry(PlaysLogFile(), playEntry);
                 }
-                L().Info("plays: record %u/%d -> %u", playMusicId, playDiff, playMaxScore);
             }
             // 结算分：平时 0，进结算界面才被写成这一局的最终分（每首一次）
             {
@@ -759,8 +820,20 @@ static void WorkerThread() {
                         playEntry.score = rs;
                         playEntry.ts = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
                                            std::chrono::system_clock::now().time_since_epoch()).count();
-                        plays::AppendEntry(playsLogPath, playEntry);
-                        L().Info("plays: result %u/%d -> %u", playEntry.music_id, playEntry.difficulty, rs);
+                        plays::AppendEntry(PlaysLogFile(), playEntry);
+                        // 聚合表也用结算分记一次（局内最高分常常是 0：score hook 不在）
+                        plays::Record(PlaysFile(), playEntry.music_id, playEntry.difficulty, rs);
+                        playResultDone = true;
+                        L().Info("plays: result %u/%d -> %u (recorded)", playEntry.music_id, playEntry.difficulty, rs);
+                        // 验证钩子：把结算分、0x1F528 捕获值、按判定算出来的分并排打一行
+                        {
+                            double v = 1.01 * playEntry.jc + 1.0 * playEntry.ju + 0.5 * playEntry.at;
+                            unsigned calc = playEntry.note_total ? (unsigned)(v / playEntry.note_total * 1000000.0) : 0;
+                            if (calc > 1010000) calc = 1010000;
+                            L().Info("score probe: result=%u hook_cur=%u calc=%u jc=%u ju=%u at=%u mi=%u nt=%u",
+                                     rs, hook::ScoreCurInstalled() ? hook::ScoreCur() : 0, calc,
+                                     playEntry.jc, playEntry.ju, playEntry.at, playEntry.mi, playEntry.note_total);
+                        }
                         playEntry.music_id = 0;   // 已经写过明细，退出时不再补
                     }
                 }

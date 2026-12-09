@@ -131,7 +131,42 @@ BEST 这条链路**不要再用“hook 写入指令”的思路**，那两条写
   做结构读（`[base+0x258]`），但要先能校验 base 属于当前 (曲目,难度)，否则会把上一首的分带过来。
 - 阈值 500000 会把“打得很烂的谱面”的 BEST 当成没打过（显示回落 best.json）。
   要收低分就把 `kBestScoreMinPlausible` 往下调，同时接受误报变多。
-- 建议真要做干净：CE 在命中 1006862 时记下 EBX，和给出 99 的 EBX 对比，
+
+---
+
+## 八、最终方案（2026-12-07 定稿）
+
+BEST 不再从游戏内存读。`0x6E031A` 那条读指令会命中内嵌模板记录（555555 / 999999 / 123456），
+抓不准，**代码已整体移除**（main.cpp 不再安装，hook.cpp/hook.h 的 stub 与声明已删）。
+
+现在的数据链路：
+
+```
+① 私服抓取   tools/fetch_scores.py --profile <档案名> --user <id> --max 4000
+② 按账号存   data/web/accounts/<服务器>_<userId>.json   （同账号内取高分）
+③ 激活       best.json = 该账号（旧文件留 .bak，最多 3 份）+ accounts/index.json
+④ 每局追加   插件读 data/account.txt → plays_<账号>.json [最高分, 次数, 最近一局]
+⑤ 叠层显示   bestOf() = max(best.json, plays_<账号>.json, harvest.json)
+```
+
+### 关键约束（都是踩过的坑）
+
+| 规则 | 原因 |
+|---|---|
+| 成绩必须按账号（userId）分文件 | 一个账号一套成绩；混在一起会 A 卡覆盖 B 卡 |
+| 账号键只允许 `[A-Za-z0-9_]` | 它会被拼进文件名，`../` 能写到别处 |
+| **导入成绩也要走账号合并** | 以前直接 `File.Copy` 覆盖 best.json，一份旧快照就能把 1668 条打回 1589 条 |
+| 结算分记账后 `playResultDone=true` | 否则退出时用局内最高分（score hook 失效时是 0）再记一次，明细重复、聚合表被 0 覆盖 |
+| 放置局（0 分）也要记 | 只能靠退出分支记一次 0；结算 hook 对 0 分无输出 |
+| 闪退不记 | 没有结算分，也不该凭空造分 |
+
+### 数据安全
+
+- `config.json` 的 serial / user_id → DPAPI（`*_enc`），`tools/secret.py` 管理
+- 本地 API 令牌 `X-CSK-Token`（页面注入，`/api/score/*` 校验）
+- 日志脱敏：userId、账号键只留打码形式
+- 抓包产物有「清理抓包」入口；`accounts/*.bak` 与 `best.json.bak` 各留 3 份
+- （历史）建议真要做干净：CE 在命中 1006862 时记下 EBX，和给出 99 的 EBX 对比，
   两者不同则按方案 A 做 pointer scan，拿到静态基址链后彻底改成结构读。
 
 ### 构建（本机没有 zig 在 PATH 上，用这个）

@@ -1,14 +1,21 @@
 # 开发约定（给后续接手的人/AI）
 
+> 2026-12-09 的本轮交接（备份搬家、配置目录联接、面板开关、**未解决的预览显示问题**）见
+> `docs/HANDOFF-2026-12-09.md`；移动端 / 队列 / OBS 尺寸细节见 `docs/HANDOFF-mobile-chat.md`。
+
 ## 部署路径（**最容易出错的地方**）
 
 ```
 bin\
-├── chunithm_streamkit.asi        ← 游戏加载的是这份（bin 根目录）
-└── chunithm_streamkit\           ← 插件「数据目录」，不加载任何模块
-    ├── chunithm_streamkit.ini
-    ├── logs\  web\  cache\  music_db.tsv
+├── chunithm_streamkit.asi        ← 游戏加载的是这份（bin 根目录，**唯一**必须留在游戏目录的文件）
+└── chunithm_streamkit            ← 目录联接（junction）→ <启动器>\data\plugin-cfg\
+                                      里面才是 ini / profiles\ / logs\（真实文件不在游戏盘上）
 ```
+
+> 联接由 `tools\move-plugin-cfg.ps1` 建立（`tools\revert-plugin-cfg.ps1` 可还原）。
+> 插件按模块目录找配置，穿过联接读的是 `data\plugin-cfg`，所以游戏目录里零配置残留。
+> 拷贝整个游戏目录时普通复制**不跟随**联接，要么连 `data\plugin-cfg` 一起搬，要么在新机器重跑脚本。
+> web / cache / music_db 早已按 ini 的 `data_dir` 落在 `<启动器>\data\`，**不要再往游戏目录同步 web**。
 
 - **ASI 必须复制到 `bin\chunithm_streamkit.asi`**，不是 `bin\chunithm_streamkit\` 里。
   加载器和 `27inchChuni.asi` / `music_level.asi` 一样，只扫 `bin\*.asi`。
@@ -16,6 +23,18 @@ bin\
 - 部署统一走 `deploy.cmd`：默认**只铺 `chunithm_streamkit.asi`**；ini 由启动器首次启动从
   `plugin\*.ini.example` 生成（用户改过的不覆盖）。不要手写 cp 路径。
 - ASI 被占用时报 `Device or resource busy`，说明游戏还开着 —— 等进程退出后再部署。
+
+## 工具链：zig 在哪
+
+这台机器的 zig 不在 PATH 里，放在：
+
+```
+..\chunithm-handviewer\grid\_tools\ziglang\ziglang\zig.exe
+```
+
+`build_zig.cmd` 和 `tests/run_tests.cmd` 已经内置这个回退路径（找不到 `zig` 时自动用它），
+所以直接 `cmd /c build_zig.cmd` / `cmd /c tests\run_tests.cmd` 就行，不用再设 `ZIG`。
+换机器/换目录时改这两处回退路径，或在环境里设 `ZIG`。
 
 ## 新增游戏数据：优先 inline hook
 

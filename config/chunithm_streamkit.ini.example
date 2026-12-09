@@ -117,6 +117,18 @@ late_attack.type=u32
 ; 分数 inline hook（在 DllMain 极早期安装，避开竞态）：0x7B2E5B
 score.hook=1
 score.type=u32
+; SCORE+（当前分）：CE 实测 RVA 0x7B8336  89 83 F4 00 00 00  mov [ebx+0xF4],eax
+;   —— 在一段「整结构体逐字段拷贝」里（edx=源，ebx=目标，ret 4），每个 UI 同步帧都跑；
+;   实测值 = HUD 的 SCORE（90312），Count 5581。eax 就是当前分。
+; 兜底：hook 没值时读 max_score 结构体（0x96A427 的 ecx）+0x184（带脏标记 +0x196 的显示值）。
+; 值 > 1010000 或为 0 时前端回退公式。
+score_cur.hook=1
+; 曲目进度（第几首 / TRACK n）：CE 实测 RVA 0x6D4744  66 89 81 30 01 00 00  mov word [ecx+0x130],ax
+;   CE 指令列表显示的是绝对地址 00AD4744（基址 0x400000 + 0x6D4744），填 ini/代码时用 RVA。
+;   专用 setter（mov ax,[esp+4] → 写字段 → 清脏标记 +0x134 → ret 8），ax = 序号 1..99。
+;   不要用 0x6E09DA/0xAE09F2 那一族（通用写入器，会把别的数写进同一字段）。
+; 默认关：这条指令被多个对象共用，写入点没锁定前采到的值会乱跳（见 docs/HANDOFF-track-progress.md）
+track.hook=0
 ; combo / max_combo 全部由判定差值推断，不需要 hook
 combo.hook=0
 combo.type=u32
@@ -178,6 +190,9 @@ songrequest=1
 mascot=1
 ; FAST/LATE 快慢统计的 inline hook（关掉后快慢数字恒为 0，判定四数不受影响）
 fastlate=1
+; 点歌跳转：允许 GET /select?music=<id>&diff=<0..4> 改写游戏内存里「当前选中曲目」。
+; 0 = 只读（默认，/select 只回报当前曲目，不写任何内存）；1 = 允许写。改完要重开游戏。
+songjump=0
 
 [danmaku]
 ; 0 = 关闭（默认），1 = 开启

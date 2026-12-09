@@ -12,10 +12,14 @@ if defined ZIG (
 ) else (
     where zig >nul 2>nul
     if errorlevel 1 (
-        echo [ERROR] zig not found. Install zig 0.13+ and add to PATH, or set ZIG.
-        exit /b 1
+        set "ZIGEXE=%~dp0..\chunithm-handviewer\grid\_tools\ziglang\ziglang\zig.exe"
+        if not exist "!ZIGEXE!" (
+            echo [ERROR] zig not found. Install zig 0.13+ and add to PATH, or set ZIG.
+            exit /b 1
+        )
+    ) else (
+        set "ZIGEXE=zig"
     )
-    set "ZIGEXE=zig"
 )
 
 if not exist build_zig mkdir build_zig

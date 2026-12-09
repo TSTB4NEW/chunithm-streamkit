@@ -435,7 +435,8 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
         (path.rfind("/bili/", 0) == 0 || path == "/login.html" ||
          path.rfind("/debug", 0) == 0 || path.rfind("/layout", 0) == 0 ||
          path.rfind("/diag", 0) == 0 || path.rfind("/config", 0) == 0 ||
-         path.rfind("/danmaku/", 0) == 0 || path.rfind("/feature/", 0) == 0)) {
+         path.rfind("/danmaku/", 0) == 0 || path.rfind("/feature/", 0) == 0 ||
+         path.rfind("/select", 0) == 0)) {
         const char* body = "{\"ok\":false,\"error\":\"local only\"}";
         char hdr[160];
         snprintf(hdr, sizeof(hdr),
@@ -679,6 +680,199 @@ void HttpServer::ServeResponse(SOCKET s, const std::string& path, const std::str
         return;
     }
 
+    // —— RE 探针：找「谁持有当前曲目对象」并对内存做 A/B 差分（只为定位选中索引）——
+    //   /probe?mode=owners   列出指向 song 对象的指针（= 持有它的结构，候选场景对象）
+    //   /probe?mode=snap&tag=a   对这些结构周边 0x800 字节做快照
+    //   /probe?mode=diff&tag=a   与快照比，列出变化的 dword（移动一次光标后调用）
+    if (path.rfind("/probe", 0) == 0) {
+        static std::mutex pmtx;
+        static std::vector<std::pair<uintptr_t, uint32_t>> snap;
+        static std::vector<uintptr_t> owners;
+        std::string mode = QueryParam(path, "mode");
+        std::string body = "{\"ok\":true";
+        std::lock_guard<std::mutex> g(pmtx);
+        uint32_t obj = hook::SongPtr();
+        body += ",\"obj\":" + std::to_string(obj);
+        if (mode == "owners") {
+            owners.clear();
+            uint32_t want = obj;
+            if (want) {
+                std::vector<uint8_t> buf(1 << 20);
+                uintptr_t cur = 0x10000;
+                while (cur < 0x7FFF0000 && owners.size() < 24) {
+                    MEMORY_BASIC_INFORMATION mbi{};
+                    if (!VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi))) break;
+                    uintptr_t base = (uintptr_t)mbi.BaseAddress;
+                    size_t size = mbi.RegionSize;
+                    if (!size) break;
+                    uintptr_t next = base + size;
+                    bool writable = (mbi.Protect & 0xFF) == PAGE_READWRITE ||
+                                    (mbi.Protect & 0xFF) == PAGE_WRITECOPY;
+                    if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && writable &&
+                        size <= (64u << 20)) {
+                        for (size_t off = 0; off < size && owners.size() < 24; off += 1 << 20) {
+                            size_t n = (size - off < buf.size()) ? (size - off) : buf.size();
+                            if (!SafeRead(base + off, buf.data(), n)) break;
+                            for (size_t i = 0; i + 4 <= n; i += 4) {
+                                uint32_t v = 0;
+                                memcpy(&v, buf.data() + i, 4);
+                                if (v != want) continue;
+                                uintptr_t hit = base + off + i;
+                                owners.push_back(hit);
+                                if (owners.size() >= 24) break;
+                            }
+                        }
+                    }
+                    cur = next;
+                }
+            }
+            body += ",\"owners\":[";
+            for (size_t i = 0; i < owners.size(); ++i) {
+                if (i) body += ",";
+                body += std::to_string((unsigned)owners[i]);
+            }
+            body += "]";
+        } else if (mode == "snap") {
+            snap.clear();
+            std::vector<uintptr_t> bases = owners;
+            if (obj) bases.push_back(obj);
+            for (uintptr_t b : bases) {
+                for (int32_t off = -0x400; off < 0x400; off += 4) {
+                    if ((uintptr_t)(b + off) < (uintptr_t)0x10000) continue;
+                    uint32_t v = 0;
+                    if (SafeReadT(b + off, v)) snap.push_back({b + off, v});
+                }
+            }
+            body += ",\"stored\":" + std::to_string(snap.size()) + ",\"owners\":" + std::to_string(owners.size());
+        } else if (mode == "diff") {
+            std::string out;
+            int changed = 0;
+            for (auto& it : snap) {
+                uint32_t v = 0;
+                if (!SafeReadT(it.first, v)) continue;
+                if (v == it.second) continue;
+                int64_t d = (int64_t)v - (int64_t)it.second;
+                if (d == 0) continue;
+                if (changed < 40) {
+                    if (!out.empty()) out += ",";
+                    out += "{\"addr\":" + std::to_string((unsigned)it.first) +
+                           ",\"before\":" + std::to_string(it.second) +
+                           ",\"after\":" + std::to_string(v) +
+                           ",\"delta\":" + std::to_string((long long)d) + "}";
+                }
+                ++changed;
+            }
+            body += ",\"changed\":" + std::to_string(changed) + ",\"list\":[" + out + "]";
+        } else {
+            body += ",\"modes\":[\"owners\",\"snap\",\"diff\"]";
+        }
+        body += "}";
+        char cl[64];
+        snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+        SendAll(s, kHdrJson, strlen(kHdrJson));
+        SendAll(s, cl, strlen(cl));
+        SendAll(s, body.data(), body.size());
+        return;
+    }
+    // —— 点歌跳转：把「当前选中曲目」改成目标曲 ——
+    auto inGameNow = [&]() -> bool {
+        std::lock_guard<std::mutex> g(app.mtx);
+        return app.snap.in_game;
+    };
+    // GET /select?music=<1..8000>&diff=<0..4>
+    //   需要 [feature] songjump=1（默认 0）。不开时只回报当前选中曲目，不写内存。
+    if (path.rfind("/select", 0) == 0) {
+        std::string musicS = QueryParam(path, "music");
+        std::string diffS = QueryParam(path, "diff");
+        uint32_t wantMusic = (uint32_t)strtoul(musicS.c_str(), nullptr, 10);
+        int wantDiff = (int)strtol(diffS.c_str(), nullptr, 10);
+        std::string body = "{\"ok\":true";
+        bool enabled = app.feat_songjump.load();
+        body += ",\"enabled\":" + std::string(enabled ? "true" : "false");
+        if (musicS.empty()) {
+            // 先看 hook 抓着的实时对象（选歌界面一定有），扫不到结构也不影响
+            uint32_t obj = hook::SongPtr();
+            uint32_t oid = 0, oenc = 0;
+            bool objOk = obj && SafeReadT(obj + 0x60, oid) && SafeReadT(obj + 4, oenc) &&
+                         oid >= 1 && oid <= 8000;
+            uintptr_t a = 0; uint32_t mid = 0, enc = 0;
+            bool scanOk = ScanSongStruct(a, mid, enc);
+            if (objOk) { mid = oid; enc = oenc; }
+            body += ",\"current\":{\"ok\":" + std::string((objOk || scanOk) ? "true" : "false") +
+                    ",\"by\":\"" + std::string(objOk ? "songobj" : "scan") + "\"" +
+                    ",\"music\":" + std::to_string(mid) +
+                    ",\"diff\":" + std::to_string(enc & 0xFFFF) +
+                    ",\"obj\":" + std::to_string((unsigned)(objOk ? obj : (uint32_t)a)) + "}";
+        } else if (!enabled) {
+            body += ",\"error\":\"feature.songjump=0\"";
+        } else if (wantMusic < 1 || wantMusic > 8000 || wantDiff < 0 || wantDiff > 4) {
+            body += ",\"error\":\"music 需 1..8000，diff 需 0..4\"";
+        } else if (inGameNow()) {
+            // 只在选歌界面改写：对局中改「选中曲目」结构没有意义，还可能干扰流程
+            body += ",\"error\":\"在对局中，先在选歌界面再跳\"";
+        } else {
+            // ① 首选：直接写 song hook 抓住的那个「当前选中曲目」对象（地址实时变，不用扫）
+            //    +0x60 = music_id（0x9B0648  mov [esi+0x60],eax）
+            //    +0x04 = 难度编码 0x40000|diff（SongDiffEnc 读的就是这里）
+            uint32_t obj = hook::SongPtr();
+            uint32_t objId = 0, objEnc = 0;
+            // 只认死一条：+0x60 是曲目 ID（song hook 就是往这里写的）。
+            // +0x04 在实测里是 29700 这种值，不是 0x40000|难度 —— 所以它只当"有就顺手改"的可选项。
+            bool objOk = obj && SafeReadT(obj + 0x60, objId) && objId >= 1 && objId <= 8000;
+            bool wrote = false, diffWrote = false;
+            uint32_t m0 = objId, e0 = 0, m1 = objId, e1 = 0;
+            int copies = -3;
+            uint32_t id94 = 0;
+            bool has94 = obj && SafeReadT(obj + 0x94, id94) && id94 >= 1 && id94 <= 8000;
+            if (objOk) {
+                SafeReadT(obj + 4, e0);
+                // 关键：+0x94 才是权威 ID（0x9B04F8 mov ecx,[esi+0x94] / 0x9B063C 从它抄到 +0x60）。
+                // +0x60 只是缓存副本 —— 只写它会被游戏下一帧覆盖（已实测）。
+                // 默认只写 +0x94：游戏发现 +0x94 与 +0x60 不一致时，会自己走完整的"换曲"流程
+                // （重新加载曲目数据、刷新卡片）。两个都写成一样的，它反而判定"没变化"跳过。
+                bool mirror = QueryParam(path, "mirror") == "1";
+                bool w94 = has94 ? SafeWrite(obj + 0x94, &wantMusic, 4) : false;
+                bool w60 = mirror ? SafeWrite(obj + 0x60, &wantMusic, 4) : false;
+                wrote = w94 || w60;
+                // 只有当 +0x04 看起来就是 0x40000|难度 时才改它（实测通常不是）
+                if (((e0 >> 16) == 4u) && (e0 & 0xFFFF) <= 5) {
+                    uint32_t nEnc = 0x40000u + (uint32_t)wantDiff;
+                    diffWrote = SafeWrite(obj + 4, &nEnc, 4);
+                }
+                if (wrote) { SafeReadT(obj + 0x60, m1); SafeReadT(obj + 4, e1); }
+                body += ",\"by\":\"songobj\",\"obj\":" + std::to_string((unsigned)obj);
+                body += ",\"id94_before\":" + std::to_string(id94);
+                body += ",\"wrote94\":" + std::string(w94 ? "true" : "false");
+                body += ",\"diffWrote\":" + std::string(diffWrote ? "true" : "false");
+                body += ",\"enc\":" + std::to_string(e0);
+            }
+            // ② 兜底：结构扫描（低地址区也算）
+            if (!wrote) {
+                copies = RetargetSongStruct(wantMusic, (uint32_t)wantDiff);
+                uintptr_t a1 = 0; uint32_t mm = 0, ee = 0;
+                if (ScanSongStruct(a1, mm, ee)) { m1 = mm; e1 = ee; }
+                body += ",\"by\":\"scan\"";
+            }
+            bool ok0 = objOk, ok1 = wrote || copies > 0;
+            body += ",\"want\":{\"music\":" + std::to_string(wantMusic) +
+                    ",\"diff\":" + std::to_string(wantDiff) + "}";
+            body += ",\"copies\":" + std::to_string(copies);
+            body += ",\"before\":{\"ok\":" + std::string(ok0 ? "true" : "false") +
+                    ",\"music\":" + std::to_string(m0) + "}";
+            body += ",\"after\":{\"ok\":" + std::string(ok1 ? "true" : "false") +
+                    ",\"music\":" + std::to_string(m1) + "}";
+            body += ",\"match\":" + std::string((ok1 && m1 == wantMusic) ? "true" : "false");
+            L().Info("select: want music=%u diff=%d copies=%d after music=%u diff=%u",
+                     wantMusic, wantDiff, copies, m1, e1 & 0xFFFF);
+        }
+        body += "}";
+        char cl[64];
+        snprintf(cl, sizeof(cl), "Content-Length: %zu\r\nConnection: close\r\n\r\n", body.size());
+        SendAll(s, kHdrJson, strlen(kHdrJson));
+        SendAll(s, cl, strlen(cl));
+        SendAll(s, body.data(), body.size());
+        return;
+    }
     if (path == "/debug" || path == "/debug/") {
         std::string body =
             "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>csk debug</title></head>"

@@ -8,10 +8,14 @@ if defined ZIG (
 ) else (
     where zig >nul 2>nul
     if errorlevel 1 (
-        echo [ERROR] zig not found. Set ZIG or add zig to PATH.
-        exit /b 1
+        set "ZIGEXE=%~dp0..\..\chunithm-handviewer\grid\_tools\ziglang\ziglang\zig.exe"
+    ) else (
+        set "ZIGEXE=zig"
     )
-    set "ZIGEXE=zig"
+)
+if /i not "%ZIGEXE%"=="zig" if not exist "%ZIGEXE%" (
+    echo [ERROR] zig not found. Set ZIG or add zig to PATH.
+    exit /b 1
 )
 
 set "CFLAGS=-target x86-windows-gnu -O2 -std=c++17 -Isrc -Ithird_party\brotli\include -D_WIN32_WINNT=0x0601 -DWIN32_LEAN_AND_MEAN -DNOMINMAX"
@@ -30,7 +34,7 @@ tests\bin\songdb_test.exe || exit /b 1
 
 echo.
 echo == queue_test ==
-call :zigbuild tests\bin\queue_test.exe tests\queue_test.cpp src\app.cpp src\hook.cpp || exit /b 1
+call :zigbuild tests\bin\queue_test.exe tests\queue_test.cpp src\app.cpp src\hook.cpp tests\stub_account.cpp || exit /b 1
 tests\bin\queue_test.exe || exit /b 1
 
 echo.
