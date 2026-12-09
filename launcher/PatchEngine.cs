@@ -243,8 +243,8 @@ namespace StreamKit.Launcher
             }
 
             JsonNode backup = null;
-            var bakPath = exe + BackupSuffix;
-            if (File.Exists(bakPath))
+            var bakPath = BackupStore.Existing(exe, BackupSuffix);
+            if (bakPath != null && File.Exists(bakPath))
             {
                 var fi = new FileInfo(bakPath);
                 backup = new JsonObject
@@ -253,6 +253,32 @@ namespace StreamKit.Launcher
                     ["size"] = fi.Length,
                     ["time"] = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
                 };
+                // 备份里到底是不是"原版"？打补丁前才创建的话应该是全 Old；
+                // 如果它自带补丁字节，说明这份 .bak 是打完之后才留的（或者被人覆盖过）——还原它会带回补丁。
+                try
+                {
+                    var bd = File.ReadAllBytes(bakPath);
+                    var carried = new JsonArray();
+                    bool anyOld = false, anyOther = false;
+                    for (int idx = 0; idx < groups.Count; idx++)
+                    {
+                        var hits = groups[idx];
+                        if (hits == null) continue;
+                        bool hasNew = false;
+                        foreach (var h in hits)
+                        {
+                            if (bd.Length <= h.Offset) { anyOther = true; continue; }
+                            byte b = bd[h.Offset];
+                            if (b == h.New) hasNew = true;
+                            else if (b == h.Old) anyOld = true;
+                            else anyOther = true;
+                        }
+                        if (hasNew) carried.Add(Label(idx));
+                    }
+                    backup["patched_items"] = carried;
+                    backup["original"] = carried.Count == 0 && anyOld && !anyOther;
+                }
+                catch (Exception e) { Log.Write("patch backup scan failed: " + e.Message); }
             }
 
             return new JsonObject
@@ -273,11 +299,11 @@ namespace StreamKit.Launcher
             if (exe == null)
                 return new JsonObject { ["ok"] = false, ["need_locate"] = true, ["error"] = "没找到 chusanApp.exe" };
 
-            var backup = exe + BackupSuffix;
+            var backup = BackupStore.Existing(exe, BackupSuffix);
 
             if (revert)
             {
-                if (!File.Exists(backup))
+                if (backup == null || !File.Exists(backup))
                     return new JsonObject { ["ok"] = false, ["error"] = "没有备份文件" };
                 try
                 {
@@ -305,9 +331,26 @@ namespace StreamKit.Launcher
             {
                 var key = KeyOf(idx);
                 var want = sel != null && sel[key] != null ? sel[key].ToString() : null;
-                if (want != "1" && want != "true" && want != "True") continue;
+                // 显式 false = 把这个补丁**还原**回原版字节（以前取消勾选等于什么都不做，界面看起来"没保存"）
+                bool explicitOff = want == "0" || want == "false" || want == "False";
 
                 var hits = groups[idx];
+
+                if (explicitOff)
+                {
+                    if (hits == null || hits.Count == 0) continue;
+                    if (key == "tracks")
+                    {
+                        writes.Add((hits[0].Offset, BitConverter.GetBytes(3), "曲数上限 = 3 首（还原）"));
+                        continue;
+                    }
+                    foreach (var h in hits)
+                        if (h.Width == 1 && data[h.Offset] == h.New)
+                            writes.Add((h.Offset, new[] { h.Old }, Label(idx) + "（还原）"));
+                    continue;
+                }
+
+                if (want != "1" && want != "true" && want != "True") continue;
                 if (hits == null || hits.Count == 0) { missing.Add(Label(idx)); continue; }
 
                 if (key == "tracks")
@@ -316,7 +359,11 @@ namespace StreamKit.Launcher
                     var tn = sel["tracks_now"] ?? sel["tracks_value"];
                     if (tn != null) int.TryParse(tn.ToString(), out n);
                     n = Math.Max(1, Math.Min(99, n));
-                    writes.Add((hits[0].Offset, BitConverter.GetBytes(n), "曲数上限 = " + n + " 首"));
+                    // 值本来就一样就别算一次"改动"，否则日志里会出现莫名其妙的 "已应用 2 处"
+                    int cur = hits[0].Offset + 4 <= data.Length
+                        ? BitConverter.ToInt32(data, hits[0].Offset) : -1;
+                    if (cur != n)
+                        writes.Add((hits[0].Offset, BitConverter.GetBytes(n), "曲数上限 = " + n + " 首"));
                     continue;
                 }
 
@@ -333,7 +380,7 @@ namespace StreamKit.Launcher
 
             try
             {
-                if (!File.Exists(backup)) File.Copy(exe, backup, true);
+                backup = BackupStore.Ensure(exe, BackupSuffix) ?? backup;
                 foreach (var w in writes)
                     Array.Copy(w.blob, 0, data, w.off, w.blob.Length);
                 File.WriteAllBytes(exe, data);

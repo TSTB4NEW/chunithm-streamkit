@@ -121,7 +121,9 @@ if R is None:
     # 这条需要真实点歌队列：队列空 / 游戏没跑 / 插件没上线时拿不到采样。
     # 环境不满足就明确 SKIP（退出码 0），别报成红点让人去追不存在的 bug。
     print("SKIP 没拿到采样数据：需要窗口里有点歌队列（游戏/插件在跑，队列非空），"
-          "或注入页没起来（先跑一次 build-launcher.cmd）")
+          "或注入页没起来（先跑一次 build-launcher.cmd）。"
+          "注意：点歌卡预览的动画覆盖在 check-anim.py 里有等价断言（qmarq / rowIn / cardRise + 卡片入场），"
+          "这条只是看"真实队列数据下"的额外表现，不再视为空白。")
     sys.exit(0)
 if R.get("err"):
     print("FAIL " + str(R["err"]))

@@ -1,5 +1,6 @@
 /* 显示模式卡：只留摘要，设置进弹窗（S4-A） */
 #cardDisplay.dm-slim > .row, #cardDisplay.dm-slim > .srow { display: none !important }
+.filepath { margin-top: 6px; font-size: 11.5px; line-height: 1.5; color: #8b8f99; word-break: break-all; }
 .csk-dm-sum { display: flex; align-items: center; gap: 10px; padding: 10px 2px 2px; }
 .csk-dm-sum .k { color: #8b8f99; font-size: 12px; min-width: 46px; }
 .csk-dm-sum .v { font-size: 13px; font-weight: 600; color: #2a2d34; }
@@ -13,6 +14,10 @@ html.app body{display:block;background:var(--bg,#f6f6f8)}
 html.app .win{width:100vw;height:100vh;border:0;border-radius:0;box-shadow:none}
 
 html.app .titlebar{user-select:none}
+/* 标题栏 logo 换成应用图标（同一张图也嵌进了 exe，任务栏/资源管理器一致） */
+html.app .titlebar .logo{
+  width:20px;height:20px;border-radius:6px;background:transparent;
+  background-image:url('/ui-shell/app-icon.png');background-size:20px 20px;background-repeat:no-repeat}
 html.app .titlebar .tb-btn{cursor:pointer}
 html.app .tb-btn.ismax{color:var(--ink)}
 html.app .tb-btn.close:hover{background:#d4433f;color:#fff}
@@ -31,6 +36,7 @@ html.app #pvwChat .chat-chip.bad{color:#b23b3b;border-color:#f0d0d0;background:r
 /* 所有预览画布统一：灰白透明棋盘格（叠层本身是透明底，正好露出来） */
 html.app #pages #pvw,
 html.app #pages #pvwChat,
+html.app #pages #pvwMascot,
 html.app #pages #pg-live .qprev,
 html.app #pages .bigprev{
   background-color:#fbfbfc;
@@ -102,6 +108,48 @@ html.app #pages .pvbar button{border:0;background:#f2f3f6;color:#5e5f68;border-r
 html.app #pages .pvbar button:hover{background:#e9ebf0}
 html.app #pages .pvbar button.on{background:var(--y);color:#1a1a1a}
 html.app #pages .pvbar span{color:#8f909a;min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+/* 皮肤页「建议用法」这行文案长，别把标签挤走：限宽 + 允许换行 */
+html.app #pg-skin .skinrow b#skinUse{
+  max-width:62%;text-align:right;font-weight:600;font-size:12px;line-height:1.45;white-space:normal}
+
+/* 版本对账行 + 不一致时的红条 */
+html.app .verline{grid-template-columns:110px 1fr;row-gap:4px}
+html.app .verline .v{font-variant-numeric:tabular-nums}
+html.app .verbad{margin-top:10px;padding:9px 12px;border-radius:10px;cursor:pointer;
+  background:#fdecec;border:1px solid #f5c7c7;color:#b23b3b;font-size:12.5px;font-weight:700}
+html.app .verbad:hover{background:#fbe0e0}
+
+/* 小人页：两列等高，右栏内部把地址/复制/尺寸沉到底部 */
+html.app #pg-mascot .mascot-wrap{align-items:stretch}
+html.app #pg-mascot .side{display:flex;flex-direction:column}
+html.app #pg-mascot .side .codebox{margin-top:auto}
+html.app #pg-mascot .mmeta{display:flex;align-items:baseline;gap:8px;margin:10px 0 2px}
+html.app #pg-mascot .mmeta b{font-size:13.5px;font-weight:800;color:var(--ink)}
+html.app #pg-mascot .mmeta span{font-size:11.5px;color:var(--ink3)}
+
+/* 小人页预览：和皮肤页预览框同一套观感（棋盘格 + 固定框高 + 内边距） */
+html.app #pages #pvwMascot{
+  /* .pvonly 在别处还有 min-height:520px / aspect-ratio 的变体，这里必须显式压平 */
+  height:220px !important;min-height:0 !important;max-height:none !important;aspect-ratio:auto !important;
+  flex:0 0 auto;padding:10px;box-sizing:border-box;border-radius:14px;overflow:hidden;
+  position:relative;border:1px solid #eceef2}
+html.app #pages #pvwMascot iframe{position:absolute;border:0;left:0;top:0;transform-origin:0 0}
+/* 小人页右栏窄：标题和工具栏要挤在一行，按钮小一号，不然标题会被挤到上一行、卡片变高 */
+html.app #pg-mascot .cap{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+html.app #pg-mascot .cap .pvbar{margin-left:auto;gap:4px}
+html.app #pg-mascot .cap .pvbar button{padding:2px 6px;font-size:10.5px}
+
+/* 计分板右栏：分组标题可点击折叠 */
+html.app #gBoard .cgroup > .cgh{cursor:pointer;user-select:none;position:relative;padding-right:22px}
+html.app #gBoard .cgroup > .cgh::after{content:'\25BE';position:absolute;right:2px;top:50%;
+  transform:translateY(-50%);font-size:10px;color:#9b9ea6;transition:transform .15s}
+html.app #gBoard .cgroup.collapsed > .cgh::after{transform:translateY(-50%) rotate(-90deg)}
+html.app #gBoard .cgroup.collapsed > *:not(.cgh){display:none !important}
+
+/* 演示开关：和缩放三件套分开，虚线框 + 靠右，一眼看出它是"数据来源"而不是缩放档 */
+html.app #pages .pvbar button.demo{margin-left:8px;background:#fff;box-shadow:inset 0 0 0 1px #d5d7de}
+html.app #pages .pvbar button.demo:hover{background:#fafbfc}
+html.app #pages .pvbar button.demo.on{background:var(--y);color:#1a1a1a;box-shadow:inset 0 0 0 1px var(--y2)}
 
 /* 预览框可缩放/拖动的观感：滚轮缩放 · 拖动平移 · 双击复位 */
 html.app #pg-board #pvw,html.app #pvwChat,html.app #pg-live .qprev.has-embed{
@@ -111,7 +159,14 @@ html.app #pg-board #pvw:hover,html.app #pvwChat:hover,html.app #pg-live .qprev.h
 html.app .zoomed{box-shadow:0 0 0 2px var(--y) !important}
 
 /* 点歌卡：启动器里按主题重画（不裁 iframe） */
-html.app #pg-live .qprev{padding:10px !important;height:auto !important;overflow:hidden !important;
+/* 弹幕栏 / 点歌卡两张预览卡：同一套框体，预览区随卡片剩余高度铺满，左右上下严格对齐 */
+html.app #pg-live .chatcard,
+html.app #pg-live .queuecard{display:flex;flex-direction:column}
+html.app #pages #pvwChat,
+html.app #pages #pg-live .qprev{
+  flex:0 0 auto;height:264px !important;
+  padding:10px;box-sizing:border-box;border-radius:14px;overflow:hidden}
+html.app #pg-live .qprev{
   background-color:#fbfbfc !important;background-image:
     linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%),
     linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%) !important;
@@ -154,7 +209,8 @@ html.app .qtile.d4{border-color:#ff7ad9} html.app .qtile.d4 .qmeta{color:#c22f9b
 html.app .qtile.d5{border-color:#9aa3b8} html.app .qtile.d5 .qmeta{color:#6b7280}
 
 /* 点歌卡：旧 iframe 裁切方式留作参考，不再使用 */
-html.app #pg-live .qprev.has-embed{position:relative;overflow:hidden;width:100%;height:auto;
+html.app #pg-live .qprev.has-embed{position:relative;overflow:hidden;width:100%;height:264px;
+  box-sizing:border-box;padding:10px;
   border-radius:14px;background-color:#fbfbfc;background-image:
     linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%),
     linear-gradient(45deg,#e9ebf0 25%,transparent 25%,transparent 75%,#e9ebf0 75%);
@@ -172,6 +228,101 @@ html.app #pages .hc-score .score-tbl th:nth-child(4){width:70px}
 html.app #pages .hc-score .score-tbl th:nth-child(5){width:62px}
 html.app #pages .hc-score .score-tbl th{white-space:nowrap}
 html.app #pages .hc-score .score-tbl td.c-delta{white-space:nowrap}
+
+
+/* ---- 「最近游玩」改成两行式列表：上面曲名+分数，下面难度+定数+时间 ---- */
+/* 一旦 td 改成 block，表格的 table-layout 还在，会把整行压成第一列宽度 —— 所以整表也一起块级化 */
+html.app #pages .hc-score .score-tbl,
+html.app #pages .hc-score .score-tbl tbody,
+html.app #pages .hc-score .score-tbl tr,
+html.app #pages .hc-score .score-tbl tr.rrow { display: block; width: auto !important; }
+html.app #pages .hc-score .score-tbl tr.rrow td {
+  width: auto !important;
+  max-width: none !important;
+  display: block;
+}
+html.app #pages .hc-score .score-tbl thead { display: none; }
+html.app #pages .hc-score .score-tbl tr.rrow td {
+  padding: 9px 2px 9px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, .055);
+  font-weight: 500;
+}
+html.app #pages .hc-score .score-tbl tr.rrow:last-child td { border-bottom: 0; }
+html.app #pages .hc-score .rl {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.25;
+}
+html.app #pages .hc-score .rn {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2b2b33;
+}
+html.app #pages .hc-score .rs {
+  margin-left: auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2b2b33;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html.app #pages .hc-score .rl.sub { margin-top: 3px; }
+html.app #pages .hc-score .rd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: .03em;
+}
+html.app #pages .hc-score .rd i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  color: #9a9aa4;
+}
+html.app #pages .hc-score .rt {
+  margin-left: auto;
+  font-size: 11px;
+  color: #9a9aa4;
+  white-space: nowrap;
+}
+html.app #pages .hc-score .r-empty {
+  display: block;
+  padding: 14px 0;
+  color: #8f909a;
+}
+
+
+/* ---- 仪表盘「最近游玩」：曲名短一点、字细一点、时间列窄 ---- */
+html.app #pages .hc-score .score-tbl td { font-weight: 500; }
+html.app #pages .hc-score .score-tbl th { font-weight: 600; }
+html.app #pages .hc-score .score-tbl th:nth-child(1),
+html.app #pages .hc-score .score-tbl td:nth-child(1) {
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.app #pages .hc-score .score-tbl th:nth-child(2) { width: 108px; }
+html.app #pages .hc-score .score-tbl td:nth-child(2) { white-space: nowrap; }
+html.app #pages .hc-score .score-tbl td:nth-child(2) .c-const { margin-left: 6px; color: #6b6b76; font-weight: 500; }
+html.app #pages .hc-score .score-tbl th:nth-child(3) { width: 6px; padding: 0; }
+html.app #pages .hc-score .score-tbl th:nth-child(4) { width: 76px; }
+html.app #pages .hc-score .score-tbl th:nth-child(5) { width: 86px; }
+html.app #pages .hc-score .score-tbl td.c-name { font-weight: 500; }
+html.app #pages .hc-score .score-tbl td.c-delta {
+  color: #8f909a;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
 
 /* 插件设置页：真 ini 的键名/说明比设计稿长，压住不让它把两列撑出横向滚动 */
 html.app #pg-plugin .cols{min-width:0}
@@ -267,8 +418,9 @@ html.app #pg-live .cols.live-top {
 html.app #pg-live .cols > .card { min-width: 0; }
 html.app #pg-live .cols.live-top > .chatcard { grid-column: 1; grid-row: 1; }
 html.app #pg-live .cols.live-top > .queuecard { grid-column: 2; grid-row: 1; }
-/* 发送弹幕独占一行，输入框能吃满整个窗口宽度 */
-html.app #pg-live .cols.live-top > .sendcard { grid-column: 1 / -1; grid-row: 2; }
+/* 发送框并进「弹幕平台」卡底部（原来是一张独立的卡，同一件事拆两处） */
+html.app .sendblock{ margin-top:16px; padding-top:14px; border-top:1px solid #f1f2f5; }
+html.app .sendblock-h{ font-size:13.5px; font-weight:800; color:#1a1c22; margin-bottom:8px; }
 /* 弹幕预览比点歌卡矮，拉伸后让预览在卡片里垂直居中，别贴顶留一大块白 */
 html.app #pg-live .chatcard { display: flex; flex-direction: column; }
 /* 预览撑满卡片剩下的高度：CHAT 卡在 OBS 里高度也是由源决定，拉高不会失真 */
@@ -468,4 +620,330 @@ html.app #cskCards .ds{color:var(--ink,#1f2328);font-size:12.5px;font-variant-nu
 html.app #cskCards .ds.ok{color:#0d7a55}
 html.app #cskCards .dact{margin-left:auto;display:flex;gap:6px;align-items:center}
 html.app #cskCards .dd{margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink3,#8a8d95)}
+
+
+/* ===== Segatools 配置弹窗：左边预设，右边内容 =====
+   预设 = 某个时刻整份 segatools.ini 的快照；编辑/保存/应用/切换都在这里，卡片里只留一行摘要。 */
+html.app #cskSgDlg .cc-card{width:min(1020px,96vw);height:min(724px,92vh)}
+html.app #cskSgDlg .cc-h{display:flex;align-items:baseline;gap:12px}
+html.app #cskSgDlg .sgm-file{margin-left:auto;max-width:62%;font-size:11.5px;font-weight:400;color:#9a9ea8;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #cskSgDlg .sgm-body{display:flex;flex:1;min-height:0;border-top:1px solid #f2f3f7}
+html.app #cskSgDlg .sgm-rail{flex:0 0 248px;width:248px;display:flex;flex-direction:column;min-height:0;
+  border-right:1px solid #f2f3f7;background:#fbfbfd}
+html.app #cskSgDlg .sgm-rail-h{display:flex;align-items:center;justify-content:space-between;
+  padding:10px 12px 4px;font-size:11.5px;font-weight:800;color:#8b8b95;letter-spacing:.4px}
+html.app #cskSgDlg .sgm-rail-h .sm{height:26px;padding:0 10px;font-size:11.5px}
+html.app #cskSgDlg .sgm-list{flex:1;overflow:auto;padding:2px 8px 8px}
+html.app #cskSgDlg .sgm-item{padding:7px 10px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+html.app #cskSgDlg .sgm-item:hover{background:#f2f4f8}
+html.app #cskSgDlg .sgm-item.on{background:#e9f8ec;border-color:#bfe3c4}
+html.app #cskSgDlg .sgm-item .n{display:flex;align-items:center;font-size:13px;font-weight:600;color:#2a2d34;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app #cskSgDlg .sgm-item .d{margin-top:2px;font-size:11px;color:#9a9ea8}
+html.app #cskSgDlg .sgm-item.ini{margin-top:8px;padding-top:9px;border-top:1px dashed #e6e8ee;border-radius:0 0 10px 10px}
+html.app #cskSgDlg .sgm-badge{margin-left:5px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;flex:0 0 auto}
+html.app #cskSgDlg .sgm-badge.act{background:#e6f6ea;color:#1b7a30}
+html.app #cskSgDlg .sgm-badge.dirty{background:#fff3d6;color:#8a6a10}
+html.app #cskSgDlg .sgm-form{padding:8px 10px 10px;border-top:1px solid #eef0f4}
+html.app #cskSgDlg .sgm-form-h{font-size:11.5px;font-weight:700;color:#6a6f7a;margin-bottom:5px}
+html.app #cskSgDlg .sgm-form .row{display:flex;gap:6px;margin-top:6px}
+html.app #cskSgDlg .sgm-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+html.app #cskSgDlg .sgm-head{padding:10px 16px 8px;border-bottom:1px solid #f4f5f8}
+html.app #cskSgDlg .sgm-head .t{display:flex;align-items:center;font-size:14px;font-weight:800;color:#26282e}
+html.app #cskSgDlg .sgm-head .s{margin-top:2px;font-size:11.5px;color:#8b8f99}
+html.app #cskSgDlg .sgm-head .row{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+html.app #cskSgDlg .sgm-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid #f4f5f8}
+html.app #cskSgDlg .sgm-tab{padding:4px 10px;border:1px solid #e7e9ee;border-radius:999px;font-size:12px;
+  color:#4a4e57;cursor:pointer;user-select:none}
+html.app #cskSgDlg .sgm-tab.on{background:#fff;border-color:#2a2d34;color:#1f2328;font-weight:700}
+html.app #cskSgDlg .sgm-tab.chg::after{content:'●';margin-left:4px;font-size:8px;color:#d19a00;vertical-align:2px}
+html.app #cskSgDlg .sgm-tab.off{opacity:.45;cursor:default}
+html.app #cskSgDlg .sgm-fields{flex:1;overflow:auto;padding:2px 16px 10px}
+html.app #cskSgDlg .sgm-sech{display:flex;align-items:baseline;gap:8px;padding:8px 0 3px;
+  font-size:12px;font-weight:700;color:#4a4e57}
+html.app #cskSgDlg .sgm-sech .d{font-weight:400;font-size:11px;color:#a0a4ae}
+html.app #cskSgDlg .sgm-row{display:flex;align-items:center;gap:10px;padding:3px 6px;border-radius:8px;cursor:text}
+html.app #cskSgDlg .sgm-row.diff{background:#fffbe8}
+html.app #cskSgDlg .sgm-row .k{flex:0 0 38%;font-size:12.5px;color:#4a4e57;word-break:break-all}
+html.app #cskSgDlg .sgm-row input{flex:1;min-width:0;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+html.app #cskSgDlg .sgm-diffrow{display:flex;gap:10px;align-items:baseline;padding:5px 4px;
+  border-top:1px solid #f6f7f9;font-size:12px}
+html.app #cskSgDlg .sgm-diffrow:first-of-type{border-top:0}
+html.app #cskSgDlg .sgm-diffrow code{flex:0 0 42%;background:#f4f5f8;border-radius:4px;padding:1px 6px;
+  font-size:11.5px;color:#3a3a42;word-break:break-all}
+html.app #cskSgDlg .sgm-diffrow .from{color:#a3a7b0;text-decoration:line-through;word-break:break-all}
+html.app #cskSgDlg .sgm-diffrow .arrow{color:#c0c4cc}
+html.app #cskSgDlg .sgm-diffrow .to{color:#1b7a30;font-weight:600;word-break:break-all}
+html.app #cskSgDlg .sgm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 16px;border-top:1px solid #f4f5f8}
+html.app #cskSgDlg .sgm-hint{font-size:11.5px;color:#9a9ea8}
+html.app #cskSgDlg .sgm-log{padding:6px 16px;font-size:11px;color:#8b8f99;background:#fafbfc;
+  border-top:1px solid #f2f3f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.app #cskSgDlg .sgm-empty{padding:14px 4px;font-size:12px;color:#9a9ea8;line-height:1.6}
+html.app #cskSgDlg button.danger{color:#b23b3b;border-color:#f0d7d7}
+html.app #cskSgDlg .cc-foot{margin-top:0}
+
+/* 左栏：预设自己的操作（保存 / 改名 / 复制 / 删除），右下角只留一个「应用」 */
+html.app #cskSgDlg .sgm-x{margin-left:10px;border:0;background:transparent;color:#9a9ea8;font-size:18px;
+  line-height:1;cursor:pointer;padding:0 2px}
+html.app #cskSgDlg .sgm-x:hover{color:#3a3e46}
+html.app #cskSgDlg .sgm-rail-act{padding:8px 10px 6px;border-top:1px solid #eef0f4}
+html.app #cskSgDlg .sgm-save{width:100%;height:30px;border-radius:9px;border:1px solid #e2e4ea;background:#fff;
+  color:#3a3e46;font-size:12.5px;font-weight:700;cursor:pointer}
+html.app #cskSgDlg .sgm-save:hover{background:#f6f7fa}
+html.app #cskSgDlg .sgm-save.dirty{border-color:#e9c46a;background:#fff8e6;color:#8a6a10}
+html.app #cskSgDlg .sgm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+html.app #cskSgDlg .sgm-grid .sm{height:28px;padding:0 8px;font-size:11.5px;border-radius:8px}
+html.app #cskSgDlg .sgm-tip{font-size:11px;color:#a0a4ae;line-height:1.65}
+html.app #cskSgDlg .sgm-link{margin-top:8px;width:100%;border:0;background:transparent;color:#a0a4ae;
+  font-size:11px;text-align:left;cursor:pointer;padding:2px 0}
+html.app #cskSgDlg .sgm-link:hover{color:#6a6f7a}
+html.app #cskSgDlg .sgm-ini{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding:8px 12px;
+  border-top:1px dashed #e6e8ee;cursor:pointer}
+html.app #cskSgDlg .sgm-ini .n{font-size:12.5px;font-weight:700;color:#3a3e46}
+html.app #cskSgDlg .sgm-ini .d{font-size:11px;color:#9a9ea8}
+html.app #cskSgDlg .sgm-ini.on{background:#eef7ef}
+html.app #cskSgDlg .sgm-apply{height:44px;min-width:176px;border:0;border-radius:12px;background:#ffd400;
+  color:#3a2f00;font-size:14px;font-weight:800;cursor:pointer;letter-spacing:.5px;
+  box-shadow:0 8px 18px -10px #e8bd00}
+html.app #cskSgDlg .sgm-apply:hover{background:#ffdc2e}
+html.app #cskSgDlg .sgm-apply:active{transform:translateY(1px)}
+html.app #cskSgDlg .sgm-actions{align-items:center;gap:10px}
+html.app #cskSgDlg .sgm-actions .sm{height:32px;padding:0 12px;border-radius:10px}
+
+html.app #cskSgDlg .sm.ghost:disabled{opacity:.4;cursor:default}
+html.app #cskSgDlg .sgm-grid .sm.ghost:disabled{background:transparent}
+
+/* 预设弹窗的层级：统一确认卡（.csk-consent 200）必须压在弹窗上面 */
+html.app #cskSgDlg{z-index:180}
+/* 确认卡里的差异行：和弹窗内同一套「键 · 旧值 → 新值」 */
+html.app .csk-consent .cc-d .dvrow{display:flex;gap:8px;align-items:baseline;padding:3px 0;
+  font-size:11.8px;line-height:1.55}
+html.app .csk-consent .cc-d .dvrow code{flex:0 0 40%;background:#f4f5f8;border-radius:4px;padding:1px 5px;
+  color:#3a3a42;word-break:break-all}
+html.app .csk-consent .cc-d .dvrow .from{color:#a3a7b0;text-decoration:line-through;word-break:break-all}
+html.app .csk-consent .cc-d .dvrow .arrow{color:#c0c4cc}
+html.app .csk-consent .cc-d .dvrow .to{color:#0d7a55;font-weight:600;word-break:break-all}
+html.app .csk-consent .cc-d .dvmore{color:#a3a7b0;font-size:11px;margin-top:2px}
+html.app #cskSgDlg .sgm-actions .sgm-link{width:auto;margin:0;padding:0;font-size:11.5px;text-align:left}
+
+/* 「插件文件 / 数据与曲库」搬到插件设置页后，沿用设置页那套 kv 行式布局 */
+html.app #pg-plugin .kv{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 2px;
+  border-bottom:1px solid #f2f3f7;flex-wrap:wrap}
+html.app #pg-plugin .kv:last-child{border-bottom:0}
+html.app #pg-plugin .kv .k{flex:0 0 auto;min-width:64px;font-size:12px;font-weight:700;color:#8b8b95}
+html.app #pg-plugin .kv .v{flex:1 1 auto;min-width:0;font-size:12.5px;color:#3a3a42;
+  white-space:normal;word-break:break-all}
+html.app #pg-plugin pre,html.app #pg-plugin code{white-space:pre-wrap;word-break:break-all}
+html.app #pg-plugin .card .row{flex-wrap:wrap}
+
+/* 实验性入口：只做小字链接，不给按钮壳、不占一整行 */
+html.app #dcScore .sf-entry{margin-top:10px;padding-top:8px;border-top:1px dashed #f0f1f4}
+html.app #dcScore .sf-link{font-size:11px;color:#9aa0aa;cursor:pointer;
+  text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+html.app #dcScore .sf-link:hover{color:#8a6a10}
+html.app .sf-form-warn{margin:2px 0 6px;padding:7px 10px;border-radius:8px;background:#fff8e6;
+  border:1px solid #f0dcae;color:#8a6a10;font-size:12px;line-height:1.6}
+
+/* 风险确认卡：勾选前主按钮要看得出来是禁用的 */
+html.app .csk-consent .cc-foot .sm:disabled{opacity:.45;cursor:default;box-shadow:none}
+
+/* 参数弹窗：左栏段 / 右栏键值，和 Segatools 预设弹窗同一套骨架 */
+html.app .csk-consent.pmm{z-index:180}
+html.app .pmm .pmm-card{width:min(1000px,96vw);height:min(720px,92vh)}
+html.app .pmm .cc-h{display:flex;align-items:baseline;gap:12px}
+html.app .pmm-file{margin-left:auto;max-width:58%;font-size:11.5px;color:#9a9ea8;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.app .pmm-x{margin-left:10px;border:0;background:transparent;color:#9a9ea8;font-size:18px;
+  line-height:1;cursor:pointer;padding:0 2px}
+html.app .pmm-x:hover{color:#3a3e46}
+html.app .pmm-body{display:flex;flex:1;min-height:0;border-top:1px solid #f2f3f7}
+html.app .pmm-rail{flex:0 0 190px;width:190px;overflow:auto;padding:8px;background:#fbfbfd;
+  border-right:1px solid #f2f3f7}
+html.app .pmm-sec{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:9px;
+  cursor:pointer;font-size:12.5px;color:#4a4e57}
+html.app .pmm-sec:hover{background:#f2f4f8}
+html.app .pmm-sec.on{background:#e9f8ec;color:#1b7a30;font-weight:700}
+html.app .pmm-sec .c{margin-left:auto;font-size:11px;color:#a0a4ae}
+html.app .pmm-sec .dot{width:6px;height:6px;border-radius:50%;background:#e0a800;flex:0 0 auto}
+html.app .pmm-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+html.app .pmm-head{display:flex;align-items:center;gap:10px;padding:10px 14px;
+  border-bottom:1px solid #f4f5f8}
+html.app .pmm-head .t{font-size:13px;font-weight:800;color:#26282e;white-space:nowrap}
+html.app .pmm-search{margin-left:auto;width:250px;padding:6px 9px;font-size:12px;
+  border:1px solid #e3e5eb;border-radius:8px;background:#fff;color:#1f2328}
+html.app .pmm-search:focus{outline:0;border-color:#c9cdd8}
+html.app .pmm-fields{flex:1;overflow:auto;padding:6px 14px 10px}
+html.app .pmm-row{display:grid;grid-template-columns:1.1fr 1fr 40px 1.6fr;gap:10px;
+  align-items:center;padding:4px 6px;border-radius:8px}
+html.app .pmm-row.dirty{background:#fffbe8}
+html.app .pmm-row .k{font-size:12.5px;color:#3a3e46;word-break:break-all;line-height:1.3}
+html.app .pmm-row .k .s{display:block;font-size:10.5px;color:#a8adb8}
+html.app .pmm-row input{width:100%;box-sizing:border-box;padding:5px 8px;font-size:12px;
+  font-family:ui-monospace,Consolas,monospace;border:1px solid #e2e4ea;border-radius:7px}
+html.app .pmm-row .t{font-size:11px;color:#a0a4ae;text-align:center}
+html.app .pmm-row .d{font-size:11.5px;color:#8b8f99;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+html.app .pmm-actions{display:flex;align-items:center;gap:10px;padding:10px 14px;
+  border-top:1px solid #f4f5f8}
+html.app .pmm-hint{font-size:11.5px;color:#9a9ea8}
+html.app .pmm-apply{height:42px;min-width:150px;border:0;border-radius:12px;background:#ffd400;
+  color:#3a2f00;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -10px #e8bd00}
+html.app .pmm-apply:hover:not(:disabled){background:#ffdc2e}
+html.app .pmm-apply:disabled{opacity:.4;cursor:default;box-shadow:none}
+html.app .pmm-log{padding:6px 16px;font-size:11px;color:#8b8f99;background:#fafbfc;
+  border-top:1px solid #f2f3f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.app .pmm-empty{padding:14px 4px;font-size:12px;color:#9a9ea8}
+
+/* 配置档案 / ini 备份：摘要行 + 弹窗（和参数弹窗同一套骨架） */
+html.app .csk-consent.pfl{z-index:180}
+html.app .pfl .pfl-card{width:min(620px,94vw);max-height:84vh}
+html.app .pfl-new{display:flex;gap:8px;margin-bottom:10px}
+html.app .pfl-new input{flex:1;min-width:0}
+html.app .pfl-row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid #f2f3f7}
+html.app .pfl-row:first-child{border-top:0}
+html.app .pfl-row .n{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#2a2d34}
+html.app .pfl-row .d{margin-top:2px;font-size:11.5px;color:#9a9ea8}
+html.app .pfl-row .acts{margin-left:auto;display:flex;gap:6px}
+html.app .pfl .pill{font-size:10px;padding:1px 6px;border-radius:999px;background:#e6f6ea;
+  color:#1b7a30;border:1px solid #c8e8da}
+
+html.app .pfl .cc-h{display:flex;align-items:baseline;gap:12px}
+
+/* ===== 统一字阶（以「账号卡号」那张卡为准）=====
+   标题 14/700 · 行标签 13/600 深色 · 行值 12.5/500 · 说明 12/400 灰 · 徽章 11.5/600
+   以前三种卡各有一套：kv 是 12/700 灰标签 + 12.5 常规值，ditem 是 13/600 + 12.5，
+   补丁行又是等宽 12.5/700。现在统一到上表，只保留一处定义。 */
+html.app #pages .card-h{font-size:14px;font-weight:700;color:#1f2328}
+html.app #pages .kv .k,
+html.app #pages .ditem .dn,
+html.app #pages .csk-dm-sum .k{font-size:13px;font-weight:600;color:#24262c}
+html.app #pages .kv .v,
+html.app #pages .ditem .ds,
+html.app #pages .csk-dm-sum .v{font-size:12.5px;font-weight:500;color:#1f2328;
+  font-variant-numeric:tabular-nums}
+html.app #pages .ditem .dd,
+html.app #pages .card .hint,
+html.app #pages .csnote,
+html.app #pages .stmsg{font-size:12px;font-weight:400;color:#8a8d95;line-height:1.6}
+html.app #pages .ptnote{font-size:12px;line-height:1.6}
+html.app #pages .strow2 .sn{font-family:inherit;font-size:13px;font-weight:600;color:#24262c}
+html.app #pages .ptb{font-size:11.5px;font-weight:600}
+html.app #pages .ptn{font-size:13px;font-weight:600;color:#24262c}
+html.app #pages .ptd{font-size:12px;color:#8a8d95}
+html.app #pages .card-h .tag{font-size:11.5px;font-weight:600}
+
+/* 游戏本体补丁：和账号卡同一套 ditem 行（标签 + 状态 pill + 说明） */
+html.app #cardPatch .card-h .tag{margin-left:2px}
+html.app #cardPatch .ptnote{margin:8px 0 4px}
+html.app #ptList{padding-top:2px}
+html.app #ptList .ditem{padding:10px 2px;border-top:1px solid #eef0f4}
+html.app #ptList .ditem:first-child{border-top:0;padding-top:2px}
+html.app #ptList .dtop{display:flex;align-items:center;gap:10px}
+html.app #ptList .dn{font-size:13px;font-weight:600;color:#24262c}
+html.app #ptList .pill{margin-left:auto;display:inline-flex;align-items:center;gap:5px;
+  padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+html.app #ptList .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+html.app #ptList .pill.ok{background:#eaf8f1;color:#0f9a6b}
+html.app #ptList .pill.off{background:#f3f4f7;color:#9a9ea8}
+html.app #ptList .pill.warn{background:#fff6e2;color:#a8760a}
+html.app #ptList .dd{margin-top:3px;font-size:12px;color:#8a8d95;line-height:1.55}
+
+/* 补丁行沿用原来的观感：等宽开关名 + 颜色点状态（这里只负责把字号字号对齐新字阶，配色用设计稿的 .ptb） */
+html.app #pages #ptList .dn{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;font-weight:700;
+  color:#2a2a32;letter-spacing:0}
+html.app #ptList .ptb{font-size:12px;font-weight:600;color:#9a9ea8}
+html.app #ptList .ptb.ok{color:#0f9a6b}
+html.app #ptList .ptb.warn{color:#c08a00}
+
+/* 值级状态色：绿=当前/正常 · 琥珀=有差异/待处理 · 红=失败 · 灰=未配置 */
+html.app #pages .st-ok{color:#0d7a55 !important}
+html.app #pages .st-warn{color:#a8760a !important}
+html.app #pages .st-bad{color:#c0392b !important}
+html.app #pages .st-dim{color:#9a9ea8 !important}
+html.app #pages .kv.ok .v{color:#0d7a55}
+html.app #pages .kv.warn .v{color:#a8760a}
+html.app #pages .kv.bad .v{color:#c0392b}
+
+/* 状态色优先于字阶颜色（.ds 被统一字阶压成墨色，账号卡号的绿就丢了） */
+html.app #pages .ds.ok{color:#0d7a55 !important}
+html.app #pages .ds.bad{color:#c0392b !important}
+html.app #cardPatch .tag-exp{background:#fff3d6;border-color:#e9c46a;color:#8a6a10}
+html.app #cardPatch .csk-dm-sum{padding-top:8px}
+html.app #cardPatch .stmsg:empty{display:none}
+
+/* 手机卡排版：和「账号」卡同一套字阶（不再用等宽字体堆出来的"日志感"） */
+html.app #cardPhone .phcode{font:800 17px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;
+  letter-spacing:1.6px;color:#1a1c22;font-variant-numeric:tabular-nums}
+html.app #cardPhone .phurl{font:400 11.5px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;
+  color:#8a8d95;letter-spacing:0;word-break:break-all;margin-top:3px}
+html.app #cardPhone .phrow{margin-top:7px;font-size:12px;color:#5f6574}
+html.app #cardPhone .phrow .dot{background:#c9ccd4}
+html.app #cardPhone .phrow .dot.ok{background:#0d7a55}
+html.app #cardPhone .phchips{margin-top:9px;gap:5px}
+html.app #cardPhone .phchips .c{font:600 11px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;
+  color:#6b7080;background:#f6f7f9;border:0;border-radius:6px;padding:2px 7px}
+html.app #cardPhone .phchips .c b{font-weight:800;color:#24262c}
+html.app #cardPhone .phchips .c.ok{color:#0d7a55;background:#eef9f3}
+html.app #cardPhone .phchips .c.ok b{color:#0d7a55}
+html.app #cardPhone .phqr{width:104px;height:104px;border-radius:10px;border:1px solid #eef0f4;
+  background:#fff;padding:4px}
+html.app #cardPhone .phqr img{width:100% !important;height:100% !important}
+
+/* 计分板没开也照样给码：只把数据区（码/链接/状态）压灰，二维码本身保持清晰可扫 */
+html.app #cardPhone.off{opacity:1}
+html.app #cardPhone.off .phwrap{opacity:1}
+html.app #cardPhone.off .phqr{filter:none !important;opacity:1 !important}
+html.app #cardPhone.off .phcode{color:#a8adbb}
+html.app #cardPhone.off .phurl{color:#c0c4cf}
+
+/* 手机卡的状态小标签：一眼看出连了几台 / 局域网开没开 / 插件在不在 */
+html.app #cardPhone .phchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+html.app #cardPhone .phchips .c{font-size:11px;font-weight:700;color:#8a8f9c;
+  background:#f5f6f9;border:1px solid #e9ebf1;border-radius:99px;padding:3px 9px}
+html.app #cardPhone .phchips .c b{color:#1a1c22;font-weight:800;margin-right:2px}
+html.app #cardPhone .phchips .c.ok{color:#0d7a55;background:#eef9f3;border-color:#cfe9dd}
+html.app #cardPhone .phchips .c.ok b{color:#0d7a55}
+
+/* 手机与网络：整行就是开关（原来只有 52×30 的圆点能点，还常被 toast 挡住） */
+html.app #cardPhone .phnet{cursor:pointer;user-select:none;-webkit-user-select:none;
+  border-radius:10px;padding:12px 10px 8px;margin:12px -10px 0;transition:background .12s}
+html.app #cardPhone .phnet:hover{background:#fafbfc}
+html.app #cardPhone .phnet:active{background:#f4f5f8}
+html.app #cardPhone .phnet:focus-visible{outline:2px solid #e8b400;outline-offset:2px}
+html.app #cardPhone .phnet .sw{pointer-events:none;flex:0 0 52px;margin:0}
+html.app #cardPhone .phnet .eff{margin-left:auto;margin-right:10px}
+
+/* 补丁应用/还原的结果就写在弹窗里，别再让用户去卡片上找 */
+html.app .ptresult{display:none;margin:10px 0 0;padding:8px 11px;border-radius:9px;
+  font-size:12.5px;line-height:1.6}
+html.app .ptresult.ok{display:block;background:#eaf8f1;border:1px solid #bfe3cf;color:#0d7a55}
+html.app .ptresult.bad{display:block;background:#fdecec;border:1px solid #f0c2c2;color:#b32424}
+
+/* ===== 最近游玩：曲绘缩略图 + 分数加重 + 时间变淡 ===== */
+html.app #pages .hc-score .rwrap { display:flex; align-items:center; gap:9px; }
+html.app #pages .hc-score .rj {
+  flex:0 0 auto; width:32px; height:32px; border-radius:6px;
+  object-fit:cover; background:#f0f0f3;
+}
+html.app #pages .hc-score .rbody { flex:1 1 auto; min-width:0; }
+html.app #pages .hc-score .rs {
+  font-size:15px; font-weight:700; color:#d98b00; letter-spacing:.01em;
+}
+html.app #pages .hc-score .rt { color:#b0b0b8; }
+html.app #pages .hc-score .score-tbl tr.rrow td { padding-right:10px; }
+
+/* AJ / FC 小徽章 */
+html.app #pages .hc-score .rb {
+  font-size: 9.5px; font-weight: 700; letter-spacing: .06em;
+  padding: 1px 5px; border-radius: 4px; line-height: 1.5;
+}
+html.app #pages .hc-score .rb.aj {
+  background: #fff2cf; border: 1px solid #e9c46a; color: #8a6410;
+}
+html.app #pages .hc-score .rb.fc {
+  background: #e8f3ff; border: 1px solid #b7d3f2; color: #23608f;
+}
+
 

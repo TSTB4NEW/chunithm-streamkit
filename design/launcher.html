@@ -49,8 +49,8 @@
         <span class="hint">直接改写 chusanApp.exe 的少量字节</span>
         <button class="btn-pill" id="ptClose" style="margin-left:auto">关闭</button></div>
 
-      <div class="ptnote">实验性：仅在本项目的 MATE（2.50）版本实测通过，其它版本可能定位失败。首次修改自动生成
-        <code>chusanApp.exe.bak_chunipatch</code>，出问题点「还原备份」。</div>
+      <div class="ptnote">实验性：仅在本项目的 MATE（2.50）版本实测通过，其它版本可能定位失败。首次修改自动备份原版，
+        备份存在启动器数据目录的 <code>backups\</code> 里（不往游戏目录塞文件），出问题点「还原备份」。</div>
 
       <div class="mdbar">
         <span class="mdk">文件</span>
@@ -64,6 +64,7 @@
       </div>
 
       <div class="modal-list" id="ptItems"></div>
+      <div class="ptresult" id="ptResult"></div>
 
       <div class="mdFoot">
         <span class="hint" id="ptBak">备份：—</span>
@@ -82,14 +83,14 @@
   </div>
   <div class="body">
         <div class="rail">
-      <div class="rail-item on" data-p="0"><span class="ic">▦</span><span class="lb">仪表盘</span></div>
-      <div class="rail-item" data-p="2"><span class="ic">◐</span><span class="lb">皮肤</span></div>
+      <div class="rail-item on" data-p="0"><span class="lb">仪表盘</span></div>
+      <div class="rail-item" data-p="2"><span class="lb">皮肤</span></div>
       
-      <div class="rail-item" data-p="3"><span class="ic">▤</span><span class="lb">计分板</span></div>
-      <div class="rail-item" data-p="4"><span class="ic">◉</span><span class="lb">直播</span><span class="badge">3</span></div>
-      <div class="rail-item" data-p="5"><span class="ic">✦</span><span class="lb">小人</span></div>
-      <div class="rail-item" data-p="6"><span class="ic">⚙</span><span class="lb">插件设置</span></div>
-      <div class="rail-item rail-bottom" data-p="1"><span class="ic">◈</span><span class="lb">游戏设置</span></div>
+      <div class="rail-item" data-p="3"><span class="lb">计分板</span></div>
+      <div class="rail-item" data-p="4"><span class="lb">直播</span></div>
+      <div class="rail-item" data-p="5"><span class="lb">小人</span></div>
+      <div class="rail-item rail-bottom" data-p="6"><span class="lb">插件设置</span></div>
+      <div class="rail-item" data-p="1"><span class="lb">游戏设置</span></div>
     </div>
 
     <div class="content" id="pages">
@@ -107,18 +108,13 @@
               <div class="r2"><span class="fname">SDHD - MATE</span></div>
               <div class="desc">CHUNITHM MATE 直播叠加层。判定、进度、点歌队列、小人律动都在浏览器源里，插件只读内存。</div>
               <div class="cfgline" id="cfgLine"><span class="dot"></span><span id="cfgText">配置已应用 · 09:02</span></div>
-              <div class="foot">
-                <div><div class="k">上次启动</div><div class="v">今天 09:02</div></div>
-                <div><div class="k">插件版本</div><div class="v">1.1.0</div></div>
-                <div><div class="k">运行时长</div><div class="v">1h 47m</div></div>
-              </div>
             </div>
             <button class="go"><i class="ico-play"></i><i class="ico-pause"></i></button>
           </div>
 
           <div class="featgrid" id="featCard">
             <div class="hc fmaster">
-              <div class="cap"><span class="ic">⏻</span>插件<span class="r" id="featMode">纯净模式 · 未加载</span></div>
+              <div class="cap">插件</div>
               <div class="inset">
                 <div class="itext">
                   <div class="t">启用插件</div>
@@ -127,21 +123,21 @@
                 <div class="sw" id="masterSw" data-sw></div>
               </div>
               <div class="fgroup">
-                <div class="fcard" id="f-board" data-go="3"><span class="fic">▤</span><div class="fi2"><div class="fn">计分板</div><div class="fs">已启用 · 12 项采集</div></div><div class="sw"></div></div>
-                <div class="fcard" id="f-danmaku" data-go="4"><span class="fic">✎</span><div class="fi2"><div class="fn">弹幕</div><div class="fs">未连接 B 站</div></div><div class="sw"></div></div>
-                <div class="fcard" id="f-song" data-go="4"><span class="fic">♪</span><div class="fi2"><div class="fn">点歌</div><div class="fs">未启用 · 队列 0</div></div><div class="sw"></div></div>
-                <div class="fcard" id="f-mascot" data-go="5"><span class="fic">✦</span><div class="fi2"><div class="fn">小人律动</div><div class="fs">act01 · 跟随 BPM</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-board" data-go="3"><span class="fic">▤</span><div class="fi2"><div class="fn">计分板</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-danmaku" data-go="4"><span class="fic">✎</span><div class="fi2"><div class="fn">弹幕</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-song" data-go="4"><span class="fic">♪</span><div class="fi2"><div class="fn">点歌</div></div><div class="sw"></div></div>
+                <div class="fcard" id="f-mascot" data-go="5"><span class="fic">✦</span><div class="fi2"><div class="fn">小人律动</div></div><div class="sw"></div></div>
               </div>
             </div>
 
             <div class="hc finfo" id="cardLastRun">
-              <div class="cap"><span class="ic">⏱</span>上次运行<span class="r">今天</span></div>
+              <div class="cap">上次运行</div>
               <div class="big">09:02 — 10:49</div>
               <div class="sub">时长 1h47m · 到就绪 6.4 s</div>
             </div>
 
           <div class="hc finfo" id="cardMem">
-              <div class="cap"><span class="ic">▤</span>实时内存<span class="r">峰值 58 MB</span></div>
+              <div class="cap">实时内存</div>
               <div class="big">— <small>MB</small></div>
               <div class="bar"><i style="width:0%"></i></div>
             </div>
@@ -150,37 +146,61 @@
               <button class="ad-arrow ad-prev" type="button" aria-label="上一张">‹</button>
               <div class="ad-view">
                 <div class="ad-track" id="adTrack">
-                  <div class="ad-slide">
+                  <!-- ① 插件现状：app.js 的 paintDoctor() 实时填（verdict / tag） -->
+                  <div class="ad-slide" data-k="doctor">
                     <span class="ad-ic">✦</span>
                     <div class="ad-tx">
-                      <div class="ad-t">插件 v1.1.0 已就绪 · 曲库 12,480 首</div>
-                      <div class="ad-d">上次扫描 今天 09:02，新增 12 首。要重拉曲库走「游戏设置 → 安装 · 更新插件」，不用重启游戏。</div>
+                      <div class="ad-t">插件状态检查中…</div>
+                      <div class="ad-d">读 /api/plugin/doctor：asi 在不在、loader 有没有、hook 装没装上。</div>
                     </div>
-                    <span class="ad-tag ok">最新</span>
+                    <span class="ad-tag">检查中</span>
                   </div>
-                  <div class="ad-slide">
+
+                  <!-- ② 曲库：paintRuntime() 把真实扫描时间写进 .ad-d -->
+                  <div class="ad-slide" data-k="lib">
                     <span class="ad-ic">▤</span>
                     <div class="ad-tx">
-                      <div class="ad-t">外观统一：CHUNITHM Mate</div>
-                      <div class="ad-d">主题在「皮肤」页统一设置，主叠层、弹幕栏、手机页共用一套；OBS 源地址配一次就好，之后改开关不用换地址。</div>
+                      <div class="ad-t">曲库与别名</div>
+                      <div class="ad-d">曲名 / 难度 / 分类来自游戏目录里每首歌的 Music.xml；重拉走「游戏设置 → 安装 · 更新插件」，不用重启游戏。</div>
                     </div>
-                    <span class="ad-tag">提示</span>
+                    <span class="ad-tag">数据</span>
                   </div>
-                  <div class="ad-slide">
+
+                  <!-- ③④⑤⑥ 技巧卡：都是这套工具真实存在的行为 -->
+                  <div class="ad-slide" data-k="tip-preview">
+                    <span class="ad-ic">✥</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">预览能当画布用</div>
+                      <div class="ad-d">点「✥ 拖动」后：滚轮缩放、按住拖动、双击复位。「1:1」是 OBS 里的真实字号。</div>
+                    </div>
+                    <button class="ad-go" type="button" data-go="2">去皮肤页</button>
+                  </div>
+
+                  <div class="ad-slide" data-k="tip-demo">
+                    <span class="ad-ic">◐</span>
+                    <div class="ad-tx">
+                      <div class="ad-t">演示对局：不开游戏也能看涨分</div>
+                      <div class="ad-d">三首真曲跑假对局：分数按物量涨、连击会断，跑完自动换歌。只影响预览。</div>
+                    </div>
+                    <button class="ad-go" type="button" data-go="3">去计分板</button>
+                  </div>
+
+                  <div class="ad-slide" data-k="tip-mobile">
                     <span class="ad-ic">▣</span>
                     <div class="ad-tx">
-                      <div class="ad-t">手机扫码进点歌板</div>
-                      <div class="ad-d">手机与电脑连同一 WiFi，相机扫码即进；最多 2 台，第 3 台顶掉最早那台，二维码在「计分板」页。</div>
+                      <div class="ad-t">手机当点歌板</div>
+                      <div class="ad-d">同一 WiFi 扫码进点歌板；最多 2 台，第 3 台顶掉最早那台。</div>
                     </div>
-                    <span class="ad-tag">扫码</span>
+                    <button class="ad-go" type="button" data-go="3">看二维码</button>
                   </div>
-                  <div class="ad-slide">
-                    <span class="ad-ic">◉</span>
+
+                  <div class="ad-slide" data-k="tip-backup">
+                    <span class="ad-ic">⌸</span>
                     <div class="ad-tx">
-                      <div class="ad-t">直播互动还没开</div>
-                      <div class="ad-d">「直播」页启用接收弹幕才会连 B 站拉弹幕，点歌队列跟着一起生效，不需要重启游戏。</div>
+                      <div class="ad-t">备份与配置目录在哪</div>
+                      <div class="ad-d">备份在 data\backups；游戏 bin\chunithm_streamkit 是指向 data\plugin-cfg 的联接。</div>
                     </div>
-                    <span class="ad-tag warn">未开启</span>
+                    <button class="ad-go" type="button" data-go="1">去游戏设置</button>
                   </div>
                 </div>
                 <div class="ad-dots"></div>
@@ -191,7 +211,7 @@
           </div>
 
           <div class="hc hc-score">
-            <div class="cap"><span class="ic">↑</span>本地成绩推分<span class="r">最近一次游玩</span></div>
+            <div class="cap">本地成绩推分</div>
             <div class="score-wrap">
               <table class="tbl score-tbl">
                 <thead>
@@ -207,11 +227,6 @@
                 <tr><td class="c-name">Barely Alive</td><td><span class="diff u">ULTIMA</span></td><td class="c-const">15.0</td><td class="c-score">998,510</td><td class="c-delta">+204</td></tr>
                 </tbody>
               </table>
-            </div>
-            <div class="row" style="margin-top:auto;padding-top:14px">
-              <span class="hint">Rating 15.42</span>
-              <span class="chip ok" style="padding:1px 8px">↑ 0.03</span>
-              <span class="hint" style="margin-left:auto">本局新增 2 首 BEST</span>
             </div>
           </div>
 
@@ -232,34 +247,7 @@
           </div>
           <div class="csnote" id="stGameNote">检测中…</div>
         </div>
-
-        <!-- ② 插件文件 -->
-        <div class="card">
-          <div class="card-h">插件文件</div>
-          <div id="stFiles"></div>
-          <div class="row" style="margin-top:12px">
-            <button class="pri sm" id="stInstall">安装 · 更新插件</button>
-            <button class="sm ghost" id="stUninstall">卸载插件</button>
-            <button class="sm" id="stIniBackup" title="把当前 ini 另存一份 .bak-时间戳">备份 ini</button>
-          </div>
-        </div>
-
-        <!-- ③ 数据与曲库：位置 + 曲库/别名/成绩 + 动作。原来分成两张，各自只有半张的料 -->
-        <div class="card">
-          <div class="card-h">数据与曲库</div>
-          <div class="kv"><span class="k">位置</span><span class="v" id="stDataPath">—</span>
-            <button class="sm ghost" id="stDataOpen">打开</button></div>
-          <div id="stDbInfo"></div>
-          <div class="kv" id="stMigrateRow" hidden><span class="k">旧配置</span>
-            <span class="v" id="stMigratePath"></span>
-            <button class="sm" id="stMigrate">迁移过来</button></div>
-          <div class="row" style="margin-top:12px">
-            <button class="sm" id="stDbRefresh">重新检查</button>
-            <button class="sm" id="stDataMigrate" hidden>搬到启动器</button>
-            <span class="hint" id="stDbHint">曲库由游戏写出来，没有就进一次游戏</span>
-          </div>
-        </div>
-
+        <!-- ② 插件文件 / ③ 数据与曲库：搬到「插件设置」页（它们讲的是插件本身，不是游戏本体参数） -->
         <!-- ⑤ Segatools 设置 -->
         <div class="card" id="cardSegatools">
           <div class="card-h">Segatools 设置</div>
@@ -293,6 +281,7 @@
             <span class="grow"></span>
             <button class="sm ghost" id="dmRestore">恢复原模式</button>
           </div>
+          <div class="filepath" id="dmPathV">来源：start.bat</div>
           <div class="row" style="margin-top:10px">
             <label class="k">启动游戏时</label>
             <select class="stsel" id="dmRes"></select>
@@ -306,17 +295,16 @@
         </div>
 
         <!-- ⑦ 游戏本体补丁 -->
-        <div class="card">
-          <div class="card-h">游戏本体补丁</div>
-          <div class="row">
-            <label class="k">目标</label>
-            <span class="fname" id="ptExe">chusanApp.exe</span>
+        <div class="card" id="cardPatch">
+          <div class="card-h">游戏本体补丁
+            <span class="tag tag-exp">实验性</span>
+            <button class="sm ghost" id="ptOpen" style="margin-left:auto">补丁面板</button></div>
+          <div class="csk-dm-sum">
+            <span class="k">状态</span><span class="v" id="ptSum">检测中…</span>
             <span class="grow"></span>
-            <button class="sm ghost" id="ptOpen">补丁面板</button>
           </div>
-          <div class="ptnote" style="margin-top:10px">实验性：仅在本项目的 MATE（2.50）版本实测通过，其它版本可能定位失败。首次修改自动生成
-            <code>chusanApp.exe.bak_chunipatch</code>，出问题点「补丁面板 → 还原备份」。</div>
-          <div class="stgrid" id="ptList"><div class="hint">检测中…</div></div>
+          <div class="filepath" id="ptPathV">来源：chusanApp.exe</div>
+          <div id="ptList" hidden></div>
           <div class="stmsg" id="ptMsg"></div>
         </div>
       </section>
@@ -329,7 +317,8 @@
               <div class="pvctl">
                 <button data-zoom="fit" class="on">适应</button>
                 <button data-zoom="100">1:1</button>
-                <span id="zoomPct">100%</span>
+                <button id="skCopy" title="复制这块预览的地址">复制</button>
+                <button id="skRefresh" title="重新加载预览">刷新</button>
                 <button id="skDemoBtn" class="mode" title="用假对局预览（关掉读真实状态）">演示</button>
               </div>
             </div>
@@ -342,26 +331,21 @@
           <!-- 右：信息 -->
           <div class="card skinright">
             <div class="card-h">当前主题</div>
-            <div class="themerail">
-              <div class="themelist" id="themeList">
-                <button class="themeitem on" data-theme="mate">
-                  <span class="ti-badge">Mate</span>
-                  <span class="ti-body">
-                    <b>CHUNITHM Mate</b>
-                    <i>深色玻璃 + 黄色强调 + 游戏字体</i>
-                  </span>
-                </button>
-              </div>
-              <div class="railmore" title="以后在这里加">…</div>
+            <div class="themerow">
+              <span class="ti-badge">Mate</span>
+              <b>CHUNITHM Mate</b>
+              <i>深色玻璃 + 黄色强调 + 游戏字体</i>
             </div>
-            <div class="themehint">左右滑动或点箭头切换；三个页面共用一套，小人不受影响。</div>
 
             <div class="skblock">
               <div class="sklabel">页面</div>
-              <div class="seg skinseg2" id="skinTabs">
-                <button class="on" data-page="index">主叠层</button>
-                <button data-page="chat">弹幕栏</button>
-                <button data-page="mobile">手机页</button>
+              <div class="skinpages" id="skinTabs" role="tablist">
+                <button class="on" data-page="index" role="tab" aria-selected="true">
+                  <b>主叠层</b><span>586 × 1090</span></button>
+                <button data-page="chat" role="tab" aria-selected="false">
+                  <b>弹幕栏</b><span>452 × 210</span></button>
+                <button data-page="mobile" role="tab" aria-selected="false">
+                  <b>手机页</b><span>390 × 844</span></button>
               </div>
             </div>
 
@@ -377,7 +361,7 @@
             <div class="skblock">
               <div class="sklabel">OBS 浏览器源</div>
               <div class="row"><input class="pm-url" id="skinUrl" type="text" readonly>
-                <button class="sm">复制</button></div>
+                <button class="sm" id="skUrlCopy">复制</button></div>
               <div class="row" style="margin-top:8px">
                 <button class="sm" id="skinOpen">在浏览器打开</button>
                 <button class="sm ghost" id="skinReload">重载</button>
@@ -396,7 +380,7 @@
 
         <div class="bgrid">
           <div class="hc bcard bcol-left">
-            <div class="cap"><span class="ic">▣</span>叠层预览</div>
+            <div class="cap">叠层预览</div>
             <div class="pvonly" id="pvw">
               <iframe id="pvframe" data-src="../web/index.html?demo=1&lite=1" scrolling="no"></iframe>
             </div>
@@ -405,7 +389,7 @@
           <div class="bsplit" id="bsplit" title="拖动调整预览宽度"></div>
 
           <div class="hc bcard bcol-right">
-            <div class="cap"><span class="ic">◎</span>计分板控制</div>
+            <div class="cap">计分板控制</div>
 
             <div class="appear">
               <div class="orow"><div class="t"><div class="n">外观跟随主题</div>
@@ -417,8 +401,9 @@
 
             <div class="srow master" id="mBoard" data-row><div class="t"><div class="n">启用计分板</div>
               <div class="d">关闭后不装任何采集 hook、不读游戏内存，弹幕与小人不受影响</div></div>
-              <div class="sw on"></div></div>
+              <div class="sw on" data-sw id="mBoardSw"></div></div>
             <div class="mgroup" id="gBoard">
+
 
             <div class="cgh">歌曲信息</div>
             <div class="srow" id="rowSongInfo">
@@ -457,17 +442,11 @@
 
             </div>
 
-            <div class="cgh">流程判断</div>
-            <div class="srow">
-              <div class="t"><div class="n">流程<span class="dep2">扫描</span><span class="mem m1">内存 小</span></div>
-                <div class="d">vtable 扫描 → 现在是在选曲还是对局中；决定叠加层显示哪一套</div></div>
-              <div class="sw on" data-sw data-collect="flow"></div>
-            </div>
 
             <div class="cgh">SCORE 卡</div>
             <div class="srow" id="rowScoreCard">
               <div class="t"><div class="n">显示 SCORE 卡<span class="mem m0">内存 无</span></div><div class="d">整张分数卡（分数/评级/徽章/连击）</div></div>
-              <div class="sw on" data-sw id="swScoreCard"></div>
+              <div class="sw on" data-sw data-collect="score" id="swScoreCard"></div>
             </div>
             <div class="cg" id="gScore">
             <div class="sgroup">
@@ -539,6 +518,30 @@
               <div class="t"><div class="n">显示点歌卡<span class="mem m0">内存 无</span></div><div class="d">叠加层里是否出现观众点歌队列</div></div>
               <div class="sw on" data-sw id="swQueue"></div>
             </div>
+
+            <div class="cgh">性能</div>
+            <div class="srow" id="rowPerf">
+              <div class="t"><div class="n">流畅优先<span class="mem m0">内存 无</span></div>
+                <div class="d">关掉阴影 / 模糊 / 动画和过渡，弱显卡上更顺；观感会变平。默认关</div></div>
+              <div class="sw" data-sw id="swPerf"></div>
+            </div>
+            <div class="srow" id="rowPerfAuto">
+              <div class="t"><div class="n">对局中自动流畅<span class="mem m0">内存 无</span></div>
+                <div class="d">检测到在打歌就自动按「流畅优先」渲染，回选曲再恢复动画。默认关</div></div>
+              <div class="sw" data-sw id="swPerfAuto"></div>
+            </div>
+
+            <div class="cgh">流程判断</div>
+            <div class="srow">
+              <div class="t"><div class="n">流程<span class="dep2">扫描</span><span class="mem m1">内存 小</span></div>
+                <div class="d">vtable 扫描 → 现在是在选曲还是对局中；决定叠加层显示哪一套</div></div>
+              <div class="sw on" data-sw data-collect="flow"></div>
+            </div>
+            <div class="srow" id="rowFlowPill">
+              <div class="t"><div class="n">流程胶囊<span class="mem m0">内存 无</span></div>
+                <div class="d">右下角那颗「选歌 · MENU · 12.3s」；关掉只是不画，扫描照旧</div></div>
+              <div class="sw on" data-sw id="swFlowPill"></div>
+            </div>
             </div>
           </div>
         </div>
@@ -554,15 +557,16 @@
                 <div class="phurl" id="phUrl">http://192.168.x.x:8770/pair?k=…</div>
                 <div class="phrow"><span class="dot"></span><span id="phState">等待手机连接</span>
                   <button class="sm" id="phRotate" style="margin-left:10px">重新生成</button></div>
+                <div class="phchips" id="phChips"></div>
                 <div class="phoff" id="phOff">计分板未开启 · 先打开「插件」和「计分板」才能给手机授权</div>
               </div>
             </div>
           </div>
 
-          <div class="phnet">
+          <div class="phnet" id="phNet" role="switch" aria-checked="false" tabindex="0" title="点这一整行即可切换">
             <div class="t"><div class="n">允许手机 / 局域网访问<span class="mem m1">内存 小</span></div>
               <div class="d">关闭时只有本机能看叠层；打开后手机扫码才连得上</div></div>
-            <span class="eff">重启生效</span><div class="sw" data-sw></div>
+            <span class="eff">立即生效</span><div class="sw" id="swLan" aria-hidden="true"></div>
           </div>
         </div>
       </section>
@@ -602,24 +606,6 @@
             </div>
           </div>
 
-          <div class="card sendcard">
-            <div class="card-h">发送弹幕</div>
-            <div class="sendbar">
-              <input class="send-in" id="sendIn" type="text" placeholder="说点什么…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-              <div class="sendto" id="sendTo">
-                <button class="sendto-btn" id="sendToBtn" type="button">
-                  <span class="sendto-t" id="sendToTxt">发送到 Twitch</span><span class="caret">▾</span>
-                </button>
-                <div class="sendto-menu" id="sendToMenu">
-                  <button type="button" data-plat="bili"><span class="plat bl">B</span>B站</button>
-                  <button type="button" data-plat="twitch"><span class="plat tw">T</span>Twitch</button>
-                  <button type="button" data-plat="all">全部平台</button>
-                </div>
-              </div>
-              <button class="send-go" id="sendGo" type="button">发送</button>
-            </div>
-            <div class="hint" id="sendHint">Enter 发送 · 下拉选平台 · 被拒时这里显示平台给的原因</div>
-          </div>
         </div>
 
         <!-- 第三行：平台 -->
@@ -729,6 +715,26 @@
                 <span class="dm-c" id="twCapSend">— 发弹幕</span>
               </div>
             </div>
+
+            <!-- 发送框并进这张卡：连哪个平台、能不能发、发什么，本来是一件事 -->
+            <div class="sendblock">
+              <div class="sendblock-h">发送弹幕</div>
+              <div class="sendbar">
+                <input class="send-in" id="sendIn" type="text" placeholder="说点什么…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                <div class="sendto" id="sendTo">
+                  <button class="sendto-btn" id="sendToBtn" type="button">
+                    <span class="sendto-t" id="sendToTxt">发送到 Twitch</span><span class="caret">▾</span>
+                  </button>
+                  <div class="sendto-menu" id="sendToMenu">
+                    <button type="button" data-plat="bili"><span class="plat bl">B</span>B站</button>
+                    <button type="button" data-plat="twitch"><span class="plat tw">T</span>Twitch</button>
+                    <button type="button" data-plat="all">全部平台</button>
+                  </div>
+                </div>
+                <button class="send-go" id="sendGo" type="button">发送</button>
+              </div>
+              <div class="hint" id="sendHint">Enter 发送 · 下拉选平台 · 被拒时这里显示平台给的原因</div>
+            </div>
           </div>
 
           <div class="card">
@@ -759,29 +765,20 @@
               只添加你要用的那个源。没添加的皮肤不会被加载，不占显存。
             </div>
             <div class="row" style="margin-top:10px">
-              <button class="sm">重新扫描素材</button>
-              <button class="sm ghost">打开裁剪器</button>
-              <span class="hint" style="margin-left:auto">素材目录 web\mascot_*.webp</span>
+              <button class="sm" id="mRescan" title="重新读 web\mascot_index.json，按磁盘上的素材重建列表">重新扫描素材</button>
+              <span class="hint" style="margin-left:auto">素材 web\mascot_*.webp · 裁剪器在 chunithm-bpm-indicator\tools\</span>
             </div>
           </div>
 
           <div class="side">
-            <div class="big"><i id="bigThumb"></i></div>
-            <div style="font-weight:700;font-size:13px;margin-bottom:8px" id="sideName">act01</div>
-            <div class="kv">
-              <span>帧数</span><b id="kFrames">8</b>
-              <span>尺寸</span><b id="kSize">480 × 480</b>
-              <span>循环</span><b id="kLoop">2 拍</b>
+            <div class="cap">预览</div>
+            <div class="pvonly big" id="pvwMascot">
+              <iframe scrolling="no" title="小人预览"></iframe>
             </div>
-            <div class="slider">
-              <span class="hint">缩放</span>
-              <input type="range" id="scale" min="0.2" max="1.6" step="0.05" value="0.4">
-              <b style="font-size:11.5px" id="scaleV">0.40</b>
-            </div>
+            <div class="mmeta"><b id="sideName">act01</b><span id="mMetaLine">8 帧 · 480×480 · 2 拍</span></div>
             <div class="codebox" id="obsUrl"></div>
             <div class="row" style="margin-top:9px">
-              <button class="pri sm" style="flex:1">复制 OBS 源地址</button>
-              <button class="sm">试播</button>
+              <button class="pri sm" style="flex:1" id="mCopyUrl">复制 OBS 源地址</button>
             </div>
             <div class="hint" style="margin-top:9px">浏览器源尺寸 <b id="pxSize" style="color:var(--ink)">192 × 192</b></div>
           </div>
@@ -802,133 +799,74 @@
           <div class="card">
             <div class="card-h">循环与对齐</div>
             <div class="row"><label class="k">循环拍数</label>
-              <input type="number" value="2" style="max-width:90px">
+              <input type="number" id="mLoopBeats" min="0" max="16" step="0.5" placeholder="自动" style="max-width:90px">
               <span class="hint">留空 = 用素材自带（当前 2 拍）</span></div>
             <div class="row"><label class="k">时间偏移</label>
-              <input type="number" value="0" style="max-width:90px">
+              <input type="number" id="mOffset" min="-500" max="500" step="10" value="0" style="max-width:90px">
               <span class="hint">ms · 感觉早/晚就微调这个</span></div>
             <div class="row"><label class="k">速度校正</label>
-              <div class="sw" data-sw></div>
+              <div class="sw" id="mSpeed" data-sw></div>
               <span class="hint">×1.0007，补偿音频比谱面慢的那一点</span></div>
           </div>
         </div>
       </section>
 
-      <!-- ⑥ 插件设置：参数表 ---------- -->
+      <!-- ⑥ 插件设置：插件文件 + 配置档案 + 参数表 ---------- -->
       <section id="pg-plugin">
-        <div class="card" id="profCard">
-          <div class="card-h">配置档案</div>
-          <div class="prof on">
-            <div>
-              <div class="nm">直播<span class="pill" style="background:#f2fbf7;color:#0d7a55;border-color:#c8e8da">当前</span></div>
-              <div class="sm">弹幕 ON · 点歌 ON · 容量 12 · 仅本机 · 8770</div>
-            </div>
-            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
+        <!-- 版本对账：启动器 / 运行中的插件 / 发布包里的插件，对不上就在下面出红条 -->
+        <div class="card" id="cardVer">
+          <div class="card-h">版本</div>
+          <div class="kv verline">
+            <span class="k">启动器</span><b class="v" id="verLauncher">—</b>
+            <span class="k">插件（运行中）</span><b class="v" id="verPlugin">未运行</b>
+            <span class="k">插件（发布包）</span><b class="v" id="verExpected">—</b>
           </div>
-          <div class="prof">
-            <div><div class="nm">调试</div>
-              <div class="sm">弹幕 OFF · 点歌 OFF · demo 1 · 日志 DEBUG · 8771</div></div>
-            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
-          </div>
-          <div class="prof">
-            <div><div class="nm">离线演示</div>
-              <div class="sm">demo 1 · poll 16ms · 无弹幕 · 8770</div></div>
-            <div class="acts"><button class="sm">应用</button><button class="sm">覆盖</button><button class="sm ghost">删除</button></div>
-          </div>
-          <div class="row" style="margin-top:10px">
-            <input type="text" placeholder="新档案名称">
-            <button class="sm">保存当前为新档案</button>
-          </div>
-          <div class="hint" style="margin-top:7px">应用档案会覆盖 ini，需重启游戏生效</div>
-        </div>
-        <div id="iniCols">
-        <div class="cols">
-          <div class="card">
-            <div class="card-h">参数</div>
-            <div class="pgh">HTTP / 轮询</div>
-            <div class="prow"><span class="k">httpd.port</span>
-              <input value="8770"><span class="t">int</span><span class="d">HTTP 端口，改完要重启</span></div>
-            <div class="prow"><span class="k">httpd.bind</span>
-              <input value="127.0.0.1"><span class="t">str</span><span class="d">监听地址，局域网要填 0.0.0.0</span></div>
-            <div class="prow"><span class="k">httpd.poll_ms</span>
-              <input value="100"><span class="t">int</span><span class="d">主叠层 /state 轮询间隔，越大越省</span></div>
-            <div class="prow"><span class="k">httpd.chat_poll_ms</span>
-              <input value="1200"><span class="t">int</span><span class="d">弹幕栏轮询间隔</span></div>
-            <div class="prow"><span class="k">httpd.timeout_ms</span>
-              <input value="3000"><span class="t">int</span><span class="d">单次请求超时</span></div>
-            <div class="prow"><span class="k">httpd.keepalive</span>
-              <input value="1"><span class="t">bool</span><span class="d">长连接复用</span></div>
-            <div class="pgh">渲染 / 动画 / 缓存</div>
-            <div class="prow"><span class="k">ui.lite</span>
-              <input value="0"><span class="t">bool</span><span class="d">关掉所有动画（等同 ?lite=1）</span></div>
-            <div class="prow"><span class="k">ui.transition_ms</span>
-              <input value="200"><span class="t">int</span><span class="d">过渡动画时长</span></div>
-            <div class="prow"><span class="k">ui.particles</span>
-              <input value="1"><span class="t">bool</span><span class="d">粒子 / 光效</span></div>
-            <div class="prow"><span class="k">ui.marquee</span>
-              <input value="1"><span class="t">bool</span><span class="d">长曲名跑马灯</span></div>
-            <div class="prow"><span class="k">ui.preview_unload</span>
-              <input value="1"><span class="t">bool</span><span class="d">离开页面卸载预览 iframe</span></div>
-            <div class="prow"><span class="k">cache.jacket_mb</span>
-              <input value="64"><span class="t">int</span><span class="d">曲绘内存缓存</span></div>
-            <div class="prow"><span class="k">cache.meta_ttl_s</span>
-              <input value="600"><span class="t">int</span><span class="d">曲目元数据缓存秒数</span></div>
-          </div>
-          <div class="card">
-            <div class="card-h">更多参数</div>
-            <div class="pgh">弹幕 / 网络</div>
-            <div class="prow"><span class="k">danmaku.platform</span>
-              <input value="bili,twitch"><span class="t">str</span><span class="d">启用哪些弹幕源</span></div>
-            <div class="prow"><span class="k">danmaku.recv_timeout_ms</span>
-              <input value="1500"><span class="t">int</span><span class="d">收包超时，越小越快发现断线</span></div>
-            <div class="prow"><span class="k">danmaku.reconnect_ms</span>
-              <input value="3000"><span class="t">int</span><span class="d">断线重连间隔</span></div>
-            <div class="prow"><span class="k">danmaku.send_gap_ms</span>
-              <input value="1200"><span class="t">int</span><span class="d">发送限速间隔</span></div>
-            <div class="prow"><span class="k">bili.room_id</span>
-              <input value="" placeholder="留空 = 不连接"><span class="t">int</span><span class="d">B站直播间号</span></div>
-            <div class="prow"><span class="k">twitch.channel</span>
-              <input value="" placeholder="留空 = 不连接"><span class="t">str</span><span class="d">Twitch 频道 login</span></div>
-            <div class="pgh">点歌 / 日志</div>
-            <div class="prow"><span class="k">songrequest.capacity</span>
-              <input value="12"><span class="t">int</span><span class="d">队列上限，叠层只显示前 4 张</span></div>
-            <div class="prow"><span class="k">songrequest.owner_uid</span>
-              <input value="" placeholder="留空 = 用登录账号"><span class="t">str</span><span class="d">房主 B站 UID，不排队、可管理</span></div>
-            <div class="prow"><span class="k">twitch.owner</span>
-              <input value="" placeholder="留空 = 用频道本人"><span class="t">str</span><span class="d">房主 Twitch login</span></div>
-            <div class="prow"><span class="k">log.level</span>
-              <input value="2"><span class="t">int</span><span class="d">0 关 / 1 错误 / 2 信息 / 3 调试</span></div>
-            <div class="prow"><span class="k">log.max_kb</span>
-              <input value="2048"><span class="t">int</span><span class="d">单个日志文件上限</span></div>
-            <div class="prow"><span class="k">log.keep</span>
-              <input value="3"><span class="t">int</span><span class="d">轮转保留份数</span></div>
-          <div class="pdiv" style="margin:14px 0 10px"></div>
-          <div class="row">
-            <button class="pri sm">写入 ini</button>
-            <button class="sm">恢复默认</button>
-            <button class="sm ghost">导出 ini</button>
-          </div>
-          <div class="hint" style="margin-top:8px">标「重启」的项要重开游戏，其余即时生效</div>
-          </div>
-        </div>
+          <div class="verbad" id="verBad" hidden>插件版本和发布包不一致 · 点这里更新</div>
         </div>
 
-        <div class="card" id="bakCard">
-          <div class="card-h">ini 备份</div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>今天 09:02 · 保存时自动</span><span class="v">3.1 KB <button class="sm">恢复</button></span></div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>昨天 22:40 · 应用「调试」前</span><span class="v">3.0 KB <button class="sm">恢复</button></span></div>
-          <div class="chk"><span style="color:var(--ink3)">·</span><span>昨天 18:12 · 手动「备份 ini」</span><span class="v">3.1 KB <button class="sm">恢复</button></span></div>
+        <!-- 插件文件 -->
+        <div class="card" id="cardFiles">
+          <div class="card-h">插件文件</div>
+          <div id="stFiles"></div>
+          <div class="kv" id="stMigrateRow" hidden><span class="k">旧配置</span>
+            <span class="v" id="stMigratePath"></span>
+            <button class="sm" id="stMigrate">迁移过来</button></div>
+          <div class="kv" id="stDataRow" hidden><span class="k">数据位置</span>
+            <span class="v">插件数据还在游戏目录里</span>
+            <button class="sm" id="stDataMigrate">搬到启动器</button></div>
+          <div class="row" style="margin-top:12px">
+            <button class="pri sm" id="stInstall">安装 · 更新插件</button>
+            <button class="sm ghost" id="stUninstall">卸载插件</button>
+          </div>
+        </div>
+
+
+
+        <div class="card" id="cardParams">
+          <div class="card-h">插件 ini</div>
+          <div class="csk-dm-sum">
+            <span class="k">参数</span><span class="v" id="pgSumV">读取中…</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="pgOpen">打开设置</button>
+          </div>
+          <div class="csk-dm-sum">
+            <span class="k">配置档案</span><span class="v" id="pgProfV">读取中…</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="pgProfOpen">打开</button>
+          </div>
+          <div class="csk-dm-sum">
+            <span class="k">ini 备份</span><span class="v" id="pgBakV">读取中…</span>
+            <span class="grow"></span>
+            <button class="sm ghost" id="pgBakOpen">打开</button>
+          </div>
         </div>
         <div class="card tight" id="logCard">
           <div class="row" style="gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--ink2)">
-            <b style="color:var(--ink);font-weight:700">日志与采样</b>
-            <span class="row" style="gap:7px"><div class="sw sw-sm" data-sw></div>调试日志</span>
-            <span class="row" style="gap:6px">采样 <input type="number" value="33" style="width:64px;padding:4px 7px"> ms</span>
-            <span class="row" style="gap:6px">文件 <input type="text" readonly value="chunithm_streamkit.log"
-              style="width:190px;padding:4px 7px;font-size:11px"></span>
-            <span class="hint">当前 2.4 MB</span>
+            <b style="color:var(--ink);font-weight:700">日志</b>
+            <span class="hint" id="logSize">当前 —</span>
+            <span class="hint">等级 / 文件名 / 采样都在上面「参数」里改</span>
             <span class="row" style="gap:6px;margin-left:auto">
-              <button class="sm">打开</button><button class="sm ghost">清空</button></span>
+              <button class="sm" id="logOpen">打开日志目录</button></span>
           </div>
         </div>
       </section>
@@ -1004,21 +942,127 @@ function render(){
     grid.appendChild(d);
   });
 }
-function paint(){
-  document.getElementById('sideName').textContent = cur.name;
-  document.getElementById('kFrames').textContent = cur.frames;
-  document.getElementById('kSize').textContent = cur.w + ' × ' + cur.h;
-  document.getElementById('kLoop').textContent = cur.loopBeats + ' 拍';
-  var bt=document.getElementById('bigThumb'); if(bt) bt.style.cssText = thumbStyle(cur, 148);
-  var k = parseFloat(document.getElementById('scale').value);
-  document.getElementById('scaleV').textContent = k.toFixed(2);
-  document.getElementById('pxSize').textContent =
-    Math.round(cur.w*k) + ' × ' + Math.round(cur.h*k);
-  document.getElementById('obsUrl').textContent =
-    'http://127.0.0.1:8770/mascot.html?skin=' + cur.name + '&scale=' + k;
+/* ---------- 大图预览：直接嵌 mascot.html（和 OBS 里一模一样），
+   缩放/拖动/适应/1:1/复制/刷新 都走 app.js 里那套统一控件 ---------- */
+var MKEY = 'csk.mascot';
+
+// 剪贴板被拒时的兜底：把地址框的内容选中，用户直接 Ctrl+C
+function pickUrlForCopy(u){
+  try {
+    var box = document.getElementById('obsUrl');
+    var r = document.createRange(); r.selectNodeContents(box);
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    mToast('复制被拒，地址已选中 · 按 Ctrl+C');
+  } catch (e) { mToast(u); }
 }
-document.getElementById('scale').oninput = paint;
-render(); paint();
+
+// 设计稿里的 toast() 在另一个闭包里（这里够不着），复用它那套 DOM/样式自己发一条
+function mToast(msg){
+  var el = document.getElementById('cskToast');
+  if (!el) { el = document.createElement('div'); el.id = 'cskToast'; document.body.appendChild(el); }
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(el._t);
+  el._t = setTimeout(function(){ el.classList.remove('on'); }, 1900);
+}
+
+// 源尺寸固定 0.4（浏览器源 192×192）：这条以前是滑杆，用户明确说不需要，砍掉控制只留结果
+var MSCALE = 0.4;
+function scaleNow(){ return MSCALE; }
+
+// 循环拍数 / 时间偏移 / 速度校正 直接拼进 mascot.html 的参数里——
+// 预览和 OBS 用同一个地址，看到的和播出的是同一份配置。
+function mascotQuery(){
+  var q = '';
+  var loop = parseFloat(document.getElementById('mLoopBeats').value);
+  var off = parseFloat(document.getElementById('mOffset').value);
+  var sp = document.getElementById('mSpeed');
+  if (loop > 0) q += '&loopBeats=' + loop;
+  if (off) q += '&offset=' + off;
+  if (sp && sp.classList.contains('on')) q += '&speed=1.0007';
+  return q;
+}
+function previewUrl(){
+  return '/web/mascot.html?skin=' + encodeURIComponent(cur.name) + '&scale=' + scaleNow() + mascotQuery();
+}
+function obsUrlFull(){
+  return 'http://127.0.0.1:8770/mascot.html?skin=' + encodeURIComponent(cur.name) + '&scale=' + scaleNow() + mascotQuery();
+}
+function saveMascot(){
+  try {
+    localStorage.setItem(MKEY, JSON.stringify({
+      skin: cur.name,
+      loop: document.getElementById('mLoopBeats').value,
+      off: document.getElementById('mOffset').value,
+      speed: document.getElementById('mSpeed').classList.contains('on')
+    }));
+  } catch (e) {}
+}
+function loadMascot(){
+  var o = null;
+  try { o = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch (e) {}
+  if (!o) return;
+  if (o.loop != null) document.getElementById('mLoopBeats').value = o.loop;
+  if (o.off != null) document.getElementById('mOffset').value = o.off;
+  if (o.speed) document.getElementById('mSpeed').classList.add('on');
+  if (o.skin) {
+    var hit = SKINS.filter(function (s) { return s.name === o.skin; })[0];
+    if (hit) cur = hit;
+  }
+}
+
+function paint(){
+  var k = scaleNow();
+  document.getElementById('sideName').textContent = cur.name;
+  document.getElementById('mMetaLine').textContent =
+    cur.frames + ' 帧 · ' + cur.w + '×' + cur.h + ' · ' + cur.loopBeats + ' 拍';
+  document.getElementById('pxSize').textContent =
+    Math.round(cur.w * k) + ' × ' + Math.round(cur.h * k);
+  document.getElementById('obsUrl').textContent = obsUrlFull();
+  // 尺寸交给 app.js 排版，地址交给它加载（含循环/偏移/校正参数）
+  window.__cskMascot = { skin: cur.name, w: cur.w, h: cur.h, scale: k };
+  window.__cskMascotSrc = previewUrl;
+  saveMascot();
+  if (window.__cskMascotSync) window.__cskMascotSync();
+}
+
+// 重新读 mascot_index.json（裁剪器切完素材就更新它），按磁盘内容重建列表
+function rescanMascot(quiet){
+  return fetch('/web/mascot_index.json?ts=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (list) {
+      if (!Array.isArray(list) || !list.length) throw new Error('empty index');
+      SKINS = list.map(function (s) {
+        return {
+          name: s.name, frames: s.frames, w: s.w, h: s.h, loopBeats: s.loopBeats,
+          sheet: '../web/' + (s.sheet || ('mascot_' + s.name + '.webp'))
+        };
+      });
+      var hit = SKINS.filter(function (s) { return s.name === cur.name; })[0];
+      cur = hit || SKINS[0];
+      render(); paint();
+      if (!quiet) mToast('已重新扫描素材 · ' + SKINS.length + ' 个');
+    })
+    .catch(function () { if (!quiet) mToast('读不到 mascot_index.json，仍用内置列表'); });
+}
+document.getElementById('mLoopBeats').oninput = paint;
+document.getElementById('mOffset').oninput = paint;
+(function(){
+  var sp = document.getElementById('mSpeed');
+  if (sp) sp.addEventListener('click', function () { setTimeout(paint, 0); });   // 等设计稿的通用开关先翻过去
+  var cp = document.getElementById('mCopyUrl');
+  if (cp) cp.onclick = function () {
+    var u = obsUrlFull();
+    try {
+      navigator.clipboard.writeText(u).then(function () { mToast('已复制 OBS 源地址'); },
+                                            function () { pickUrlForCopy(u); });
+    } catch (e) { pickUrlForCopy(u); }
+  };
+  var rs = document.getElementById('mRescan');
+  if (rs) rs.onclick = function () { rescanMascot(false); };
+})();
+loadMascot(); render(); paint(); rescanMascot(true);
+// 「重载」按钮已删：工具栏里的「刷新」就是干这个的，两个按钮重复
 var mini = document.querySelector('.mini-mascot .thumb i');
 if (mini) mini.style.cssText = thumbStyle(SKINS[0], 78);
 document.querySelectorAll('.seg button').forEach(function(b){
@@ -1033,7 +1077,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
 // 仪表盘：总开关 + 依赖锁定
 (function(){
   var master=document.getElementById('masterSw');
-  var mode=document.getElementById('featMode');
+
   var score=document.querySelector('.hc-score');
   var grid=document.getElementById('featCard');
   if(!master) return;
@@ -1058,7 +1102,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
   function render(){
     var m = master.classList.contains('on');
     grid.classList.toggle('locked', !m);
-    if(mode) mode.textContent = m ? '已加载 · 编辑中' : '纯净模式 · 未加载';
+
 
     // 总开关关 → 全部锁定
     // 演示模式开 → 真实采集类（计分板 / 流程识别）锁定
@@ -1155,6 +1199,9 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
   var box=document.getElementById('pvwChat'); if(!box) return;
   var f=box.querySelector('iframe'), W=480,H=720;
   function fit(){
+    // 启动器里这段由 app.js 的 layoutChatFrame 接管（画布 452×236、按框宽铺满）。
+    // 两个脚本都写内联 width/transform 会互相打架，结果就是 480 宽 + 452 的缩放比例。
+    if(document.documentElement.classList.contains('app')) return;
     var r=box.getBoundingClientRect();
     if(r.width<10 || r.height<10) return;      // 页面隐藏时盒宽为 0，别把 scale 算成 0
     // 按容器实高等比缩放：弹幕页自己会把卡片拉满这个框，
@@ -1566,6 +1613,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     if(window.cskConfirm) return window.cskConfirm(opts);
     return Promise.resolve(confirm(fallbackText || opts.title));
   }
+  // 这份脚本里有些函数是块级作用域（不是全局），补丁面板在另一段里会引用不到 —— 显式挂到 window
+  window.askCard = askCard;
   function sgConfirmChanges(){
     var keys=Object.keys(dirty);
     var lines=keys.map(function(k){ return '<code>'+k+' = '+dirty[k]+'</code>'; }).join('<br>');
@@ -1576,7 +1625,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         { t:'改哪些项（共 '+keys.length+' 项）', html: lines || '（没有改动）' },
         { t:'它是什么', html:'segatools.ini 是加载器配置：注入哪个 DLL、窗口模式、按键映射、D3D 选项等。'+
             '改完<b>下次启动游戏生效</b>，不动存档。' },
-        { t:'备份与还原', html:'首次修改会留 <code>segatools.ini.bak</code>，出问题点「还原」用备份覆盖回去。' }
+        { t:'备份与还原', html:'首次修改会在启动器数据目录 <code>backups\\</code> 留一份备份，出问题点「还原」覆盖回去。' }
       ]
     }, '要改写游戏目录里的 segatools.ini：\n' + keys.map(function(k){return k+' = '+dirty[k];}).join('\n'));
   }
@@ -1705,16 +1754,23 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
   function renderPatch(){
     if(!lastPatch||!ptList) return;
     var d=lastPatch;
-    // 摘要卡
-    ptList.innerHTML='';
+    // 卡片上只报总账，明细全在「补丁面板」里
+    var onN = 0, warnN = 0;
     d.items.forEach(function(it){
-      var row=document.createElement('div'); row.className='strow2';
-      var nm=document.createElement('span'); nm.className='sn'; nm.textContent=it.name;
-      var st=STTXT[it.state]||[it.state,''];
-      var b=document.createElement('span'); b.className='ptb '+st[1]; b.textContent=st[0];
-      row.appendChild(nm); row.appendChild(b);
-      ptList.appendChild(row);
+      var st = STTXT[it.state] || [it.state, ''];
+      if (it.state === 'on') onN++;
+      else if (st[1]) warnN++;
     });
+    var psum = document.getElementById('ptSum');
+    if (psum) {
+      var total = d.items.length;
+      psum.textContent = onN === total
+        ? (total + ' 项补丁 · 全部已打')
+        : (onN + ' / ' + total + ' 项已打' + (warnN ? (' · ' + warnN + ' 项需确认') : ''));
+      psum.className = 'v ' + (onN === total ? 'st-ok' : (onN ? 'st-warn' : 'st-dim'));
+    }
+    var pp = document.getElementById('ptPathV');
+    if (pp && d.exe) pp.textContent = '来源：' + d.exe;
     // 面板
     if(ptItems){
       ptItems.innerHTML='';
@@ -1755,10 +1811,20 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         ptItems.appendChild(row);
       });
     }
-    if(ptBak) ptBak.textContent = d.backup ? ('备份：'+d.backup.time+' · '+(d.backup.size/1048576).toFixed(1)+' MB')
-                                           : '备份：还没有（下次应用时自动生成）';
+    if(ptBak){
+      if(!d.backup){ ptBak.textContent = '备份：还没有（下次应用时自动生成）'; }
+      else {
+        var b=d.backup, extra='';
+        if(b.original === false){
+          var list=(b.patched_items||[]).join('、');
+          extra=' · 注意：备份里已含补丁' + (list?('（'+list+'）'):'') + '，还原=回到那份，不是原版';
+        } else if(b.original === true){
+          extra=' · 原始版本';
+        }
+        ptBak.textContent = '备份：'+b.time+' · '+(b.size/1048576).toFixed(1)+' MB'+extra;
+      }
+    }
     var ex=document.getElementById('ptPath'); if(ex) ex.value=d.exe||'';
-    var fe=document.getElementById('ptExe'); if(fe) fe.textContent=(d.exe||'chusanApp.exe').split('\\').pop();
     refreshApply();
   }
 
@@ -1774,6 +1840,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     });
   }
   function postPatch(body){return post('/api/patch',body);}
+  window.postPatch = postPatch;
   function refreshApply(){
     var btn=document.getElementById('ptApply'); if(!btn) return;
     var changed=false;
@@ -1825,38 +1892,56 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     });
   };
   document.getElementById('ptApply').onclick=function(){
+    // 每个开关都显式上报 true/false：false = 把这个补丁还原回原版字节
     var s={};
     document.querySelectorAll('#ptItems .sw').forEach(function(c){
-      if(c.classList.contains('on')) s[c.dataset.key]=true;
+      s[c.dataset.key] = c.classList.contains('on');
     });
-    if(!Object.keys(s).length){ document.getElementById('ptBak').textContent='没有选中任何补丁'; return; }
     if(s.tracks){
       var n=document.querySelector('#ptItems .ptnum');
       s.tracks_value=n?+n.value:6;
     }
     var exe = (lastPatch && lastPatch.exe) ? lastPatch.exe : 'chusanApp.exe';
-    var keys=Object.keys(s).map(function(k){ return '<code>' + k + (k==='tracks' ? ' = ' + (s.tracks_value||6) : '') + '</code>'; }).join('、');
-    var states = (lastPatch && lastPatch.items ? lastPatch.items : []).map(function(it){
-      var want = s[it.key] ? true : (it.key==='tracks' && s.tracks_value ? true : false);
-      return (s[it.key] || (it.key==='tracks' && s.tracks_value)) ? it.name : null;
-    }).filter(Boolean).join('、');
+    var onList=[], offList=[];
+    (lastPatch && lastPatch.items ? lastPatch.items : []).forEach(function(it){
+      var wantOn = !!s[it.key];
+      if(wantOn) onList.push(it.name + (it.key==='tracks' ? '（' + (s.tracks_value||6) + ' 首）' : ''));
+      else if(it.state==='on') offList.push(it.name);
+    });
+    var onHtml = onList.length ? onList.map(function(x){return '<code>'+x+'</code>';}).join('、') : '（没有要新打/更新的）';
+    var offHtml = offList.length
+      ? offList.map(function(x){return '<code>'+x+'</code>';}).join('、') + '<br><b>这几项会被还原回原版字节</b>（不是"放着不管"）。'
+      : '（没有要还原的）';
     askCard({
       title:'打补丁：会改写 chusanApp.exe 本体',
       okLabel:'我已了解，写入游戏本体',
       sections:[
-        { t:'改哪个文件', html:'<code>' + exe + '</code><br>备份：<code>' + exe + '.bak_chunipatch</code>（首次打补丁时自动创建）' },
-        { t:'这次要打上的补丁', html: keys + (states ? '<br>（' + states + '）' : '') +
-            '<br>其余未勾选的补丁保持关闭。' },
+        { t:'改哪个文件', html:'<code>' + exe + '</code><br>备份：启动器数据目录 <code>backups\\</code>（首次打补丁时自动创建，游戏目录里不留副本）' },
+        { t:'这次要打上的补丁', html: onHtml },
+        { t:'这次要还原的补丁', html: offHtml },
         { t:'它改的是什么', html:'直接改写 PE 文件里的<b>字节</b>（例如曲数上限、判定表等常量），' +
             '不改存档、不加文件。游戏本体一旦被更新或校验覆盖，补丁就没了，需要重打。' },
         { t:'风险与还原', html:'<b>请先确认游戏已关闭</b>，否则写入会失败或留下半个文件。' +
-            '异常时点「还原备份」会用 .bak_chunipatch 覆盖回原版。' }
+            '异常时点「还原备份」会用那份备份覆盖回原版。' }
       ]
     }, '要改写游戏本体：\n' + exe + '\n补丁 ' + Object.keys(s).join('、')).then(function(go){
     if(!go) return;
+    var rbox=document.getElementById('ptResult');
+    if(rbox){ rbox.className='ptresult'; rbox.textContent='正在写入 chusanApp.exe…'; }
     postPatch({action:'apply',sel:s,confirm:true}).then(function(d){
-      if(d.ok){ ptMsg.textContent='已应用 '+(d.changed||0)+' 处'; loadPatch(); }
-      else alert('失败：'+(d.error||''));
+      if(!rbox) return;
+      if(d.ok){
+        var n=d.changed|0;
+        rbox.className='ptresult ok';
+        rbox.textContent='已应用 '+n+' 处'+(d.backup?(' · 备份 '+d.backup):' · 已有备份，未新建')+
+          (n===0&&d.note?(' · '+d.note):'')+' · 下次启动游戏生效';
+        if(window.cskToast) window.cskToast('补丁：已应用 '+n+' 处'+(n===0?'（原本就已生效）':''), n?'':'warn');
+        loadPatch();
+      } else {
+        rbox.className='ptresult bad';
+        rbox.textContent='失败：'+(d.error||'未知错误');
+        if(window.cskToast) window.cskToast('补丁失败：'+(d.error||'未知错误'), 'bad');
+      }
     });
     });
   };
@@ -1867,15 +1952,25 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
       okLabel:'用备份覆盖回去',
       cancelLabel:'不还原',
       sections:[
-        { t:'会做什么', html:'用 <code>' + exe2 + '.bak_chunipatch</code> 覆盖 <code>' + exe2 + '</code>。' },
-        { t:'影响', html:'当前所有补丁<b>全部失效</b>，游戏回到打补丁前的原版字节。' +
-            '确认游戏已关闭再操作。' }
-      ]
-    }, '用 chusanApp.exe.bak_chunipatch 覆盖回 chusanApp.exe？').then(function(go){
+        { t:'会做什么', html:'用备份 <code>' + ((lastPatch && lastPatch.backup && lastPatch.backup.path) || 'backups\\') + '</code> 覆盖 <code>' + exe2 + '</code>。' },
+        (lastPatch && lastPatch.backup && lastPatch.backup.original === false
+          ? { t:'注意：这份备份不是原版', html:'备份里已经带有补丁（' +
+              ((lastPatch.backup.patched_items||[]).join('、') || '部分') +
+              '）。还原之后仍然是<b>打补丁的状态</b>，不是游戏原版。' }
+          : null),
+        { t:'影响', html: (lastPatch && lastPatch.backup && lastPatch.backup.original === false)
+            ? '会把游戏本体换成备份里的那份（含补丁）——当前状态被替换，但<b>不会回到游戏原版</b>。确认游戏已关闭再操作。'
+            : '当前所有补丁<b>全部失效</b>，游戏回到打补丁前的原版字节。确认游戏已关闭再操作。' }
+      ].filter(Boolean)
+    }, '用备份覆盖回 chusanApp.exe？').then(function(go){
       if(!go) return;
       postPatch({action:'revert',confirm:true}).then(function(d){
-        if(d.ok){ ptMsg.textContent='已还原备份'; loadPatch(); }
-        else alert('失败：'+(d.error||''));
+        var rbox=document.getElementById('ptResult');
+        if(rbox){
+          rbox.className='ptresult '+(d.ok?'ok':'bad');
+          rbox.textContent=d.ok?'已用备份还原 · 游戏本体回到打补丁前的字节':('还原失败：'+(d.error||''));
+        }
+        if(d.ok) loadPatch();
       });
     });
   };
@@ -1916,15 +2011,55 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     var img=box.querySelector('img');
     if(img) img.onload=function(){ if(typeof placePop==='function') placePop(); };
   }
-  function render(d){
+  function render(d, st){
     var n=d.paired||0, max=d.max||2;
+    var conn=d.connected||0;          // 真的连着的手机数（MobileHost 统计），和 n(已授权) 不是一回事
     var codeTxt=d.token.slice(0,8).toUpperCase();
     if($('phCode')) $('phCode').textContent=codeTxt;
     if($('phUrl')) $('phUrl').textContent=d.url;
-      var off = card && card.classList.contains('off');
-    if($('phState')) $('phState').textContent = off ? '计分板未开启，授权不可用'
-                                    : (n ? (n+' 台已授权') : '等待手机连接');
-    var dot=card && card.querySelector('.phrow .dot'); if(dot) dot.className='dot'+(n?' ok':'');
+    var off = card && card.classList.contains('off');
+    var running = st ? st.game_running !== false : true;
+    var mobileHost = !!d.mobile_host;                 // 手机页由启动器提供（不用等游戏）
+    // lanOn 以"真的在监听"为准（mobile_host），别再读开关的 class ——
+    // 开关只是输入，实际状态由启动器按 server.host 决定
+    var lanOn = !!mobileHost;
+    var msg;
+    if (off) msg = '计分板未开启，授权不可用';
+    else if (!lanOn) msg = '局域网访问已关闭 · 只有本机能打开';
+    else if (mobileHost) msg = conn ? (conn + ' 台手机在线')
+                             : (running ? '等待手机连接' : '启动器直连 · 游戏未启动（离线数据）');
+    else if (!running) msg = '插件没在运行（游戏未启动），8770 还没监听';
+    else msg = conn ? (conn + ' 台手机在线') : '等待手机连接';
+    if($('phState')) $('phState').textContent = msg;
+    var swEl = document.getElementById('swLan');
+    if (swEl) swEl.classList.toggle('on', lanOn);   // 开关跟着真实状态走
+    var chips=$('phChips');
+    if(chips){
+      var parts=[];
+      parts.push('<span class="c' + (conn ? ' ok' : '') + '"><b>' + conn + '</b> 台已连接</span>');
+      parts.push('<span class="c' + (lanOn ? ' ok' : '') + '">局域网 ' + (lanOn ? '开' : '关') + '</span>');
+      parts.push('<span class="c' + (running ? ' ok' : '') + '">插件 ' + (running ? '在线' : '离线') + '</span>');
+      if(mobileHost) parts.push('<span class="c ok">启动器直连</span>');
+      chips.innerHTML = parts.join('');
+    }
+    var offEl = $('phOff');
+    if (offEl) {
+      if (off) {
+        offEl.hidden = false;
+        offEl.textContent = '计分板未开启 · 先打开「插件」和「计分板」才能给手机授权';
+      } else if (!lanOn) {
+        offEl.hidden = false;
+        offEl.textContent = '打开下面的「允许手机 / 局域网访问」后，手机连同一个 Wi-Fi 就能扫码。';
+      } else if (mobileHost) {
+        offEl.hidden = true;
+      } else if (!running) {
+        offEl.hidden = false;
+        offEl.textContent = '手机打开的是插件在游戏里起的 8770；先启动游戏。改过「允许局域网」也要重开游戏才生效。';
+      } else {
+        offEl.hidden = true;
+      }
+    }
+    var dot=card && card.querySelector('.phrow .dot'); if(dot) dot.className='dot'+(conn?' ok':'');
     drawQr($('phQr'), d.url);
 
     if($('phPopCode')) $('phPopCode').textContent=codeTxt;
@@ -1934,16 +2069,17 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     setTimeout(function(){ if(typeof placePop==='function') placePop(); }, 60);
   }
   function load(){
-    fetch('/api/session',{cache:'no-store'}).then(function(r){return r.json();})
-      .then(function(d){ if(d.ok) render(d); }).catch(function(){});
+    Promise.all([
+      fetch('/api/session',{cache:'no-store'}).then(function(r){return r.json();}).catch(function(){return null;}),
+      fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json();}).catch(function(){return null;})
+    ]).then(function(r){ if(r[0] && r[0].ok) render(r[0], r[1]); });
   }
   function syncCard(){
     if(!card) return;
     var off = !boardOn();
     card.classList.toggle('off', off);
     var btn=document.getElementById('phRotate');
-    if(btn){ btn.disabled = off; btn.style.opacity = off ? '.4' : '1';
-             btn.style.cursor = off ? 'not-allowed' : 'pointer'; }
+    if(btn){ btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; }
     if(off){
       var st=document.getElementById('phState'); if(st) st.textContent='计分板未开启，授权不可用';
       }
@@ -2029,34 +2165,9 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     });
     return out;
   }
-  function build(){
-    var q=[];
-    if(skin!=='game') q.push('skin='+skin);
-    if(smode!=='plus') q.push('scoremode='+smode);
-    if(swQ && !swQ.classList.contains('on')) q.push('noqueue=1');
-    var b=blankList(); if(b.length) q.push('blank='+b.join(','));
-    var fl=document.getElementById('swFastLate');
-    if(fl && !fl.classList.contains('on')) q.push('nofast=1');
-    var cb=document.getElementById('swCombo');
-    if(cb && !cb.classList.contains('on')) q.push('nocombo=1');
-    var si=document.getElementById('swSongInfo');
-    if(si && !si.classList.contains('on')) q.push('nosong=1');
-    var db=document.getElementById('swDiffBar');
-    if(db && !db.classList.contains('on')) q.push('nodiffbar=1');
-    var jk=document.getElementById('swJacket');
-    if(jk && !jk.classList.contains('on')) q.push('nojacket=1');
-    var bs=document.getElementById('swBest');
-    if(bs && !bs.classList.contains('on')) q.push('nobest=1');
-    var rk=document.getElementById('swRank');
-    if(rk && !rk.classList.contains('on')) q.push('norank=1');
-    var bg=document.getElementById('swBadge');
-    if(bg && !bg.classList.contains('on')) q.push('nobadge=1');
-    var sc=document.getElementById('swScoreCard');
-    if(sc && !sc.classList.contains('on')) q.push('noscore=1');
-    var jd=document.getElementById('swJudgeCard');
-    if(jd && !jd.classList.contains('on')) q.push('nojudge=1');
-    return '../web/index.html?demo=1&lite=1' + (q.length? '&'+q.join('&') : '');
-  }
+  // build() 已删：这里以前写死 '../web/index.html?demo=1&lite=1' + 开关参数，
+  // 于是点任何一个开关，预览就被它拉进"演示 + lite（关动画）"。
+  // 预览地址现在只有一个写入方：下面的 calc()/tick()。
   function render(){
     var abs='http://127.0.0.1:8770/' + (skin==='game' ? '' : '?skin='+skin);
     var extra=[];
@@ -2083,8 +2194,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     if(scS && !scS.classList.contains('on')) extra.push('noscore=1');
     var jdS=document.getElementById('swJudgeCard');
     if(jdS && !jdS.classList.contains('on')) extra.push('nojudge=1');
-    // 一套主题对应一条固定地址：开关只影响预览，不再改动 OBS 源地址
-    frame.src=build();
+    // 开关只影响预览：催唯一的写入方立刻同步一次，不再自己拼 URL 跟它抢
+    if(window.__cskBoardSync) window.__cskBoardSync();
   }
   var sseg=document.getElementById('scoreSeg');
   if(sseg) sseg.addEventListener('click', function(ev){
@@ -2287,6 +2398,14 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         idx=(idx+1)%n; paint();
       }, 4200);
     }
+    // 技巧卡上的「去 xx 页」：直接跳到对应页面（不参与轮播状态）
+    bar.addEventListener('click', function(e){
+      var b=e.target && e.target.closest ? e.target.closest('.ad-go') : null;
+      if(!b) return;
+      e.preventDefault(); e.stopPropagation();
+      var p=parseInt(b.dataset.go, 10);
+      if(!isNaN(p) && typeof window.gotoPage==='function') window.gotoPage(p);
+    });
     var pv=bar.querySelector('.ad-prev'), nx=bar.querySelector('.ad-next');
     if(pv) pv.onclick=function(){ go(idx-1); };
     if(nx) nx.onclick=function(){ go(idx+1); };
@@ -2309,27 +2428,19 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
   try{
     var card=document.querySelector('.hc-status'); if(!card) return;
     var btn=card.querySelector('.go'); if(!btn) return;
-    var dur=card.querySelectorAll('.foot .v')[2];
     var cfg=document.getElementById('cfgLine');
     var cfgText=document.getElementById('cfgText');
-    var running=false, t0=0, timer=null;
-    function tick(){
-      if(!running||!dur) return;
-      var s=Math.floor((Date.now()-t0)/1000);
-      dur.textContent = s<60 ? (s+'s') : (Math.floor(s/60)+'m '+(s%60<10?'0':'')+(s%60)+'s');
-    }
+    var running=false;
+    // 以前这里还把"运行时长"写进卡片底部三列（上次启动 / 插件版本 / 运行时长）。
+    // 那三个数在设计稿里是写死的假值，右边「上次运行」卡已经把真实数据摆出来了，所以整块删掉。
     btn.onclick=function(){
       running=!running;
       card.classList.toggle('running', running);
 
       if(running){
-        t0=Date.now();
-        if(dur) dur.textContent='0s';
-        timer=setInterval(tick, 1000);
         if(cfg){ cfg.classList.add('warn'); }
         if(cfgText) cfgText.textContent='运行中 · 改动需先停止再应用';
       } else {
-        clearInterval(timer);
         if(cfg){ cfg.classList.remove('warn'); }
         if(cfgText) cfgText.textContent='配置已应用 · 刚刚';
       }
@@ -2348,29 +2459,58 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     var fEl=document.getElementById('skinFile');
     var sEl=document.getElementById('skinSize');
     var bEl=document.getElementById('skinBox');
-    var pct=document.getElementById('zoomPct');
     var PAGES={
       // 主叠层就是 1920×1080 的画布：预览必须按这个尺寸装进去，
       // 写窄了（570×960）页面会按窄宽重排 + 底部裁掉
-      index: {src:'../web/index.html', w:1920, h:1080, file:'index.html',
-              obs:'1920 × 1080', url:'http://127.0.0.1:8770/', use:'全屏铺满画布'},
+      // 主叠层是「窄高」的：宽 = 卡片宽（586，含两侧 10px 留白），高 = 判定展开后的总高（≈890）。
+      // 卡片贴顶，开歌时判定面板往下撑开，所以源要比待机态高出一截。
+      // 宽 = 卡片宽（586，含两侧 10px）；高 = 对局满态实测 1074 + 余量 → 1090。
+      // 卡片贴顶，开歌时判定卡往下铺开，上面不动；待机时下面多出来的是透明区。
+      index: {src:'../web/index.html', w:586, h:1090, file:'index.html',
+              obs:'586 × 1090', url:'http://127.0.0.1:8770/', use:'宽=卡片宽，高=对局满态；贴右侧、贴顶'},
       chat:  {src:'../web/chat.html?nohint=1', w:452, h:210, file:'chat.html',
               obs:'452 × 210', url:'http://127.0.0.1:8770/chat.html', use:'贴画布右侧，最多同时 5 行'},
-      mobile:{src:'mobile.html', w:390, h:844, file:'mobile.html',
+      mobile:{src:'../web/mobile.html?m=3', w:390, h:844, file:'mobile.html',
               obs:'390 × 844', url:'http://127.0.0.1:8770/mobile.html', use:'手机扫码进，不进 OBS'}
     };
+    // OBS 要填哪个地址：插件在跑 → 127.0.0.1:8770（游戏内插件自带静态页）；
+    // 插件没跑（游戏没开）→ 换成启动器自己的端口 + /web/，这样不开游戏也能上墙。
+    var STAT = null;
+    function obsUrl(p){
+      var name = (p==='index') ? 'index.html' : (p==='chat' ? 'chat.html' : 'mobile.html');
+      var s = STAT || {};
+      if (s.plugin_up) return 'http://127.0.0.1:8770/' + (p==='index' ? '' : name);
+      if (s.port) return 'http://127.0.0.1:' + s.port + '/web/' + name;
+      return 'http://127.0.0.1:8770/' + (p==='index' ? '' : name);
+    }
+    function statFetch(){
+      return fetch('/api/status', { cache: 'no-store' })
+        .then(function(r){ return r.json(); })
+        .then(function(s){ STAT = s; if (urlIn) urlIn.value = obsUrl(cur); })
+        .catch(function(){});
+    }
+    statFetch();
+    setInterval(statFetch, 4000);
     var cur='index', st={k:1, x:0, y:0, fit:true};
     // 演示：主叠层预览是否用假对局（默认关，看真实状态）
     var skDemo = false;
     try { skDemo = localStorage.getItem('csk.skin.demo') === '1'; } catch(e0){}
     var skDemoBtn = document.getElementById('skDemoBtn');
-    if (skDemoBtn) {
+    function paintSkDemo(){
+      if (!skDemoBtn) return;
       skDemoBtn.classList.toggle('on', skDemo);
+      skDemoBtn.textContent = skDemo ? '演示中' : '演示';
+      skDemoBtn.title = skDemo
+        ? '当前是假对局预览（只影响这块预览，OBS 里永远读真实状态）'
+        : '用假对局预览；关掉就是真实状态（没歌时显示 WAITING FOR SELECT）';
+    }
+    paintSkDemo();
+    if (skDemoBtn) {
       skDemoBtn.addEventListener('click', function(){
         if (cur !== 'index') return;     // 只对主叠层（计分板）生效，弹幕栏/手机页不动
         skDemo = !skDemo;
         try { localStorage.setItem('csk.skin.demo', skDemo ? '1' : '0'); } catch(e1){}
-        skDemoBtn.classList.toggle('on', skDemo);
+        paintSkDemo();
         show('index');   // 只重载主叠层这一页
       });
     }
@@ -2378,7 +2518,6 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     function apply(){
       if(!fr) return;
       fr.style.transform='translate('+st.x+'px,'+st.y+'px) scale('+st.k+')';
-      if(pct) pct.textContent=Math.round(st.k*100)+'%';
     }
     // 量页面里真正的"内容块"（#stack），不是 1920×1080 的画布。
     // 计分板预览就是量内容再缩放的，所以那边一按「适应」就铺满——
@@ -2407,7 +2546,6 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
       st.y=-(c?c.y:0)*k + (bh-chh*k)/2;
       st.fit=true;
       apply();
-      if(pct) pct.title = bw + ' × ' + bh + (c ? ('  content ' + c.w + ' × ' + c.h) : '');
     }
     window.addEventListener('resize', function(){ if(st.fit) fit(); });
     // 布局是异步的：首次 fit 往往量到还没排完的尺寸（高度偏小 → 按高算 → 比例塌到 20% 出头）。
@@ -2425,16 +2563,19 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
       var d=PAGES[p]; if(!d) return;
       cur=p;
       if(tabs) [].slice.call(tabs.querySelectorAll('button')).forEach(function(b){
-        b.classList.toggle('on', b.dataset.page===p);
+        var hit = b.dataset.page===p;
+        b.classList.toggle('on', hit);
+        b.setAttribute('aria-selected', hit ? 'true' : 'false');
       });
       if(fr){
         fr.style.width=d.w+'px'; fr.style.height=d.h+'px';
         var extra = (p==='index' && skDemo) ? '&demo=1' : '';
-        var u=d.src + (d.src.indexOf('?')>=0?'&':'?') + 'skin=game' + extra + '&v=' + Date.now();
+        // 不加 &v=Date.now()：切页只是换 src，同地址浏览器不会重载；以前每次切页都整块重跑页面
+        var u=d.src + (d.src.indexOf('?')>=0?'&':'?') + 'skin=game' + extra;
         fr.dataset.src=u;
         fr.src=u;
       }
-      if(urlIn) urlIn.value=d.url;
+      if(urlIn) urlIn.value=obsUrl(p);
       if(fEl) fEl.textContent=d.file;
       if(sEl) sEl.textContent=d.obs;
       if(bEl) bEl.textContent=d.w+' × '+d.h;
@@ -2497,34 +2638,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         syncCtl();
       };
     });
-    /* 主题横向切换条 */
-    var list=document.getElementById('themeList');
-    var prev=document.getElementById('themePrev');
-    var next=document.getElementById('themeNext');
-    function railStep(){
-      var it=list?list.querySelector('.themeitem'):null;
-      if(!it) return 220;
-      return it.getBoundingClientRect().width + 8;
-    }
-    function syncRail(){
-      if(!list||!prev||!next) return;
-      prev.disabled = list.scrollLeft <= 2;
-      next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 2;
-    }
-    if(list){
-      if(prev) prev.onclick=function(){ list.scrollBy({left:-railStep(), behavior:'smooth'}); };
-      if(next) next.onclick=function(){ list.scrollBy({left: railStep(), behavior:'smooth'}); };
-      list.addEventListener('scroll', syncRail);
-      [].slice.call(list.querySelectorAll('.themeitem')).forEach(function(b){
-        b.onclick=function(){
-          if(b.dataset.theme==='__add') return;
-          [].slice.call(list.querySelectorAll('.themeitem')).forEach(function(x){
-            x.classList.toggle('on', x===b);
-          });
-        };
-      });
-      setTimeout(syncRail, 200);
-    }
+    /* 主题只有一套（Mate），没有左右切换：原来的 prev/next/railmore 全是空按钮，已删 */
 
     var op=document.getElementById('skinOpen');
     if(op) op.onclick=function(){
@@ -2811,18 +2925,45 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
            swJacket:'nojacket',swSongInfo:'nosong',swQueue:'noqueue',swDiffBar:'nodiffbar',
            swFastLate:'nofast',swScoreCard:'noscore',swJudgeCard:'nojudge'};
   var last='';
-  function calc(){
+  // 这段只负责「开关 → 预览参数」。演示/真实、lite 这些由 app.js 决定，
+  // 以前这里写死 '?demo=1&lite=1'，于是随便动一个开关预览就跳进演示模式。
+  var FLAGPAT=/^(no(combo|best|rank|badge|jacket|song|queue|diffbar|fast|score|judge))=1$/;
+  function calc(fr){
+    var raw=(fr && (fr.dataset.src || fr.getAttribute('src') || '')) || '../web/index.html';
+    var qi=raw.indexOf('?');
+    var path=qi<0?raw:raw.slice(0,qi);
+    var keep=[];
+    if(qi>=0) raw.slice(qi+1).split('&').forEach(function(kv){
+      if(!kv) return;
+      var k=kv.split('=')[0];
+      // demo/lite 由 app.js 管；scoremode/blank 由下面重新生成 ——
+      // 不剥掉的话下一轮 tick 会把它们当成"原有参数"再 push 一遍，地址越滚越长
+      if(FLAGPAT.test(kv) || k==='demo' || k==='lite' || k==='scoremode' || k==='blank') return;
+      keep.push(kv);
+    });
+    if(fr && fr.dataset.demo==='1') keep.push('demo=1');
     var q=[];
     for(var k in MAP){
       var el=document.getElementById(k);
       if(el && !el.classList.contains('on')) q.push(MAP[k]+'=1');
     }
-    return '../web/index.html?demo=1&lite=1' + (q.length ? '&'+q.join('&') : '');
+    // 计分方式：只有"极限 −"要带（累计 + 是叠层默认）
+    var segOn=document.querySelector('#scoreSeg button.on');
+    if(segOn && segOn.dataset.mode !== 'plus') q.push('scoremode='+segOn.dataset.mode);
+    // 采集开关（判定数 / 分数 / 连击…）关掉时对应叠层的 ?blank=
+    var bl=[];
+    var cols=document.querySelectorAll('#pg-board [data-collect]');
+    for(var ci=0;ci<cols.length;ci++){
+      if(!cols[ci].classList.contains('on') && cols[ci].dataset.collect) bl.push(cols[ci].dataset.collect);
+    }
+    if(bl.length) q.push('blank='+bl.join(','));
+    var all=keep.concat(q);
+    return path + (all.length ? '?'+all.join('&') : '');
   }
   function tick(){
     var fr=document.getElementById('pvframe');
     if(!fr) return false;
-    var u=calc();
+    var u=calc(fr);
     if(u!==last){
       last=u;
       fr.dataset.src=u;                       // 懒加载/切页恢复时用的就是它
@@ -2837,11 +2978,15 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     if(n<80) setTimeout(function(){ boot(n+1); }, 150);
   }
   boot(0);
+  window.__cskBoardSync = tick;   // 开关点了立刻同步一次（唯一写入方）
 })();
 </script>
 <script>
 /* ---------- 原型：把界面状态记在 localStorage，刷新后恢复 ---------- */
 (function(){
+  // 启动器里开关真值只认 ini：以前这里会把 localStorage 里的旧记忆盖回去，
+  // 打开瞬间显示"上次的样子"，要等 app.js 700/1800ms 再纠正一次（会闪）。
+  if(document.documentElement.classList.contains('app')) return;
   var KEY='csk-ui-state';
   function sec(el){ return el.closest('#pages > section'); }
   function keyOf(el){

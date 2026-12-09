@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace StreamKit.Launcher
@@ -16,7 +17,10 @@ namespace StreamKit.Launcher
             // 单实例：重复双击就把已有窗口叫到前面
             Log.T("process start");
             Paths.Init(options);
+            PluginConfigLink.Ensure();   // 插件配置目录固定成指向 data\plugin-cfg 的联接（自愈）
+            PluginInstall.EnsureWebSeeded();   // 解压即用：首次启动把包里的 web\ 铺到 data\web
             Log.T("paths ready");
+            Task.Run(() => { try { BackupStore.PruneAll(); } catch { } });   // 备份仓同一族只留 3 份
 
             // --multi：跳过单实例锁（自动化/自查要开第二个窗口时用）
             bool created = true;

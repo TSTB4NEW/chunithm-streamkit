@@ -821,6 +821,29 @@ namespace StreamKit.Launcher
             }
         }
 
+        /// <summary>标记「正在打的这首」：同曲目 + 同难度才算命中。
+        /// 同一首歌的不同难度是两条独立点歌，互不影响。</summary>
+        public void MarkPlaying(int songId, int diff)
+        {
+            lock (_lock)
+            {
+                foreach (var it in _items)
+                    it.Playing = songId > 0 && it.SongId == songId && it.Difficulty == diff;
+            }
+        }
+
+        /// <summary>打完了：把「同曲 + 同难度」那条从队列里删掉，别的难度不动。</summary>
+        public int RemovePlayed(int songId, int diff)
+        {
+            lock (_lock)
+            {
+                if (songId <= 0) return 0;
+                int n = _items.RemoveAll(x => x.SongId == songId && x.Difficulty == diff);
+                if (n > 0) SaveLocked();
+                return n;
+            }
+        }
+
         public int Clear()
         {
             lock (_lock)

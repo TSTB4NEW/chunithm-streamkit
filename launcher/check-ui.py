@@ -241,9 +241,13 @@ def main():
         print("")
         check_scene("C 关掉插件总闸", *run(exe, "c"), True, True)
     finally:
-        shutil.copy2(backup, INI)
-        os.remove(backup)
-        print("\n(ini 已还原)")
+        # 并行跑两份自检时，另一份可能已经把备份用掉了——别让还原步骤把自检打成异常
+        if os.path.isfile(backup):
+            shutil.copy2(backup, INI)
+            os.remove(backup)
+            print("\n(ini 已还原)")
+        else:
+            print("\n(备份已被另一份自检还原，跳过)")
 
     print("")
     print("%d passed, %d failed" % (passed, failed))

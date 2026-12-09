@@ -5,13 +5,18 @@
     <TargetFramework>net6.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>10</LangVersion>
+    <!-- 目标框架还是 net6（EOL），但运行时允许向上滚动到 8/9/10：
+         否则只装了 .NET 8/10 Desktop Runtime 的机器会直接启动失败（默认策略不跨大版本）。 -->
+    <RollForward>LatestMajor</RollForward>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>ChunithmStreamkit.Launcher</AssemblyName>
     <RootNamespace>StreamKit.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.2.0</Version>
-    <FileVersion>1.2.0.0</FileVersion>
+    <!-- 任务栏 / 资源管理器里的图标（多尺寸 ico，16px 是纯 M，256px 带 LIVE + 信号弧） -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>2.0.0</Version>
+    <FileVersion>2.0.0.0</FileVersion>
     <AssemblyTitle>Chunithm Streamkit</AssemblyTitle>
     <Product>Chunithm Streamkit</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -29,12 +34,11 @@
     <Content Include="..\design\*.css" Link="ui\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <!-- 启动器自己的外壳补丁（app.css / app.js / offline.html） -->
     <Content Include="ui-shell\**\*" Link="ui-shell\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <!-- 预览用的真页面：只带 html/json/webp/js，不带 demo 音频和 frames 素材（省 ~60MB） -->
-    <Content Include="..\web\*.html" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <!-- web\_*.json 是本地草稿（_tmp_gif.json 之类），不进发布包 -->
-    <Content Include="..\web\*.json" Exclude="..\web\_*.json" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <Content Include="..\web\*.webp" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <Content Include="..\web\*.js" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <!-- 预览用的真页面：整个 web\ 递归带上（字体、分数字贴图、小人 webp 都在子目录里），
+         但排除 demo 音频（37MB）和 _* 本地草稿。发布物自己就能铺出一份完整 data\web。 -->
+    <Content Include="..\web\**\*" Exclude="..\web\demo\**;..\web\_*;..\web\**\_*"
+             Link="web\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <!-- 发布包 plugin\：安装 · 更新插件 从这里取文件（web\ 用上面已经拷好的那份）。
          build_zig 产物可能不存在（没编过 C++），用 Condition 兜住，安装计划里会报「缺 asi」。 -->
     <Content Include="..\build_zig\chunithm_streamkit.asi" Link="plugin\chunithm_streamkit.asi" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\build_zig\chunithm_streamkit.asi')" />

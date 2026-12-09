@@ -76,7 +76,7 @@
   function postJson(url, body) {
     return fetch(url, {
       method: 'POST', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'X-CSK-Token': window.__CSK_TOKEN || '', 'Content-Type': 'application/json' },
       body: JSON.stringify(body || {})
     }).then(function (r) { return r.json(); });
   }
@@ -175,16 +175,19 @@
     window.post = function (msg) { try { console.log('[csk post]', msg); } catch (e) {} };
   }
 
-  function toastMessage(msg) {
+  function toastMessage(msg, kind) {
     var el = document.getElementById('appToast');
     if (!el) {
       el = document.createElement('div');
       el.id = 'appToast';
-      el.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);' +
+      el.style.cssText = 'position:fixed;left:50%;top:42px;transform:translateX(-50%);' +
         'background:#16161a;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;' +
-        'box-shadow:0 10px 30px -12px #0008;z-index:99;opacity:0;transition:opacity .18s';
+        'box-shadow:0 10px 30px -12px #0008;z-index:99;opacity:0;transition:opacity .18s;' +
+        'pointer-events:none;max-width:min(620px,86vw);text-align:center;white-space:normal';
       document.body.appendChild(el);
     }
+    // 和卡片同一套颜色语义：红=失败，琥珀=警告，黑=普通回执
+    el.style.background = kind === 'bad' ? '#8f1f1f' : (kind === 'warn' ? '#8a6a10' : '#16161a');
     el.textContent = msg;
     el.style.opacity = '1';
     clearTimeout(el._t);
@@ -221,18 +224,22 @@
     var run = (d && d.run) || {};
     var card = document.getElementById('cardLastRun');
     if (card) {
-      var big = card.querySelector('.big'), sub = card.querySelector('.sub'), tag = card.querySelector('.cap .r');
+      var big = card.querySelector('.big'), sub = card.querySelector('.sub');
       if (run.start) {
-        if (big) big.textContent = hmOf(run.start) + ' — ' + (run.end ? hmOf(run.end) : '进行中');
-        if (tag) tag.textContent = dayOf(run.start);
+        if (big) {
+          // 同一分钟内开始和结束会显示成「02:59 — 02:59」，只留一个
+          var t0 = hmOf(run.start), t1 = run.end ? hmOf(run.end) : '';
+          big.textContent = !t1 || t1 === t0 ? t0 : t0 + ' — ' + t1;
+        }
         var durSec = ((run.end || Date.now()) - run.start) / 1000;
         var line = '时长 ' + fmtDurShort(durSec);
-        if (run.ready_ms) line += ' · 到就绪 ' + (run.ready_ms / 1000).toFixed(1) + ' s';
+        // ready_ms 是启动器自己那一侧的计时，几十毫秒就"就绪"了，显示出来只有噪声（实测 9ms → "0.0 s"）。
+        // 只有真的等了半秒以上才写出来。
+        if (run.ready_ms && run.ready_ms >= 500) line += ' · 到就绪 ' + (run.ready_ms / 1000).toFixed(1) + ' s';
         if (sub) sub.textContent = line;
       } else {
         if (big) big.textContent = '暂无记录';
         if (sub) sub.textContent = '启动一次游戏后这里会有数据';
-        if (tag) tag.textContent = '—';
       }
     }
 
@@ -241,8 +248,6 @@
       var mb = (d && d.mem_mb) | 0, peak = (d && d.mem_peak_mb) | 0;
       var bigM = memCard.querySelector('.big');
       if (bigM) bigM.innerHTML = (mb ? mb : '—') + ' <small>MB</small>';
-      var tagM = memCard.querySelector('.cap .r');
-      if (tagM) tagM.textContent = peak ? ('峰值 ' + peak + ' MB') : '峰值 —';
       var bar = memCard.querySelector('.bar i');
       if (bar) bar.style.width = (mb && peak ? Math.min(100, Math.round(mb * 100 / peak)) : 0) + '%';
     }
@@ -250,18 +255,44 @@
     // 配置已应用 / 曲库上次扫描：用文件 mtime，不写死
     var cfgText = document.getElementById('cfgText');
     if (cfgText && d && d.ini_mtime) cfgText.textContent = '配置已应用 · ' + hmOf(d.ini_mtime);
-    var adDesc = document.querySelector('#adBar .ad-d');
-    if (adDesc && d && d.best_mtime) {
-      adDesc.textContent = '曲库上次扫描 ' + dayOf(d.best_mtime) + ' ' + hmOf(d.best_mtime) +
-        '。要重拉曲库走「游戏设置 → 安装 · 更新插件」，不用重启游戏。';
+    // 版本对账：启动器 / 插件（运行中）/ 发布包里的插件；对不上出红条，点一下直接更新
+    var vL = document.getElementById('verLauncher');
+    if (vL) {
+      vL.textContent = d.launcher_version || d.version || '—';
+      var vP = document.getElementById('verPlugin');
+      var vE = document.getElementById('verExpected');
+      if (vP) vP.textContent = d.plugin_version || (d.plugin_up ? '—' : '未运行');
+      if (vE) vE.textContent = d.plugin_expected || '未随包';
+      var bad = document.getElementById('verBad');
+      if (bad) {
+        bad.hidden = !d.version_mismatch;
+        if (d.version_mismatch && !bad.dataset.csk) {
+          bad.dataset.csk = '1';
+          bad.onclick = function () {
+            bad.textContent = '正在更新…';
+            postJson('/api/plugin/install', { force: true }).then(function (r) {
+              bad.textContent = r && r.ok ? '已更新 · 重开游戏后生效' : ('更新失败：' + ((r && r.error) || '未知'));
+              loadPluginConfig(); refreshDoctor();
+              setTimeout(function () { bad.hidden = true; }, 4000);
+            }).catch(function () { bad.textContent = '更新失败 · 看日志'; });
+          };
+        }
+      }
     }
 
-    var foot = document.querySelectorAll('.hc-status .foot .v');
-    if (foot && foot.length >= 3) {
-      foot[0].textContent = run.start ? (dayOf(run.start) + ' ' + hmOf(run.start)) : '—';
-      var s = run.start ? Math.floor(((run.end || Date.now()) - run.start) / 1000) : 0;
-      foot[2].textContent = s ? fmtDur(s) : '—';
+    // 轮播第二张（data-k="lib"）才是曲库卡；第一张是 paintDoctor 写的插件现状，别互相覆盖。
+    // 时间必须取 music_db.tsv 的 mtime —— best.json 是成绩数据（可能是几个月前），
+    // 以前拿它当"曲库上次扫描"，卡片上就显示成一个旧的日期。
+    LAST_STATUS = d || null;
+    var adDesc = document.querySelector('#adBar .ad-slide[data-k="lib"] .ad-d');
+    if (adDesc && d) {
+      adDesc.textContent = d.music_db_mtime
+        ? ('曲库更新 ' + dayOf(d.music_db_mtime) + ' ' + hmOf(d.music_db_mtime) +
+           '；重拉走「游戏设置 → 安装 · 更新插件」。')
+        : '还没拉过曲库；「游戏设置 → 安装 · 更新插件」里可以重建。';
     }
+
+    // 卡片底部那三列（上次启动 / 插件版本 / 运行时长）已经删了，这里不再写
   }
 
   /* ---------------- 计分板「叠层预览」：按页面真实尺寸做 contain 适配 ----------------
@@ -344,6 +375,65 @@
     try { bf.contentWindow.scrollTo(0, 0); } catch (e) {}
   }
 
+  /* 布局就绪后跑一次：立即 → 下一帧 → 120ms 兜底。
+     以前到处是 400/450/700/1800 的魔法延时，同类"第一次打开不对"反复从这里冒出来。 */
+  function afterLayout(fn) {
+    if (typeof fn !== 'function') return;
+    try { fn(); } catch (e) {}
+    if (window.requestAnimationFrame) requestAnimationFrame(function () { try { fn(); } catch (e) {} });
+    setTimeout(function () { try { fn(); } catch (e) {} }, 120);
+  }
+
+  /// 每个 init 单独兜异常。以前是平铺调用：一个抛错，后面所有初始化都不执行，
+  /// 表现成"某块界面不更新"而且日志里什么都没有（今天那个 var 提升 bug 就是这么藏住的）。
+  function safeInit(name, fn) {
+    try { if (typeof fn === 'function') fn(); }
+    catch (e) {
+      try { Log2('init ' + name + ' failed: ' + (e && e.message)); } catch (e2) {}
+      try { post({ cmd: 'log', msg: 'INIT FAIL ' + name + ': ' + (e && e.message) }); } catch (e3) {}
+    }
+  }
+
+  /// 离开某页就把它的预览挂起（about:blank），回来再装回去。
+  /// 计分板 / 直播页的预览切走后仍在跑 logoIdle、跑马灯，白烧 CPU。
+  function wirePreviewSuspend() {
+    if (typeof window.gotoPage !== 'function' || window.gotoPage.__cskSuspend) return;
+    var orig = window.gotoPage;
+    var map = [
+      { page: 3, sel: '#pvframe' },
+      { page: 4, sel: '#pvwChat iframe' },
+      { page: 4, sel: '#pg-live .qprev iframe' },
+      { page: 5, sel: '#pvwMascot iframe' }
+    ];
+    var wrapped = function (i) {
+      orig.apply(this, arguments);
+      var page = +i;
+      map.forEach(function (m) {
+        var el = document.querySelector(m.sel);
+        if (!el) return;
+        if (page === m.page) {
+          var want = el.dataset.cskSuspended;
+          if (want) {
+            el.dataset.cskSuspended = '';
+            el.setAttribute('src', want);
+          }
+          // 小人页：框在隐藏时量不到宽度，回到这页要重新按框宽铺一次
+          if (m.sel.indexOf('pvwMascot') >= 0 && window.__cskMascotSync) {
+            setTimeout(function () { window.__cskMascotSync(); }, 0);
+          }
+        } else {
+          var cur = el.getAttribute('src');
+          if (cur && cur !== 'about:blank') {
+            el.dataset.cskSuspended = cur;
+            el.setAttribute('src', 'about:blank');
+          }
+        }
+      });
+    };
+    wrapped.__cskSuspend = 1;
+    window.gotoPage = wrapped;
+  }
+
   var lastQueueEnabled = null;
 
   function fixQueueFrame() {
@@ -361,6 +451,8 @@
       launchState.stale = running && (!d.amdaemon_running || (d.mem_mb > 0 && d.mem_mb < 300));
       if (running !== launchState.running) {
         try { post({ cmd: 'log', msg: 'status: game_running ' + launchState.running + ' -> ' + running }); } catch (e) {}
+        // 一局结束（true -> false）就把成绩表刷新一遍，省得用户以为没记上
+        if (!running && typeof refreshScoreData === 'function') refreshScoreData();
         launchState.running = running;
         if (running && !launchState.startedAt) launchState.startedAt = Date.now();
         if (running) {
@@ -433,11 +525,15 @@
         }
       }
 
+      // 弹幕提示只有「直播」页看得见：别的页不再每 4 秒白拉一次 /api/state
+      var liveOn = (function () {
+        var s = document.getElementById('pg-live');
+        return !!(s && s.classList.contains('on'));
+      })();
       if (d.plugin_up) {
-        getJson('/api/state').then(function (st) { updateChatHint(st); }).catch(function () {});
+        if (liveOn) getJson('/api/state').then(function (st) { updateChatHint(st); }).catch(function () {});
         mountQueue('live');
         getJson('/api/chat/status').then(updatePlatformChip).catch(function () {});
-        mountQueue('live');
       } else {
         updateChatHint({ ok: false });
         updatePlatformChip(null);
@@ -451,6 +547,7 @@
       bindDmCard();
       bindSongLimit();
       addPreviewRefresh(document.getElementById('pvwChat'), 'chat');
+      addPreviewRefresh(document.getElementById('pvwMascot'), 'mascot');
       addPreviewRefresh(document.querySelector('#pg-live .qprev'), 'queue');
       wireGameDirCard();
       bindLiveSim();
@@ -537,6 +634,7 @@
       if (!pf.__cskPfOnce) {
         pf.__cskPfOnce = true;
         pf.dataset.src = wantPf;
+        pf.dataset.demo = boardDemo ? '1' : '0';
         pf.setAttribute('src', wantPf);
       }
     }
@@ -553,6 +651,9 @@
       // 皮肤页的 1:1 预览由它自己的脚本管（主题/缩放/换页），不插手
       if (f.closest && f.closest('.bigprev')) continue;
       if (f.id === 'pvframe') continue;   // 上面已单独处理（按 online/offline 切换，不再每轮重设）
+      // 小人预览自己有一套（syncMascot 用启动器的 /web/…），别被这里按插件端口 8770 重写，
+      // 否则插件没跑时预览直接 404 白屏
+      if (f.closest && f.closest('#pvwMascot')) continue;
 
       var src = f.getAttribute('src') || '';
       if (!src || src === 'about:blank' || src === 'about:blank#') src = f.dataset.src || '';
@@ -576,6 +677,13 @@
         // 地址没变就别碰 src：同值 setAttribute 在浏览器里仍然会重新加载
         next = chatPreviewSrc();
         if (f.getAttribute('src') !== next) f.setAttribute('src', next);
+        continue;
+      }
+      // 手机页预览：固定用启动器自己发的 /web/mobile.html（插件那份 + WebView 缓存
+      // 会让预览停在旧版），加 ?m= 版本号破缓存
+      if (name === 'mobile') {
+        var msrc = '../web/mobile.html?m=3';
+        if (f.getAttribute('src') !== msrc) f.setAttribute('src', msrc);
         continue;
       }
       if (lastPluginUp !== true && isLiveUrl) {
@@ -693,6 +801,13 @@
     return 'str';
   }
 
+  /// 值级状态色：绿=当前/正常，琥珀=有差异/待处理，红=失败，灰=未配置
+  function stCls(el, cls) {
+    if (!el) return;
+    el.classList.remove('st-ok', 'st-warn', 'st-bad', 'st-dim');
+    if (cls) el.classList.add(cls);
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -700,119 +815,261 @@
   }
 
   function buildPluginPage(cfg) {
-    var sec = document.getElementById('pg-plugin');
-    if (!sec) return;
-    // ini 参数卡由这里重建，只能动 #iniCols，别把同页的档案/备份/日志卡一起洗掉
-    var host = document.getElementById('iniCols') || sec;
+    // 参数 / 档案 / 备份都收进「插件 ini」这张卡：页面只留摘要行，编辑进弹窗
+    var pb = document.getElementById('pgProfOpen');
+    if (pb && !pb.dataset.csk) { pb.dataset.csk = '1'; pb.addEventListener('click', openProfilesModal); }
+    var bk = document.getElementById('pgBakOpen');
+    if (bk && !bk.dataset.csk) { bk.dataset.csk = '1'; bk.addEventListener('click', openBackupsModal); }
+    paintProfileSummary();
+    paintBackupSummary(cfg);
+
+    var sum = document.getElementById('pgSumV');
+    if (!sum) return;
     if (!cfg || cfg.need_init) {
-      host.innerHTML = '<div class="card"><div class="card-h">插件设置</div>' +
-        '<div class="warnline">' + esc((cfg && cfg.hint) || '还没找到插件配置') + '</div>' +
-        '<div class="hint" style="margin-top:8px">期望位置：' + esc((cfg && cfg.expect) || '') + '</div></div>';
+      sum.textContent = (cfg && cfg.hint) || '还没找到插件配置';
+      stCls(sum, 'st-bad');
       return;
     }
+    var v = cfg.values || {};
+    var parts = [];
+    if (v['server.port']) parts.push('端口 ' + v['server.port']);
+    if (v['danmaku.platform']) parts.push('弹幕 ' + v['danmaku.platform']);
+    if (v['songrequest.max']) parts.push('点歌 ' + v['songrequest.max']);
+    if (v['general.log_level'] != null) parts.push('日志 ' + v['general.log_level']);
+    sum.textContent = parts.join(' · ') || '已加载';
+    stCls(sum, 'st-ok');
+    var btn = document.getElementById('pgOpen');
+    if (btn && !btn.dataset.csk) {
+      btn.dataset.csk = '1';
+      btn.addEventListener('click', openParamsModal);
+    }
+  }
 
-    var byName = {};
-    (cfg.sections || []).forEach(function (s) { byName[s.name] = s; });
+  /* ini 参数弹窗：左栏段 / 右栏键值。改的是草稿，点「写入 ini」才落盘。 */
+  function openParamsModal() {
+    var cfg = PLUGIN_CFG;
+    if (!cfg || cfg.need_init) { toastMessage('还没找到插件配置'); return; }
+    var old = document.getElementById('cskParams');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
 
-    var cols = [[], []];
-    var shown = 0, hidden = 0;
-    SEC_ORDER.forEach(function (name) {
-      var s = byName[name];
-      if (!s) return;
-      var rows = [];
-      (s.keys || []).forEach(function (k) {
-        var full = name + '.' + k.key;
-        var hint = KEY_HINT[full] || k.comment || '';
-        rows.push('<div class="prow" data-key="' + esc(full) + '"><span class="k" title="' + esc(full) + '">' +
-          esc(full) + '</span>' +
-          '<input value="' + esc(k.value) + '" title="' + esc(full) + '" data-sec="' + esc(name) +
-          '" data-k="' + esc(k.key) + '">' +
-          '<span class="t">' + typeOf(k.value, full) + '</span>' +
-          '<span class="d" title="' + esc(hint) + '">' + esc(hint) + '</span></div>');
-        shown++;
-      });
-      if (!rows.length) return;
-      cols[cols.length === 1 || cols[0].length <= cols[1].length ? 0 : 1].push(
-        '<div class="pgh">' + esc(SEC_LABEL[name] || name) + ' · [' + esc(name) + ']</div>' + rows.join(''));
+    var sections = cfg.sections || [];
+    var order = SEC_ORDER.filter(function (n) {
+      return sections.some(function (s) { return s.name === n; });
     });
+    if (!order.length) { toastMessage('这份 ini 里没有可编辑的段'); return; }
 
-    Object.keys(byName).forEach(function (n) {
-      if (SEC_ORDER.indexOf(n) < 0) hidden += byName[n].keys.length;
-    });
+    var original = cfg.values || {};
+    var draft = {};
+    var curSec = order[0];
+    var query = '';
 
-    var html = '<div class="cols">' + cols.map(function (c, i) {
-      return '<div class="card"><div class="card-h">' + (i === 0 ? '参数' : '更多参数') + '</div>' +
-        '<div class="prow" style="border:0;padding-bottom:6px"><span class="k">搜索</span>' +
-        '<input id="pgSearch' + i + '" placeholder="过滤：port / room / twitch …"></div>' + c.join('') +
-        (i === 1 ? '<div class="pdiv" style="margin:14px 0 10px"></div><div class="row">' +
-          '<button class="pri sm" id="pgSave">写入 ini</button>' +
-          '<button class="sm" id="pgRestore" title="用 ini.bak（最近一次自动备份）覆盖当前 ini">还原 ini.bak</button>' +
-          '<button class="sm ghost" id="pgExport">导出 ini</button></div>' +
-          '<div class="hint" id="pgMsg" style="margin-top:8px">' + esc(cfg.path) + '</div>' : '') +
+    var wrap = document.createElement('div');
+    wrap.id = 'cskParams';
+    wrap.className = 'csk-consent pmm';
+    wrap.innerHTML =
+      '<div class="cc-card pmm-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h"><span>插件参数</span><span class="pmm-file" id="pmmFile"></span>' +
+          '<button class="pmm-x" data-pm="close" title="关闭">×</button></div>' +
+        '<div class="pmm-body">' +
+          '<div class="pmm-rail" id="pmmRail"></div>' +
+          '<div class="pmm-main">' +
+            '<div class="pmm-head">' +
+              '<div class="t" id="pmmTitle"></div>' +
+              '<input class="pmm-search" id="pmmSearch" placeholder="搜索：port / room / twitch …">' +
+            '</div>' +
+            '<div class="pmm-fields" id="pmmFields"></div>' +
+            '<div class="pmm-actions">' +
+              '<span class="pmm-hint" id="pmmHint"></span>' +
+              '<span class="grow"></span>' +
+              '<button class="sm ghost" data-pm="export">导出 ini</button>' +
+              '<button class="pmm-apply" data-pm="write" disabled>写入 ini</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="pmm-log" id="pmmLog"></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    var rail = document.getElementById('pmmRail');
+    var fields = document.getElementById('pmmFields');
+    var title = document.getElementById('pmmTitle');
+    var hint = document.getElementById('pmmHint');
+    var search = document.getElementById('pmmSearch');
+    var writeBtn = wrap.querySelector('[data-pm="write"]');
+    var fileEl = document.getElementById('pmmFile');
+    var logEl = document.getElementById('pmmLog');
+    fileEl.textContent = cfg.path || '';
+
+    function keysOf(n) {
+      var s = sections.filter(function (x) { return x.name === n; })[0];
+      return s ? (s.keys || []) : [];
+    }
+    function origOf(sec, key) {
+      var full = sec + '.' + key;
+      if (original[full] != null) return original[full];
+      var k = keysOf(sec).filter(function (x) { return x.key === key; })[0];
+      return k && k.value != null ? k.value : '';
+    }
+    function valOf(sec, key) {
+      var full = sec + '.' + key;
+      if (Object.prototype.hasOwnProperty.call(draft, full)) return draft[full];
+      return origOf(sec, key);
+    }
+    function isDirty(sec, key) { return Object.prototype.hasOwnProperty.call(draft, sec + '.' + key); }
+    function totalChanges() { return Object.keys(draft).length; }
+    function secChanges(n) {
+      return Object.keys(draft).filter(function (k) { return k.indexOf(n + '.') === 0; }).length;
+    }
+
+    function renderRail() {
+      rail.innerHTML = order.map(function (n) {
+        var c = secChanges(n);
+        return '<div class="pmm-sec' + (n === curSec && !query ? ' on' : '') + '" data-pm-sec="' + esc(n) + '">' +
+          '<span class="n">' + esc(SEC_LABEL[n] || n) + '</span>' +
+          '<span class="c">' + keysOf(n).length + '</span>' +
+          (c ? '<span class="dot"></span>' : '') +
         '</div>';
-    }).join('') + '</div>' +
-      (hidden ? '<div class="card tight"><div class="hint">另有 ' + hidden +
-        ' 项采集参数（[mate-2.50] 段）属逆向调参，不出现在这里；要改直接编辑 ini。</div></div>' : '');
+      }).join('');
+    }
 
-    host.innerHTML = html;
+    function rowHtml(sec, k, showSec) {
+      var full = sec + '.' + k.key;
+      var h = KEY_HINT[full] || k.comment || '';
+      var v = valOf(sec, k.key);
+      return '<div class="pmm-row' + (isDirty(sec, k.key) ? ' dirty' : '') + '" data-full="' + esc(full) + '">' +
+        '<div class="k" title="' + esc(full) + '">' + esc(k.key) +
+          (showSec ? '<span class="s">' + esc(sec) + '</span>' : '') + '</div>' +
+        '<input class="sb-in" data-sec="' + esc(sec) + '" data-k="' + esc(k.key) + '" value="' + esc(v) + '">' +
+        '<span class="t">' + typeOf(v, full) + '</span>' +
+        '<span class="d" title="' + esc(h) + '">' + esc(h) + '</span>' +
+      '</div>';
+    }
 
-    // 脏标记
-    sec.querySelectorAll('input[data-sec]').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        var row = inp.closest('.prow');
-        if (row) row.classList.add('dirty');
-      });
-      inp.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') savePlugin();
-      });
+    function renderFields() {
+      if (query) {
+        var q = query.toLowerCase(), rows = [];
+        order.forEach(function (n) {
+          keysOf(n).forEach(function (k) {
+            if ((n + '.' + k.key).toLowerCase().indexOf(q) < 0) return;
+            rows.push(rowHtml(n, k, true));
+          });
+        });
+        title.textContent = '搜索「' + query + '」· ' + rows.length + ' 项';
+        fields.innerHTML = rows.length ? rows.join('') : '<div class="pmm-empty">没有匹配的键</div>';
+        return;
+      }
+      title.textContent = (SEC_LABEL[curSec] || curSec) + ' · [' + curSec + ']';
+      var keys = keysOf(curSec);
+      fields.innerHTML = keys.length
+        ? keys.map(function (k) { return rowHtml(curSec, k); }).join('')
+        : '<div class="pmm-empty">这一段没有键</div>';
+    }
+
+    function renderActions() {
+      var n = totalChanges();
+      writeBtn.disabled = !n;
+      hint.textContent = n ? (n + ' 项改动还没写入') : '改完点右边「写入 ini」';
+    }
+
+    function renderAll() {
+      renderRail(); renderFields(); renderActions();
+      // 不在界面里的段（采集偏移那类）说清楚在哪儿改，别让人以为参数只有这些
+      var editable = 0;
+      order.forEach(function (n) { editable += keysOf(n).length; });
+      var hiddenSecs = sections.filter(function (s) { return order.indexOf(s.name) < 0; })
+        .map(function (s) { return s.name; });
+      var hiddenKeys = sections.filter(function (s) { return order.indexOf(s.name) < 0; })
+        .reduce(function (a, s) { return a + (s.keys || []).length; }, 0);
+      logEl.textContent = order.length + ' 段 · ' + editable + ' 项可改' +
+        (hiddenKeys ? (' · 另有 ' + hiddenKeys + ' 项（' + hiddenSecs.join('、') + '）属逆向调参，直接编辑 ini') : '') +
+        ' · ' + (cfg.path || '');
+    }
+
+    wrap.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t === search) { query = (t.value || '').trim(); renderRail(); renderFields(); return; }
+      if (!t.getAttribute || t.getAttribute('data-k') == null) return;
+      var sec = t.getAttribute('data-sec'), key = t.getAttribute('data-k'), full = sec + '.' + key;
+      if (String(t.value) === String(origOf(sec, key))) delete draft[full];
+      else draft[full] = t.value;
+      var row = t.closest('.pmm-row');
+      if (row) row.classList.toggle('dirty', Object.prototype.hasOwnProperty.call(draft, full));
+      renderRail(); renderActions();
     });
 
-    // 过滤
-    ['pgSearch0', 'pgSearch1'].forEach(function (id) {
-      var box = document.getElementById(id);
-      if (!box) return;
-      box.addEventListener('input', function () {
-        var q = box.value.trim().toLowerCase();
-        sec.querySelectorAll('.prow[data-key]').forEach(function (row) {
-          row.hidden = !!q && row.dataset.key.toLowerCase().indexOf(q) < 0;
+    wrap.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t === wrap) { close(); return; }
+      var secEl = t.closest ? t.closest('[data-pm-sec]') : null;
+      if (secEl) {
+        curSec = secEl.getAttribute('data-pm-sec');
+        query = ''; search.value = '';
+        renderAll();
+        return;
+      }
+      var b = t.closest ? t.closest('[data-pm]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-pm');
+      if (act === 'close') { close(); return; }
+      if (act === 'export') { exportIni(cfg); return; }
+      if (act === 'write') { askWrite(); return; }
+    });
+
+    function askWrite() {
+      var n = totalChanges();
+      if (!n) return;
+      var changes = {};
+      Object.keys(draft).forEach(function (k) { changes[k] = draft[k]; });
+      var items = Object.keys(changes).map(function (key) {
+        var ov = original[key];
+        return { key: key, from: ov == null ? '' : String(ov), to: String(changes[key]) };
+      });
+      cskConfirm({
+        title: '写入 chunithm_streamkit.ini',
+        okLabel: '写入文件',
+        cancelLabel: '先不动',
+        sections: [
+          { t: '会改哪个文件', html: '<code>' + esc(cfg.path || '') + '</code>' },
+          { t: '改动 ' + items.length + ' 项', html: items.map(function (it) {
+              return '<div class="dvrow"><code>' + esc(it.key) + '</code>' +
+                '<span class="from">' + esc(it.from === '' ? '(空)' : it.from) + '</span>' +
+                '<span class="arrow">→</span>' +
+                '<span class="to">' + esc(it.to === '' ? '(空)' : it.to) + '</span></div>';
+            }).join('') },
+          { t: '什么时候生效', html: '重启游戏之后。写前会留一份 <code>.bak-时间戳</code>。', box: true }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/plugin/config', { changes: changes }).then(function (d) {
+          if (!d || !d.ok) { toastMessage((d && d.error) || '写入失败', 'bad'); return; }
+          toastMessage('已写入 ini（' + (d.applied || []).length + ' 项）· 重开游戏生效');
+          close(true);
+          loadPluginConfig();
         });
       });
-    });
+    }
 
-    var saveBtn = document.getElementById('pgSave');
-    if (saveBtn) saveBtn.onclick = savePlugin;
-    var restBtn = document.getElementById('pgRestore');
-    if (restBtn) restBtn.onclick = function () {
-      if (!window.confirm('用 ini.bak 覆盖当前配置？')) return;
-      postJson('/api/plugin/config', { restore: true }).then(function (d) {
-        toastMessage(d && d.ok ? '已从备份还原，重开游戏生效' : ((d && d.error) || '还原失败'));
-        loadPluginConfig();
-      });
-    };
-    var expBtn = document.getElementById('pgExport');
-    if (expBtn) expBtn.onclick = function () { exportIni(cfg); };
-    sec.querySelectorAll('.prow.dirty').forEach(function (r) { r.classList.remove('dirty'); });
-  }
+    function close(force) {
+      var done = function () {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        document.removeEventListener('keydown', onKey, true);
+      };
+      if (force || !totalChanges()) { done(); return; }
+      cskConfirm({
+        title: '还有没写入的改动',
+        okLabel: '丢掉并关闭',
+        cancelLabel: '回去继续',
+        sections: [{ t: '会丢什么', html: totalChanges() + ' 项改动没有写进 ini，关掉就没了。' }]
+      }).then(function (go) { if (go) done(); });
+    }
 
-  function savePlugin() {
-    var sec = document.getElementById('pg-plugin');
-    if (!sec) return;
-    var changes = {};
-    var n = 0;
-    sec.querySelectorAll('.prow.dirty input[data-sec]').forEach(function (inp) {
-      changes[inp.dataset.sec + '.' + inp.dataset.k] = inp.value;
-      n++;
-    });
-    if (!n) { toastMessage('没有改动'); return; }
-    postJson('/api/plugin/config', { changes: changes }).then(function (d) {
-      if (!d || !d.ok) { toastMessage((d && d.error) || '写入失败'); return; }
-      sec.querySelectorAll('.prow.dirty').forEach(function (r) { r.classList.remove('dirty'); });
-      var added = (d.added || []).length;
-      toastMessage('已写入 ini（' + (d.applied || []).length + ' 项' +
-        (added ? '，新增 ' + added + ' 项' : '') + '）· 重开游戏生效');
-      loadPluginConfig();
-    });
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); close(); } }
+    document.addEventListener('keydown', onKey, true);
+
+    renderAll();
+    search.focus();
   }
+  window.cskParamsOpen = function () { openParamsModal(); };   // 自检/--js 用
 
   function exportIni(cfg) {
     var lines = [];
@@ -1131,10 +1388,11 @@
     if (w < 60) return;
     // 缩放比例跟点歌卡一致：两张预览卡在 OBS 里是同一个场景，
     // 比例不一样会显得"弹幕卡特别大"。QSCALE 由 fitQueueEmbed() 先算好。
-    var base = (typeof QSCALE === 'number' && QSCALE > 0.05) ? QSCALE : (w / 452);
-    var key = w + 'x' + h + 'x' + base.toFixed(3);
-    if (box.__key === key) return;      // 尺寸没变就不重排
-    box.__key = key;
+    // 每张预览按「自己的框宽」铺满：弹幕栏画布 452 宽、点歌卡 532 宽。
+    // 以前共用 QSCALE（按 532 算），弹幕栏只占框的三分之二，右边一大片空棋盘格。
+    var base = (w - 20) / 452;
+    // 不缓存"尺寸没变就跳过"：设计稿那段残留脚本会改内联 width，跳过一次就再也纠不回来
+    box.__baseScale = base;
     // 画布高度和点歌卡对齐（都是 300），这样两边缩放到同一比例时看着一样高。
     // 以前是按容器高度反推，结果 CHAT 被拉成竖长条，右边的 QUEUE 是横卡，一眼就不同。
     var W = 452, H = 236;   // 5 行 × 32px + banner 52 + 内边距
@@ -1143,9 +1401,76 @@
     fr.style.height = H + 'px';
     fr.style.transform = '';
     fr.style.left = '0';
+    // 和点歌卡一样：靠框的上下内边距把画布居中（框高固定，zoom 不参与计算）
     fr.style.top = '0';
+    // clientHeight 含 padding、等于写死的 264；getComputedStyle().height 给的是内容高，算出来会偏
+    var boxHc = box.clientHeight || h;
+    var padC = Math.max(4, Math.round((boxHc - H * s) / 2));
+    box.style.setProperty('padding', padC + 'px 10px', 'important');
     fr.style.zoom = s;
   }
+
+  /* ---------------- 小人页预览：嵌真页面，控件和皮肤页那套一样 ----------------
+     以前这里是一个 sprite 缩略图（只显示第一帧、下半截被裁），没有缩放/拖动。
+     现在直接嵌 /web/mascot.html（和 OBS 里同一个页面），再套 makePannable：
+     适应 / 1:1 / ✥拖动 / 复制 / 刷新 全都有，画布按框宽铺满并居中。 */
+  var MASCOT = { skin: 'act01', w: 480, h: 480, scale: 0.4 };
+  var MASCOT_SCALE = 1;
+
+  function mascotSrc() {
+    // 设计稿给了完整地址就照它的（含 loopBeats / offset / speed 这些参数），
+    // 这样预览和「复制 OBS 源地址」永远是同一个 URL。
+    try {
+      if (typeof window.__cskMascotSrc === 'function') {
+        var s = window.__cskMascotSrc();
+        if (s) return s;
+      }
+    } catch (e) {}
+    return '/web/mascot.html?skin=' + encodeURIComponent(MASCOT.skin) + '&scale=' + MASCOT.scale;
+  }
+
+  function fitMascot() {
+    var box = document.getElementById('pvwMascot');
+    if (!box) return;
+    var fr = box.querySelector('iframe');
+    if (!fr) return;
+    var w = box.clientWidth - 20;
+    if (w < 50) return;                     // 页面还没显示
+    var CW = Math.max(24, Math.round(MASCOT.w * MASCOT.scale));
+    var CH = Math.max(24, Math.round(MASCOT.h * MASCOT.scale));
+    var innerH = box.clientHeight - 20;
+    // contain：宽高都装得下，别再按宽度硬撑把下半截顶出框
+    var s = Math.min(w / CW, innerH / CH);
+    MASCOT_SCALE = s;
+    fr.style.width = CW + 'px';
+    fr.style.height = CH + 'px';
+    fr.style.zoom = s;
+    fr.style.left = Math.max(0, Math.round((w - CW * s) / 2)) + 'px';
+    fr.style.top = Math.max(0, Math.round((innerH - CH * s) / 2)) + 'px';
+    var pad = Math.max(4, Math.round((box.clientHeight - CH * s) / 2));
+    box.style.setProperty('padding', pad + 'px 10px', 'important');
+    if (box.__refreshPan) box.__refreshPan();
+  }
+
+  function syncMascot(force) {
+    var m = window.__cskMascot || {};
+    if (m.skin) MASCOT.skin = m.skin;
+    if (m.w) MASCOT.w = m.w;
+    if (m.h) MASCOT.h = m.h;
+    if (m.scale) MASCOT.scale = m.scale;
+    var box = document.getElementById('pvwMascot');
+    if (!box) return;
+    var fr = box.querySelector('iframe');
+    if (!fr) return;
+    var want = mascotSrc();
+    if (force || fr.getAttribute('src') !== want) {
+      fr.dataset.cskSuspended = '';
+      fr.setAttribute('src', want);
+    }
+    fitMascot();
+  }
+  window.__cskMascotSync = function () { syncMascot(false); };
+  window.__cskMascotReload = function () { syncMascot(true); };
 
   function previewQuery(target, sep) {
     var parts = [];
@@ -1163,12 +1488,12 @@
   }
   function applyPreviewFlags() {
     var fr = document.querySelector('#pvwChat iframe');
-    if (fr) {
+    if (fr && !fr.dataset.cskSuspended) {
       var next = chatPreviewSrc();
       if (fr.getAttribute('src') !== next) fr.setAttribute('src', next);
     }
     var q = document.querySelector('#pg-live .qprev iframe');
-    if (q && queueMode) {
+    if (q && queueMode && !q.dataset.cskSuspended) {
       var qsrc = queueSrc(queueMode);
       if (q.getAttribute('src') !== qsrc) q.setAttribute('src', qsrc);
     }
@@ -1280,7 +1605,8 @@
   function addPreviewRefresh(box, kind) {
     if (!box) return;
     // pvbar 是挂在卡片标题行里的，不在预览框内部
-    var bar = (box.closest('.card') || box).querySelector('.pvbar');
+    // 小人页那块预览不在 .card 里（.side > .cap > .pvbar），所以再退一层找父节点
+    var bar = (box.closest('.card') || box.parentElement || box).querySelector('.pvbar');
     if (!bar || bar.querySelector('[data-z="reload"]')) return;
     var btn = document.createElement('button');
     btn.dataset.z = 'reload';
@@ -1305,18 +1631,11 @@
   function wireGameDirCard() {
     if (gameDirWired) return;
     var openBtn = document.getElementById('stOpenDir');
-    var bakBtn = document.getElementById('stIniBackup');
-    if (!openBtn && !bakBtn) return;
+    if (!openBtn) return;
     gameDirWired = true;
-    if (openBtn) openBtn.onclick = function () {
+    openBtn.onclick = function () {
       postJson('/api/open', {}).then(function (d) {
         toastMessage(d && d.ok ? '已打开游戏目录' : ((d && d.error) || '打开失败'));
-      });
-    };
-    if (bakBtn) bakBtn.onclick = function () {
-      postJson('/api/plugin/config', { backup: true }).then(function (d) {
-        toastMessage(d && d.ok ? '已备份：' + (d.file || 'ini') : ((d && d.error) || '备份失败'));
-        loadPluginConfig();
       });
     };
   }
@@ -1485,11 +1804,6 @@
       el.classList.toggle('on', on);
       el.title = m.keys.join(' / ') + ' = ' + (on ? '1' : '0');
     });
-    var mode = document.getElementById('featMode');
-    if (mode) {
-      var enabled = iniVal(cfg, 'general.enabled') === '1';
-      mode.textContent = enabled ? '已加载 · 改完需重开游戏' : '纯净模式 · 未加载';
-    }
   }
 
   // 计分板页那几个开关有真 ini 键（[mate-2.50] 的 xxx.hook）
@@ -1517,6 +1831,8 @@
       el.title = m.keys[0] + ' = ' + (el.classList.contains('on') ? '1' : '0');
     });
     FEATURE_MAP.forEach(function (m) { mapped[m.id ? '#' + m.id : m.wrap] = 1; });
+    mapped['#swLan'] = 1;
+    paintLanSwitch(cfg);
 
     // 计分板页的「启用计分板」= feature.scoreboard；开着就把设计稿的"未启用"压暗去掉
     var boardOn = iniVal(cfg, 'feature.scoreboard') === '1';
@@ -1542,7 +1858,63 @@
     });
   }
 
+  /// 允许手机/局域网 = server.host 在 0.0.0.0 与 127.0.0.1 之间切，不是 1/0
+  var lanPending = null;   // 写入还没确认前，按"打算写进去的值"画，别被旧 ini 闪回去
+  function paintLanSwitch(cfg) {
+    var el = document.getElementById('swLan');
+    if (!el) return;
+    var host = lanPending || (cfg && cfg.values && cfg.values['server.host']) || '';
+    var on = host === '0.0.0.0' || host === '::';
+    el.classList.toggle('on', on);
+    var row = document.getElementById('phNet');
+    if (row) row.setAttribute('aria-checked', on ? 'true' : 'false');
+    el.title = 'server.host = ' + (host || '127.0.0.1');
+  }
+
   function initIniSwitches() {
+    var lan = document.getElementById('swLan');
+    var lanRow = document.getElementById('phNet');
+    if (lan && lanRow && !lanRow.dataset.csk) {
+      lanRow.dataset.csk = '1';
+      var setLan = function (on) {
+        lan.classList.toggle('on', on);
+        lanRow.setAttribute('aria-checked', on ? 'true' : 'false');
+      };
+      setLan(lan.classList.contains('on'));
+      var toggleLan = function () {
+        var on = !lan.classList.contains('on');
+        setLan(on);                       // 先动画面，别等网络
+        var host = on ? '0.0.0.0' : '127.0.0.1';
+        lanPending = host;
+        mergeLocalCfg({ 'server.host': host });
+        postJson('/api/plugin/config', { changes: { 'server.host': host } }).then(function (d) {
+          if (!d || !d.ok) {
+            lanPending = null; setLan(!on);
+            toastMessage((d && d.error) || '写入 ini 失败', 'bad');
+            setTimeout(loadPluginConfig, 200);
+            return;
+          }
+          loadPluginConfig();
+          setTimeout(function () { lanPending = null; loadPluginConfig(); }, 700);
+          getJson('/api/status').then(function (s) {
+            var running = !!(s && s.game_running);
+            toastMessage('已' + (on ? '允许' : '关闭') + '局域网访问 · server.host = ' + host +
+              '（重开游戏生效）' + (running ? '；游戏在跑，插件退出时可能写回旧值' : ''));
+          }).catch(function () { toastMessage('已切换 · server.host = ' + host); });
+        }).catch(function () {
+          lanPending = null; setLan(!on);
+          toastMessage('写入 ini 失败', 'bad');
+          setTimeout(loadPluginConfig, 200);
+        });
+      };
+      lanRow.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('button, a')) return;
+        toggleLan();
+      });
+      lanRow.addEventListener('keydown', function (e) {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleLan(); }
+      });
+    }
     // 「启用计分板」已由 FEATURE_MAP 的 #mBoard 项负责，别再绑第二个（会双写双提示）
     INI_SWITCHES.forEach(function (m) {
       var el = document.querySelector(m.sel);
@@ -1589,118 +1961,307 @@
     });
   }
 
+  /* ---------------- 个人成绩：模拟机台登录 · 抓取成绩 ----------------
+     走私服自己的协议（PowerOn + ChusanServlet），只读，不碰游戏目录。
+     字段来源：服务器 = 服主给的一行；userId = 抓一次包自动带出来。 */
+  var SCORE = { file: '', hits: [] };
+
+  function scoreCardHtml() {
+    return '' +
+      '<div class="card-h">个人成绩 · 模拟机台登录 抓取成绩</div>' +
+      '<div class="hint" style="margin:-2px 0 10px">只读：只发 PowerOn 和 GetUser* 查询，绝不写回服务器；也不会改游戏目录里的任何文件。</div>' +
+      '<div class="prow"><span class="k">服务器</span>' +
+        '<input id="scProfile" placeholder="servers.json 里的键名（自己填）" style="min-width:180px"></div>' +
+      '<div class="prow"><span class="k">玩家 userId</span>' +
+        '<input id="scUser" placeholder="不知道就点右边「扫描抓包」" style="min-width:200px"></div>' +
+      '<div class="prow"><span class="k">上限条数</span>' +
+        '<input id="scMax" value="4000" style="width:100px"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 8px">' +
+        '<button class="btn" id="scScan">扫描抓包</button>' +
+        '<button class="btn" id="scFetch">开始抓取</button>' +
+        '<button class="btn" id="scApply" disabled>写入 best.json</button>' +
+      '</div>' +
+      '<div id="scLog" class="hint" style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:12px;max-height:180px;overflow:auto"></div>';
+  }
+
+  function scLog(msg) {
+    var el = document.getElementById('scLog');
+    if (el) el.textContent = msg;
+  }
+
+  function initScoreCard() {
+    var sec = document.getElementById('pg-plugin');
+    if (!sec || document.getElementById('scoreCard')) return;
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'scoreCard';
+    card.innerHTML = scoreCardHtml();
+    // 插在「插件文件」卡后面：这页很长，追加到末尾用户根本看不到
+    var anchor = sec.querySelector('.card');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling);
+    else sec.appendChild(card);
+
+    var btnScan = document.getElementById('scScan');
+    var btnFetch = document.getElementById('scFetch');
+    var btnApply = document.getElementById('scApply');
+
+    btnScan.onclick = function () {
+      scLog('扫描 capture 里最新的 pcapng…');
+      postJson('/api/score/scan', {}).then(function (d) {
+        if (!d || !d.ok) { scLog((d && d.error) || '扫描失败'); return; }
+        var hits = d.hits || [];
+        SCORE.hits = hits;
+        if (!hits.length) {
+          scLog('抓到 ' + (d.at || '') + ' 的包，但里面没有 userId。\n确认抓包时进过游戏（要看到选歌界面）。');
+          return;
+        }
+        var lines = hits.map(function (h) {
+          return 'userId ' + h.userId + '  ' + (h.userName || '—') + '  ' + (h.line || '');
+        });
+        scLog('抓到：\n' + lines.join('\n'));
+        var u = document.getElementById('scUser');
+        if (u && !u.value) u.value = hits[0].userId;
+      });
+    };
+
+    btnFetch.onclick = function () {
+      var profile = document.getElementById('scProfile').value;
+      var uid = (document.getElementById('scUser').value || '').trim();
+      var max = parseInt(document.getElementById('scMax').value || '4000', 10) || 4000;
+      if (!uid) { scLog('先填 userId，或点「扫描抓包」自动带出来'); return; }
+      btnFetch.disabled = true;
+      scLog('正在从 ' + profile + ' 拉成绩…（会先探会话，必要时补一次 PowerOn）');
+      postJson('/api/score/fetch', { profile: profile, user_id: uid, max: max }).then(function (d) {
+        btnFetch.disabled = false;
+        if (!d || !d.ok) { scLog('抓取失败：\n' + ((d && (d.err || d.error)) || '') + '\n' + ((d && d.log) || '')); return; }
+        SCORE.file = d.file || '';
+        btnApply.disabled = !SCORE.file;
+        scLog('抓取完成：' + (d.file || '') + '\n' + (d.log || ''));
+      });
+    };
+
+    btnApply.onclick = function () {
+      if (!SCORE.file) return;
+      btnApply.disabled = true;
+      scLog('正在合并进 best.json…');
+      postJson('/api/score/apply', { file: SCORE.file }).then(function (d) {
+        btnApply.disabled = false;
+        scLog((d && d.ok ? '已写入 best.json\n' : '写入失败：\n') + ((d && (d.log || d.err || d.error)) || ''));
+        if (d && d.ok) { loadPluginConfig(); }
+      });
+    };
+  }
+
   /* ---------------- 配置档案 / ini 备份 / 日志（都在插件设置页）----------------
      原来「档案」整页 = 这三张卡 + OBS 源清单；清单里的地址/复制跟直播页、小人页完全重复，删了。
      剩下三张卡改的都是 ini，所以归到插件设置页。 */
   function fillProfilePage(cfg) {
-    fillProfiles(document.getElementById('profCard'), cfg);
-    fillBackupCard(document.getElementById('bakCard'), cfg);
     fillLogCard(document.getElementById('logCard'), cfg);
   }
 
-  function fillProfiles(card, cfg) {
-    if (!card) return;
+  /* 配置档案 / ini 备份：页面上只留摘要行，列表进弹窗 */
+  function paintProfileSummary() {
+    var el = document.getElementById('pgProfV');
+    if (!el) return;
     getJson('/api/plugin/profiles').then(function (d) {
-      if (!d || !d.ok) return;
-      var list = d.items || [];
-      var html = list.map(function (p) {
-        return '<div class="prof' + (p.active ? ' on' : '') + '"><div>' +
-          '<div class="nm">' + esc(p.name) +
-          (p.active ? '<span class="pill" style="background:#f2fbf7;color:#0d7a55;border-color:#c8e8da">当前</span>' : '') +
-          '</div><div class="sm">' + esc(p.time) + ' · ' + Math.round((p.size || 0) / 102.4) / 10 + ' KB</div></div>' +
-          '<div class="acts"><button class="sm" data-act="apply" data-name="' + esc(p.name) + '">应用</button>' +
-          '<button class="sm" data-act="save" data-name="' + esc(p.name) + '">覆盖</button>' +
-          '<button class="sm ghost" data-act="delete" data-name="' + esc(p.name) + '">删除</button></div></div>';
-      }).join('');
-
-      // 只替换 .prof 列表，保住卡片标题、底部输入框和原有说明
-      card.querySelectorAll('.prof').forEach(function (n) { n.remove(); });
-      var firstRow = card.querySelector('.row');
-      var list0 = html || '<div class="hint" style="margin:2px 0 8px">还没有档案' +
-        (d.dir ? '，存一份到 ' + esc(d.dir) : '') + '</div>';
-      if (firstRow) firstRow.insertAdjacentHTML('beforebegin', list0);
-
-      card.querySelectorAll('.acts button[data-act]').forEach(function (b) {
-        b.onclick = function () {
-          var act = b.dataset.act, name = b.dataset.name;
-          if (act === 'delete' && !window.confirm('删除档案「' + name + '」？')) return;
-          postJson('/api/plugin/profiles', { action: act, name: name }).then(function (r) {
-            toastMessage(r && r.ok ? ('档案' + ({ apply: '已应用', save: '已覆盖', delete: '已删除' }[act] || act))
-              : ((r && r.error) || '操作失败'));
-            loadPluginConfig();
-          });
-        };
-      });
-
-      var saveRow = card.querySelector('.row input[type=text]');
-      var saveBtn = card.querySelector('.row button.sm');
-      if (saveRow && saveBtn) {
-        saveBtn.onclick = function () {
-          var name = (saveRow.value || '').trim();
-          if (!name) { toastMessage('先起个档案名'); return; }
-          postJson('/api/plugin/profiles', { action: 'save', name: name }).then(function (r) {
-            toastMessage(r && r.ok ? '已保存档案「' + name + '」' : ((r && r.error) || '保存失败'));
-            saveRow.value = '';
-            loadPluginConfig();
-          });
-        };
-      }
-    }).catch(function () {});
+      var items = (d && d.items) || [];
+      if (!items.length) { el.textContent = '还没有档案'; stCls(el, 'st-dim'); return; }
+      var cur = items.filter(function (p) { return p.active; })[0];
+      el.textContent = items.length + ' 个' + (cur ? (' · 当前「' + cur.name + '」') : ' · 都和 ini 不一致');
+      stCls(el, cur ? 'st-ok' : 'st-warn');
+    }).catch(function () { el.textContent = '读取失败'; stCls(el, 'st-bad'); });
   }
 
-  function fillBackupCard(bakCard, cfg) {
-    if (!bakCard) return;
-
+  function paintBackupSummary(cfg) {
+    var el = document.getElementById('pgBakV');
+    if (!el) return;
     var list = (cfg && cfg.backups) || [];
-    if (!list.length) {
-      bakCard.innerHTML = '<div class="card-h">ini 备份</div>' +
-        '<div class="hint">还没有备份 —— 第一次写入 ini 时会自动生成 .bak</div>';
-      return;
+    if (!list.length) { el.textContent = '还没有备份'; stCls(el, 'st-warn'); return; }
+    el.textContent = list.length + ' 份 · 最近 ' + list[0].time;
+    stCls(el, 'st-ok');
+  }
+
+  function openProfilesModal() {
+    var old = document.getElementById('cskProfiles');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'cskProfiles';
+    wrap.className = 'csk-consent pfl';
+    wrap.innerHTML =
+      '<div class="cc-card pfl-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h"><span>配置档案</span><span class="pmm-file" id="pflFile"></span>' +
+          '<button class="pmm-x" data-pf="close" title="关闭">×</button></div>' +
+        '<div class="cc-body">' +
+          '<div class="pfl-new"><input class="sb-in" id="pflName" placeholder="新档案名称">' +
+            '<button class="sm" data-pf="save">保存当前为新档案</button></div>' +
+          '<div id="pflList"><div class="hint">读取中…</div></div>' +
+          '<div class="hint" style="margin-top:8px">档案 = 当前 ini 的整份副本，存在 <code id="pflDir">profiles\\</code>。' +
+            '应用会覆盖 ini（写前留 .bak）；覆盖是把当前 ini 存进这个档案；删除只删副本。</div>' +
+        '</div>' +
+        '<div class="cc-foot"><button class="sm ghost" data-pf="close">关闭</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    var listEl = document.getElementById('pflList');
+    var nameIn = document.getElementById('pflName');
+    var dirEl = document.getElementById('pflDir');
+
+    function reload() {
+      getJson('/api/plugin/profiles').then(function (d) {
+        if (!d || !d.ok) { listEl.innerHTML = '<div class="hint">读不到档案列表</div>'; return; }
+        if (d.dir) { dirEl.textContent = d.dir; document.getElementById('pflFile').textContent = d.dir; }
+        var items = d.items || [];
+        listEl.innerHTML = items.length ? items.map(function (p) {
+          return '<div class="pfl-row"><div><div class="n">' + esc(p.name) +
+            (p.active ? '<span class="pill">当前</span>' : '') + '</div>' +
+            '<div class="d">' + esc(p.time || '') + ' · ' + Math.round((p.size || 0) / 102.4) / 10 + ' KB</div></div>' +
+            '<div class="acts">' +
+              '<button class="sm" data-pf="apply" data-name="' + esc(p.name) + '">应用</button>' +
+              '<button class="sm" data-pf="overwrite" data-name="' + esc(p.name) + '">覆盖</button>' +
+              '<button class="sm ghost" data-pf="delete" data-name="' + esc(p.name) + '">删除</button>' +
+            '</div></div>';
+        }).join('') : '<div class="hint">还没有档案，先把当前 ini 存一份。</div>';
+        paintProfileSummary();
+      }).catch(function () { listEl.innerHTML = '<div class="hint">读取失败</div>'; });
     }
 
-    bakCard.innerHTML = '<div class="card-h">ini 备份<span class="tag">' + list.length + ' 份</span></div>' +
-      list.slice(0, 4).map(function (b) {
-        return '<div class="chk"><span style="color:var(--ink3)">·</span><span>' + esc(b.time) + ' · ' +
-          esc(b.name) + '</span><span class="v">' + Math.round(b.size / 102.4) / 10 +
-          ' KB <button class="sm" data-bak="' + esc(b.name) + '">恢复</button></span></div>';
-      }).join('') +
-      '<div class="hint" style="margin-top:6px">恢复会先留一份当前 ini 的 .bak，再覆盖</div>';
+    function run(action, name) {
+      postJson('/api/plugin/profiles', { action: action, name: name }).then(function (r) {
+        toastMessage(r && r.ok
+          ? ('档案' + ({ apply: '已应用', save: '已覆盖', delete: '已删除' }[action] || action))
+          : ((r && r.error) || '操作失败'), r && r.ok ? '' : 'bad');
+        reload();
+        if (action !== 'delete') loadPluginConfig();
+      });
+    }
 
-    bakCard.querySelectorAll('button[data-bak]').forEach(function (btn) {
-      btn.onclick = function () {
-        var name = btn.dataset.bak;
-        if (!window.confirm('用「' + name + '」覆盖当前 ini？')) return;
-        var ini = null;
-        postJson('/api/plugin/config', { restore: true, file: name }).then(function (d) {
-          toastMessage(d && d.ok ? '已还原：' + name : ((d && d.error) || '还原失败'));
-          loadPluginConfig();
+    wrap.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-pf]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-pf');
+      var name = b.getAttribute('data-name') || '';
+      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
+      if (act === 'save') {
+        var nm = (nameIn.value || '').trim();
+        if (!nm) { toastMessage('先起个档案名'); return; }
+        run('save', nm);
+        nameIn.value = '';
+        return;
+      }
+      if (act === 'apply') {
+        cskConfirm({
+          title: '应用档案「' + name + '」',
+          okLabel: '覆盖 ini',
+          cancelLabel: '先不动',
+          sections: [
+            { t: '会做什么', html: '用 <code>' + esc(name) + '.ini</code> 整份覆盖当前的 <code>chunithm_streamkit.ini</code>，写前留 <code>.bak-时间戳</code>。' },
+            { t: '什么时候生效', html: '重启游戏之后。', box: true }
+          ]
+        }).then(function (go) { if (go) run('apply', name); });
+        return;
+      }
+      if (act === 'overwrite') {
+        cskConfirm({
+          title: '用当前 ini 覆盖「' + name + '」',
+          okLabel: '覆盖档案',
+          cancelLabel: '先不动',
+          sections: [{ t: '会丢什么', html: '这个档案原来存的内容会被现在的 ini 整份替换掉。' }]
+        }).then(function (go) { if (go) run('save', name); });
+        return;
+      }
+      if (act === 'delete') {
+        cskConfirm({
+          title: '删除档案「' + name + '」',
+          okLabel: '删除',
+          cancelLabel: '留着',
+          sections: [{ t: '只删这份副本', html: 'ini 和别的档案都不动，之后还能再存一份。' }]
+        }).then(function (go) { if (go) run('delete', name); });
+      }
+    });
+
+    reload();
+  }
+
+  function openBackupsModal() {
+    var cfg = PLUGIN_CFG || {};
+    var old = document.getElementById('cskBackups');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var items = (cfg.backups || []).slice();
+    var wrap = document.createElement('div');
+    wrap.id = 'cskBackups';
+    wrap.className = 'csk-consent pfl';
+    wrap.innerHTML =
+      '<div class="cc-card pfl-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h"><span>ini 备份</span><span class="pmm-file">' + esc(cfg.path || '') + '</span>' +
+          '<button class="pmm-x" data-bk="close" title="关闭">×</button></div>' +
+        '<div class="cc-body">' +
+          '<div id="bkList"></div>' +
+          '<div class="hint" style="margin-top:8px">恢复会先把当前 ini 存成新的 <code>.bak</code>，再覆盖。' +
+            '「立即备份」= 现在这份 ini 再存一个 <code>.bak-时间戳</code>。</div>' +
+        '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm" data-bk="now">立即备份</button>' +
+          '<button class="sm ghost" data-bk="close">关闭</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    var listEl = document.getElementById('bkList');
+    function renderList() {
+      listEl.innerHTML = items.length ? items.map(function (b) {
+        return '<div class="pfl-row"><div><div class="n">' + esc(b.time) + '</div>' +
+          '<div class="d">' + esc(b.name) + ' · ' + Math.round(b.size / 102.4) / 10 + ' KB</div></div>' +
+          '<div class="acts"><button class="sm" data-bk="restore" data-name="' + esc(b.name) + '">恢复</button></div></div>';
+      }).join('') : '<div class="hint">还没有备份 —— 第一次写入 ini 或点「立即备份」时生成</div>';
+    }
+    renderList();
+
+    wrap.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-bk]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-bk');
+      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
+      if (act === 'now') {
+        b.disabled = true;
+        postJson('/api/plugin/config', { backup: true }).then(function (d) {
+          b.disabled = false;
+          if (!d || !d.ok) { toastMessage((d && d.error) || '备份失败'); return; }
+          items = (d.backups || items).slice();
+          renderList();
+          paintBackupSummary({ backups: items });
+          toastMessage('已备份：' + (d.file || 'ini'));
         });
-      };
+        return;
+      }
+      if (act === 'restore') {
+        var name = b.getAttribute('data-name');
+        cskConfirm({
+          title: '用「' + name + '」还原 ini',
+          okLabel: '还原',
+          cancelLabel: '先不动',
+          sections: [
+            { t: '会做什么', html: '用这份备份覆盖当前 ini；覆盖前会再留一份现在的 <code>.bak</code>。' },
+            { t: '什么时候生效', html: '重启游戏之后。', box: true }
+          ]
+        }).then(function (go) {
+          if (!go) return;
+          postJson('/api/plugin/config', { restore: true, file: name }).then(function (d) {
+            toastMessage(d && d.ok ? '已还原：' + name : ((d && d.error) || '还原失败'), d && d.ok ? '' : 'bad');
+            wrap.parentNode.removeChild(wrap);
+            loadPluginConfig();
+          });
+        });
+      }
     });
   }
+  window.cskProfilesOpen = function () { openProfilesModal(); };   // 自检/--js 用
+  window.cskBackupOpen = function () { openBackupsModal(); };
 
   function fillLogCard(card, cfg) {
     if (!card || !cfg || !cfg.values) return;
-    var poll = card.querySelector('input[type=number]');
-    if (poll) poll.value = cfg.values['general.poll_ms'] || '33';
-    var fileBox = card.querySelector('input[readonly]');
-    if (fileBox) fileBox.value = cfg.values['general.log_file'] || 'chunithm_streamkit.log';
-
-    var sizeEl = card.querySelector('.hint');
+    var sizeEl = document.getElementById('logSize');
     if (sizeEl && cfg.log) sizeEl.textContent = '当前 ' + Math.round(cfg.log.size / 102.4) / 10 + ' KB';
-
-    var sws = card.querySelectorAll('.sw');
-    sws.forEach(function (s) {
-      var lvl = cfg.values['general.log_level'];
-      s.classList.toggle('on', lvl === '2' || lvl === '3');
-      s.addEventListener('click', function () {
-        var on = s.classList.contains('on');
-        postJson('/api/plugin/config', { changes: { 'general.log_level': on ? '2' : '0' } })
-          .then(function (d) { toastMessage(d && d.ok ? '日志等级已改（重开游戏生效）' : '写入失败'); });
-      });
-    });
-
-    var openBtn = card.querySelector('.row button');
+    var openBtn = document.getElementById('logOpen');
     if (openBtn && cfg.dir) openBtn.onclick = function () { postJson('/api/open', { path: cfg.dir + '\\logs' }); };
   }
 
@@ -1711,7 +2272,11 @@
      设计稿就会按当前所有开关重算一遍 URL（smode 不变，纯刷新）。 */
   function refreshBoardPreview() {
     var seg = document.querySelector('#scoreSeg button.on');
-    if (seg) { try { seg.click(); } catch (e) {} }
+    if (!seg) return;
+    // 这是"重算预览 URL"，不是用户改设置：别走 /api/ui/flags，也别弹"已保存"
+    window.__cskPreviewOnly = true;
+    try { seg.click(); } catch (e) {}
+    finally { setTimeout(function () { window.__cskPreviewOnly = false; }, 0); }
   }
 
   document.addEventListener('click', function (e) {
@@ -1730,41 +2295,86 @@
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
 
+  // 毫秒时间戳 -> 「3 分钟前」这种相对时间
+  function agoOf(ts) {
+    var t = Number(ts) || 0;
+    if (!t) return '—';
+    var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+    return Math.floor(s / 86400) + ' 天前';
+  }
+
+  var RECENT = null;
+
+  // 卡片只显示「最近游玩」：推分视图取消（数据仍在 best.json，只是不在仪表盘展示了）
+  function renderBestRows() {
+    var card = document.querySelector('.hc-score');
+    if (!card) return;
+    var tbody = card.querySelector('.score-tbl tbody');
+    if (!tbody) return;
+    var DN = ['BASIC', 'ADVANCED', 'EXPERT', 'MASTER', 'ULTIMA', 'WE'];
+    var items = (RECENT && RECENT.items) || [];
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="r-empty">还没有游玩记录 · 打完一局出现在这里</td></tr>';
+      return;
+    }
+    // 两行一条：上面曲名 + 分数，下面难度 + 定数 + 时间。四列表格在这么窄的卡里对不齐，改成列表。
+    tbody.innerHTML = items.slice(0, 8).map(function (it) {
+      var df = it.difficulty | 0;
+      var dcls = df === 0 ? 'b' : df === 1 ? 'a' : df === 2 ? 'e' : df === 3 ? 'm' : 'u';
+      var cst = it['const'] ? '<i>' + it['const'] + '</i>' : '';
+      var tag = it.aj ? '<b class="rb aj">AJ</b>' : (it.fc ? '<b class="rb fc">FC</b>' : '');
+      return '<tr class="rrow"><td colspan="5">' +
+        '<div class="rwrap">' +
+        '<img class="rj" src="/jacket/' + (it.music_id | 0) + '" alt="" loading="lazy" ' +
+          'onerror="this.style.visibility=\'hidden\'">' +
+        '<div class="rbody">' +
+        '<div class="rl"><span class="rn" title="' + (it.title || '') + '">' + (it.title || '') + '</span>' +
+        '<span class="rs">' + fmtScore(it.score | 0) + '</span></div>' +
+        '<div class="rl sub"><span class="rd"><span class="diff ' + dcls + '">' + (DN[df] || '?') + '</span>' + cst + tag + '</span>' +
+        '<span class="rt">' + agoOf(it.ts) + '</span></div>' +
+        '</div></div>' +
+        '</td></tr>';
+    }).join('');
+  }
+
   function renderBest() {
     var card = document.querySelector('.hc-score');
-    if (!card || !BEST) return;
-    var tbody = card.querySelector('.score-tbl tbody');
-    var cap = card.querySelector('.cap .r');
-    if (!tbody) return;
+    if (!card) return;
 
-    var rows = (BEST.items || []).slice(0, 8);
-    tbody.innerHTML = rows.map(function (r) {
-      var dcls = r.diff === 0 ? 'b' : r.diff === 1 ? 'a' : r.diff === 2 ? 'e' : r.diff === 3 ? 'm' : 'u';
-      var GAP_MAX = 1010000;
-      var gap = GAP_MAX - r.score;
-      var mark = r.all_justice || gap <= 0 ? 'AJ' : ('差' + gap);   // 不加千分位，窄列不折行
-      return '<tr><td class="c-name" title="' + (r.title || '') + '">' + (r.title || '') + '</td>' +
-        '<td><span class="diff ' + dcls + '">' + r.diff_name + '</span></td>' +
-        '<td class="c-const">' + (r.level || '') + '</td>' +
-        '<td class="c-score">' + fmtScore(r.score) + '</td>' +
-        '<td class="c-delta" style="color:#8f909a;font-weight:600">' + mark + '</td></tr>';
-    }).join('');
-
-    if (cap) cap.textContent = 'best.json · ' + BEST.total + ' 条';
-    var foot = card.querySelector('.row');
-    if (foot) {
-      var hints = foot.querySelectorAll('.hint');
-      if (hints[0]) hints[0].textContent = '本地成绩表 · ' + (BEST.updated || '');
-      var chip = foot.querySelector('.chip');
-      if (chip) {
-        var aj = (BEST.items || []).filter(function (x) { return x.all_justice; }).length;
-        chip.textContent = 'AJ ' + aj;
+    // 标题：本地成绩推分 -> 最近游玩
+    var cap = card.querySelector('.cap');
+    if (cap) {
+      for (var i = 0; i < cap.childNodes.length; i++) {
+        var node = cap.childNodes[i];
+        if (node.nodeType === 3 && node.textContent.replace(/\s/g, '')) {
+          node.textContent = '最近游玩';
+          break;
+        }
       }
-      if (hints[1]) hints[1].textContent = '高定数优先 · 按离满分的差距';
     }
-    // 本地成绩跟游戏开没开无关，别让"插件未加载"把它压灰
+    renderBestRows();
     card.classList.remove('locked');
   }
+
+  function loadRecent() {
+    return getJson('/api/plays/recent').then(function (d) {
+      RECENT = d || null;
+      renderBestRows();
+    }).catch(function () {});
+  }
+
+  // 打完一局 / 切账号后不用重开启动器：这两张表都重新拉一遍
+  function refreshScoreData() {
+    loadBest();
+    loadRecent();
+  }
+  window.__cskRefreshScore = refreshScoreData;
+
+  loadRecent();
+  setInterval(loadRecent, 30000);
 
   /* ---------------- 点歌卡：直接把叠层里那张 QUEUE 卡裁过来（不再自己画） ----------------
      叠层页 ?board=1 会把点歌板摆出来，位置固定在 (18,792) 532×257；
@@ -1838,10 +2448,21 @@
     fr.style.width = CW + 'px';
     fr.style.height = CH + 'px';
     fr.style.zoom = s;   // 平移/缩放的 transform 归 makePannable 管，这里别清
+    // 画布在框里垂直居中。不用 top/margin：.qembed-frame 的 CSS 里有 top:auto !important，
+    // 而且 zoom 会把这些长度一起缩放；改框的上下内边距最稳（框高固定，算出来就是渲染像素）
+    fr.style.top = '0';
+    fr.style.left = '0';
+    // 用 CSS 里写死的高度算，别用 clientHeight（它把 padding 也算进去，来回迭代会差几像素）
+    var boxHq = parseFloat(box.style.height) || parseFloat(window.getComputedStyle(box).height) || box.clientHeight;
+    var padQ = Math.max(4, Math.round((boxHq - CH * s) / 2));
+    box.style.setProperty('padding', padQ + 'px 10px', 'important');
     box.style.height = 'auto';
     if (box.__refreshPan) box.__refreshPan();
 
     layoutChatFrame();
+    // 弹幕栏的百分比是 base()=QSCALE 算出来的，QSCALE 刚更新，它的标签要跟着重画
+    var cb = document.getElementById('pvwChat');
+    if (cb && cb.__refreshPan) cb.__refreshPan();
   }
 
   /* ---------------- 点歌卡：直接嵌叠层页，按主题缩放 ---------------- */
@@ -1860,6 +2481,12 @@
     if (queueMode !== mode || !fr.getAttribute('src')) {
       queueMode = mode;
       fr.setAttribute('src', queueSrc(mode));
+    }
+    if (!fr.__cskFitHooked) {
+      // 页面加载完成前量出来的高度是兜底值，load 之后再按真内容重排一次，
+      // 否则第一次打开会留一条空白 / 卡片被裁一截
+      fr.__cskFitHooked = 1;
+      fr.addEventListener('load', function () { setTimeout(fitQueueEmbed, 30); });
     }
     box.classList.add('has-embed');
     fitQueueEmbed();
@@ -1956,7 +2583,7 @@
         { t: '改什么', html: 'DISP_W / DISP_H / DISP_HZ：<br><b>' + esc(from) + '</b> → <b>' + esc(to) + '</b>' },
         { t: '它是什么', html: 'start.bat 是启动脚本（起 amdaemon → 注入 chusanhook → 切显示模式 → 起游戏）。' +
             '这三行让它在启动前把桌面切到该分辨率、退出后还原，<b>与游戏内设置无关</b>。' },
-        { t: '备份与还原', html: '首次修改会留 <code>start.bat.bak-display</code>，出问题用备份覆盖回去即可。' }
+        { t: '备份与还原', html: '首次修改会在启动器数据目录 <code>backups\\</code> 留一份 start.bat 备份，出问题用备份覆盖回去即可。' }
       ]
     }).then(function (go) {
     if (!go) return;
@@ -1990,6 +2617,8 @@
         return;
       }
       BOOT = d;
+      var dp = document.getElementById('dmPathV');
+      if (dp && d.path) dp.textContent = '来源：' + d.path;
       applyBootSelection();
       setTimeout(applyBootSelection, 500);   // 设计稿自己的 /api/display 回调可能后到，压一下
       setTimeout(applyBootSelection, 1200);
@@ -2015,6 +2644,8 @@
   }
 
   /* ---------------- 「显示 xx」开关 → web\ui-flags.json（对 OBS 也生效） ---------------- */
+  // 开关的显示名（toast 里别直接念 key）
+  var FLAG_LABEL = { perf: '流畅优先', perfauto: '对局中自动流畅', flow: '流程胶囊', queue: '点歌卡', songinfo: '歌曲信息' };
   var UI_FLAGS = [
     { id: 'swSongInfo', key: 'songinfo' },
     { id: 'swJacket', key: 'jacket' },
@@ -2029,21 +2660,34 @@
     { sel: '[data-collect="judge"]', key: 'judgecount' },
     // 分数：钩子常开，这个开关只管画不画
     { id: 'swScoreVal', key: 'scorevalue' },
-    { id: 'swComboVal', key: 'comboline' }
+    { id: 'swComboVal', key: 'comboline' },
+    // 右下角流程胶囊
+    { id: 'swFlowPill', key: 'flow' },
+    // 性能类开关（默认关：服务端的 DefaultUiFlag 把 perf / perfauto 的缺省值设成 false）
+    { id: 'swPerf', key: 'perf' },
+    { id: 'swPerfAuto', key: 'perfauto' }
   ];
 
   function flagEl(m) {
     return m.id ? document.getElementById(m.id) : document.querySelector(m.sel);
   }
   var FLAGS = null;
+  // 性能类开关缺省关（和 Server.DefaultUiFlag 对齐）：配置里没这个键时不能画成"开"
+  var OFF_BY_DEFAULT = { perf: 1, perfauto: 1 };
+  function flagOn(k) {
+    if (!FLAGS) return false;
+    var v = FLAGS[k];
+    if (v === undefined || v === null) return !OFF_BY_DEFAULT[k];
+    return v !== false;
+  }
 
   function paintUiFlags() {
     if (!FLAGS) return;
     UI_FLAGS.forEach(function (m) {
       var el = flagEl(m);
       if (!el) return;
-      el.classList.toggle('on', FLAGS[m.key] !== false);
-      el.title = 'ui-flags.json · ' + m.key + ' = ' + (FLAGS[m.key] !== false ? '1' : '0');
+      el.classList.toggle('on', flagOn(m.key));
+      el.title = 'ui-flags.json · ' + m.key + ' = ' + (flagOn(m.key) ? '1' : '0');
     });
     paintScoreMode();
   }
@@ -2064,6 +2708,7 @@
     seg.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button[data-mode]') : null;
       if (!b) return;
+      if (window.__cskPreviewOnly) return;   // 预览刷新用的合成点击，不写配置
       if (seg.closest('.locked')) { toastMessage('先启用上级开关'); return; }
       var mode = b.getAttribute('data-mode') === 'minus' ? 'minus' : 'plus';
       postJson('/api/ui/flags', { scoremode: mode }).then(function (d) {
@@ -2085,7 +2730,7 @@
     postJson('/api/ui/flags', { flags: patch }).then(function (d) {
       if (d && d.ok) {
         FLAGS = d.flags;
-        toastMessage((on ? '已显示 · ' : '已隐藏 · ') + key + '（OBS 5 秒内跟上）');
+        toastMessage((on ? '已开启 · ' : '已关闭 · ') + (FLAG_LABEL[key] || key) + '（OBS 5 秒内跟上）');
         paintUiFlags();
       } else {
         toastMessage((d && d.error) || '写 ui-flags.json 失败');
@@ -2116,7 +2761,20 @@
   function ensurePannables() {
     makePannable(document.querySelector('#pvw'), { demo: true });
     // 和点歌卡用同一个基准比例：标签上的百分比才跟实际缩放对得上（78% 而不是 100%）
-    makePannable(document.querySelector('#pvwChat'), { base: function () { return QSCALE || 1; } });
+    makePannable(document.querySelector('#pvwChat'), { base: function () {
+      var cb = document.getElementById('pvwChat');
+      return (cb && cb.__baseScale) || 1;
+    } });
+    var mb = document.getElementById('pvwMascot');
+    if (mb) {
+      // noCopy：右侧已经有「复制 OBS 源地址」那颗大按钮，工具栏里再来一个「复制」就是重复
+      makePannable(mb, { base: function () { return MASCOT_SCALE || 1; }, noCopy: true });
+      var mf = mb.querySelector('iframe');
+      if (mf && !mf.__cskFitHooked) {
+        mf.__cskFitHooked = 1;
+        mf.addEventListener('load', function () { setTimeout(fitMascot, 30); });
+      }
+    }
     var q = document.querySelector('#pg-live .qprev');
     if (q) {
       var oldWrap = q.querySelector('.pv-wrap');
@@ -2177,7 +2835,8 @@
       wrap.style.transformOrigin = '0 0';
       wrap.style.transform = 'translate(' + st.x + 'px,' + st.y + 'px) scale(' + st.z + ')';
       if (bar) {
-        bar.querySelector('span').textContent = Math.round(baseScale() * st.z * 100) + '%';
+        var pctEl = bar.querySelector('span');
+        if (pctEl) pctEl.textContent = Math.round(baseScale() * st.z * 100) + '%';
         var fitBtn = bar.querySelector('[data-z="fit"]');
         if (fitBtn) fitBtn.classList.toggle('on', mode !== 'pan' || (Math.abs(st.z - 1) < 0.01 && !st.x && !st.y));
         var mb = bar.querySelector('[data-z="mode"]');
@@ -2211,11 +2870,16 @@
     if (head && !head.querySelector('.pvbar')) {
       bar = document.createElement('div');
       bar.className = 'pvbar';
+      // 顺序：缩放三件套 → 拖动 → 演示。演示单独放到最右边（虚线框），别混在缩放按钮里
+      // 不再显示百分比：三个预览的基数不同（计分板 1:1、点歌卡/弹幕栏按框宽），
+      // 一个数字三种含义只会让人猜；只保留「适应 / 1:1」两个状态，高亮就是当前状态。
       bar.innerHTML = '<button data-z="fit" class="on">适应</button>' +
-                      '<button data-z="100">1:1</button><span>100%</span>' +
-                      (opts.demo ? '<button data-z="demo" class="mode' + (boardDemo ? ' on' : '') +
-                        '" title="用假对局预览（默认显示真实状态）">演示</button>' : '') +
-                      '<button data-z="mode" class="mode" title="操作 / 拖动缩放">✥ 拖动</button>';
+                      '<button data-z="100">1:1</button>' +
+                      '<button data-z="mode" class="mode" title="操作 / 拖动缩放">✥ 拖动</button>' +
+                      (opts.noCopy ? '' : '<button data-z="copy" title="复制这块预览的地址（含当前开关参数）">复制</button>') +
+                      (opts.demo ? '<button data-z="demo" class="demo' + (boardDemo ? ' on' : '') +
+                        '" title="用假对局预览（只影响这块预览，OBS 里永远读真实状态）">' +
+                        (boardDemo ? '演示中' : '演示') + '</button>' : '');
       head.appendChild(bar);
       bar.addEventListener('click', function (e) {
         var b = e.target.closest('button');
@@ -2224,9 +2888,29 @@
           boardDemo = !boardDemo;
           try { localStorage.setItem('csk.board.demo', boardDemo ? '1' : '0'); } catch (e) {}
           b.classList.toggle('on', boardDemo);
+          b.textContent = boardDemo ? '演示中' : '演示';
           var pf = document.getElementById('pvframe');
-          if (pf) pf.setAttribute('src', lastPluginUp === true ? boardSrc('live') : boardPreviewSrc());
-          toastMessage(boardDemo ? '演示：假对局（随机涨分）' : '真实状态：没歌时显示 WAITING FOR SELECT');
+          if (pf) {
+            var u = lastPluginUp === true ? boardSrc('live') : boardPreviewSrc();
+            // 设计稿那段「开关联动预览」脚本拿 dataset.src 当基准，这里必须同步，
+            // 否则它会把旧地址（可能带 demo=1）写回去 —— 就是「切个开关突然变演示」的原因
+            pf.dataset.src = u;
+            pf.dataset.demo = boardDemo ? '1' : '0';
+            pf.setAttribute('src', u);
+          }
+          toastMessage(boardDemo ? '演示：假对局（按物量匀速涨分，跑完自动换下一首）' : '真实状态：没歌时显示 WAITING FOR SELECT');
+          return;
+        }
+        if (b.dataset.z === 'copy') {
+          // 把这块预览的绝对地址（带当前开关参数）丢进剪贴板，方便直接粘到 OBS / 浏览器
+          var cf = box.querySelector('iframe');
+          var cu = cf ? (cf.src || cf.getAttribute('src') || '') : '';
+          if (!cu) { toastMessage('这块预览还没加载完'); return; }
+          try {
+            navigator.clipboard.writeText(cu).then(function () {
+              toastMessage('已复制预览地址');
+            }, function () { toastMessage(cu); });
+          } catch (e2) { toastMessage(cu); }
           return;
         }
         if (b.dataset.z === 'mode') { setMode(mode === 'pan' ? 'interact' : 'pan'); return; }
@@ -2284,7 +2968,10 @@
       if (raw && raw.charAt(0) === '{') {
         var o = JSON.parse(raw);
         savedMode = o.mode === 'pan' ? 'pan' : 'interact';
-        st.z = o.z || 1; st.x = o.x || 0; st.y = o.y || 0;
+        // 只恢复"操作 / 拖动"这个模式，不恢复缩放和位移：
+        // 以前把 z/x/y 一起存回来，上次拖过的 78% 会在下次打开时原样出现，
+        // 于是"刚打开就看着不对劲"，两张预览卡的百分比还各不一样。
+        st.z = 1; st.x = 0; st.y = 0;
       } else if (raw) savedMode = raw;
     } catch (e) {}
     setMode(savedMode, true);
@@ -2445,12 +3132,24 @@
     ok: ['插件就绪', '三项核心 hook 都装上了，叠层与点歌可用。']
   };
 
+  var LAST_STATUS = null;
+
   function paintDoctor(d) {
     if (!d || !d.ok) return;
     // 设置页四张卡的详细状态由 paintSettings() 统一填；这里只管首页轮播第一张的现状摘要
     // 首页轮播第一张换成现状摘要（其余几张是固定提示，不动）
     var slide = document.querySelector('#adTrack .ad-slide');
     if (!slide) return;
+    // 游戏没在跑时 ASI 本来就不会被加载：这时候别报成"没被加载/待处理"，那是正常待命。
+    // 注意别用下面才声明的 t/dd/tag —— var 提升会让它们是 undefined，写了等于没写。
+    var running = !!(LAST_STATUS && LAST_STATUS.game_running);
+    if (!running && d.verdict === 'not_loaded') {
+      var tIdle = slide.querySelector('.ad-t'), dIdle = slide.querySelector('.ad-d'), gIdle = slide.querySelector('.ad-tag');
+      if (tIdle) tIdle.textContent = '插件待命';
+      if (dIdle) dIdle.textContent = '游戏没在跑，启动后插件会自动加载；下面是上次的检查结果。';
+      if (gIdle) { gIdle.textContent = '待命'; gIdle.className = 'ad-tag'; }
+      return;
+    }
     var v = VERDICT_TEXT[d.verdict] || ['插件状态未知', ''];
     var t = slide.querySelector('.ad-t'), dd = slide.querySelector('.ad-d'), tag = slide.querySelector('.ad-tag');
     if (t) t.textContent = v[0];
@@ -2662,17 +3361,7 @@
       });
     }
 
-    // ③ 数据目录：打开 + 迁移旧配置
-    var dop = document.getElementById('stDataOpen');
-    if (dop && !dop.dataset.csk) {
-      dop.dataset.csk = '1';
-      dop.addEventListener('click', function () {
-        var d = READY_ST.doctor || {};
-        postJson('/api/open', { path: d.data_dir || '' }).then(function (r) {
-          toastMessage(r && r.ok ? '已打开数据目录' : ((r && r.error) || '打开失败'));
-        });
-      });
-    }
+    // 旧配置 / 旧数据的一次性迁移（按钮现在在「插件文件」卡底部，有东西时才出现）
     var mig = document.getElementById('stMigrate');
     if (mig && !mig.dataset.csk) {
       mig.dataset.csk = '1';
@@ -2686,8 +3375,6 @@
         });
       });
     }
-
-    // ③ 数据与曲库：搬到启动器（显式触发，启动器自己不会往游戏目录写东西）
     var mv = document.getElementById('stDataMigrate');
     if (mv && !mv.dataset.csk) {
       mv.dataset.csk = '1';
@@ -2703,20 +3390,11 @@
       });
     }
 
-    // ③ 数据与曲库：重新检查（曲库本体只能游戏生成，这里只重读状态，不是"重拉"）
-    var dbr = document.getElementById('stDbRefresh');
-    if (dbr && !dbr.dataset.csk) {
-      dbr.dataset.csk = '1';
-      dbr.addEventListener('click', function () {
-        refreshDoctor();
-        refreshReady();
-        toastMessage('已重新检查');
-      });
-    }
     tbReadyEl();    // 先把标题栏那颗灯画出来，数据回来再校正
     // 错开首屏：doctor 内部要拉 /diag（1.2s 超时），和窗口第一次渲在一起会拖慢首帧
     setTimeout(refreshDoctor, 1500);
-    setInterval(refreshDoctor, 15000);
+    // doctor 会问插件的 /diag（1.2s 超时），没必要 15 秒一次；30 秒够用了
+    setInterval(refreshDoctor, 30000);
     setTimeout(refreshReady, 1600);
     setInterval(refreshReady, 15000);
   }
@@ -2744,11 +3422,11 @@
       { id: 'game', label: '游戏目录', ok: unknown || hints.indexOf('chusanApp.exe') >= 0,
         fix: '去「游戏设置 · ① 游戏目录」选到 chusanApp.exe 所在目录', page: 1 },
       { id: 'asi', label: '插件文件', ok: unknown || !!d.asi,
-        fix: '去「游戏设置 · ② 插件文件」点「安装 · 更新插件」', page: 1 },
+        fix: '去「插件设置 · 插件文件」点「安装 · 更新插件」', page: 6 },
       { id: 'loader', label: 'ASI loader', ok: unknown || !!d.loader,
-        fix: '游戏目录缺 chusanhook.dll / segatools.ini，先装一个 loader', page: 1 },
+        fix: '去「插件设置 · 插件文件」看是哪一行不对，缺 loader 就装一个', page: 6 },
       { id: 'db', label: '曲库', ok: unknown || dbOk === true,
-        fix: '去「游戏设置 · ④ 曲库与别名」点「重拉曲库」', page: 1 }
+        fix: '去「插件设置 · 数据与曲库」点「重新检查」', page: 6 }
     ];
   }
 
@@ -2807,9 +3485,9 @@
     var byId = {};
     items.forEach(function (it) { byId[it.id] = it; });
     var steps = [
-      { icon: '\u25A3', label: '游戏目录', ids: ['game'], anchor: 'stGamePath' },
-      { icon: '\u2699', label: '插件文件', ids: ['asi', 'loader'], anchor: 'stInstall' },
-      { icon: '\u266B', label: '曲库', ids: ['db'], anchor: 'stDbInfo' }
+      { icon: '\u25A3', label: '游戏目录', ids: ['game'], anchor: 'stGamePath', page: 1 },
+      { icon: '\u2699', label: '插件文件', ids: ['asi', 'loader'], anchor: 'stInstall', page: 6 },
+      { icon: '\u266B', label: '曲库', ids: ['db'], anchor: 'dcSong', page: 6 }
     ];
     var hasDir = !!(READY_ST.doctor && READY_ST.doctor.game_bin);
     steps.forEach(function (s2) {
@@ -2837,7 +3515,8 @@
     [].slice.call(panel.querySelectorAll('.rc-node')).forEach(function (el) {
       el.addEventListener('click', function () {
         closeReadyPanel();
-        if (typeof window.gotoPage === 'function') window.gotoPage(1);
+        var step = steps.filter(function (s3) { return s3.anchor === el.getAttribute('data-anchor'); })[0];
+        if (typeof window.gotoPage === 'function') window.gotoPage(step && step.page ? step.page : 1);
         var t = document.getElementById(el.getAttribute('data-anchor'));
         var c = t && t.closest ? t.closest('.card') : null;
         if (c && c.scrollIntoView) setTimeout(function () {
@@ -2848,19 +3527,11 @@
     var goBtn = panel.querySelector('.rc-btn');
     if (goBtn) goBtn.addEventListener('click', function () {
       closeReadyPanel();
-      if (typeof window.gotoPage === 'function') window.gotoPage(1);
+      if (typeof window.gotoPage === 'function')
+        window.gotoPage(broken.length && broken[0].page ? broken[0].page : 1);
     });
   }
 
-  /// 右下那张卡放的是「额外功能」，标题挂个标签，跟必要配置分开
-  function paintOptionalTag() {
-    var cap = document.querySelector('#featCard .fmaster .cap');
-    if (!cap || cap.querySelector('.csk-opt')) return;
-    var tag = document.createElement('em');
-    tag.className = 'csk-opt';
-    tag.textContent = '额外功能 · 可选';
-    cap.appendChild(tag);
-  }
 
   /* ---------------- 游戏设置页：按配置顺序填四张卡 ----------------
      ① 游戏目录 ② 插件文件 ③ 数据目录 ④ 曲库与别名（⑤⑥⑦ 是 Segatools / 显示 / 补丁） */
@@ -2942,7 +3613,8 @@
       '<div class="card"><div class="card-h">个人成绩</div><div id="dcScore"></div></div>' +
       '<div class="card"><div class="card-h">直播与点歌</div><div id="dcLive"></div>' +
         '<div class="hint">凭据只显示"有没有"，不显示内容；清空类操作要确认。</div></div>';
-    var anchor = document.getElementById('profCard');
+    // 放在「参数」后面：先看配置，再看数据
+    var anchor = document.getElementById('cardParams') || document.getElementById('profCard');
     if (anchor && anchor.parentNode === sec) sec.insertBefore(box, anchor.nextSibling);
     else sec.insertBefore(box, sec.firstChild);
     return box;
@@ -2954,6 +3626,12 @@
   function dataAct(label, act) {
     DATA_ACTIONS.push(act);
     return '<button class="sm ghost" data-dact="' + (DATA_ACTIONS.length - 1) + '">' + esc(label) + '</button>';
+  }
+
+  /// 同样走 DATA_ACTIONS，但渲染成不抢视线的小字链接（实验性入口用）
+  function dataLink(label, act) {
+    DATA_ACTIONS.push(act);
+    return '<a class="sf-link" data-dact="' + (DATA_ACTIONS.length - 1) + '">' + esc(label) + '</a>';
   }
 
   function wireDataActions() {
@@ -2985,6 +3663,10 @@
       }
       if (act.purge) {
         purgeData(act.purge);
+        return;
+      }
+      if (act.scoreFetch) {
+        openScoreFetch();
         return;
       }
       if (act.importBest) {
@@ -3033,10 +3715,35 @@
   /* 歌曲库弹窗：搜索 + 版本 / 分类 / 等级筛选 + 排序。
      功能性操作一律走弹窗（卡片里只留一行状态）。 */
   /* 封面缓存上限：0 = 不自动清。改了立刻按新上限检查一次。 */
-  /* ---- Segatools：卡片只留摘要，编辑区搬进弹窗（S4-A） ---- */
-  /* Segatools：行式清单（和账号卡同一套），每段点开一个弹窗编辑 */
-  var SG = null;      // /api/segatools 的缓存
-  var SGALL = null;   // 弹窗里用的完整快照（搜索时按它过滤）
+  /* ================= Segatools 配置与预设 =================
+     一个预设 = 保存那一刻整份 segatools.ini 的快照。四件事分开做，别混成一个按钮：
+       · 编辑预设   改启动器里存的那份，不碰游戏目录
+       · 应用到游戏 把预设写回 segatools.ini（写前先给差异 + .bak）
+       · 切换       换一个预设（只改"当前是谁"，不写文件）
+       · 采集       用当前 ini 覆盖预设
+     卡片里只留一行摘要，全部操作在弹窗里。 */
+  var SGM = null;     // 弹窗状态；null = 没打开
+
+  function sgClone(o) { return JSON.parse(JSON.stringify(o || {})); }
+
+  function sgFlat(sections) {
+    var out = {};
+    Object.keys(sections || {}).forEach(function (s) {
+      var keys = sections[s] || {};
+      Object.keys(keys).forEach(function (k) { out[s + '.' + k] = String(keys[k] == null ? '' : keys[k]); });
+    });
+    return out;
+  }
+
+  function sgSame(a, b) { return JSON.stringify(a || {}) === JSON.stringify(b || {}); }
+
+  function sgDiffCount(sections, fileVals) {
+    var flat = sgFlat(sections), n = 0;
+    Object.keys(flat).forEach(function (k) {
+      if (String(fileVals[k] == null ? '' : fileVals[k]) !== flat[k]) n++;
+    });
+    return n;
+  }
 
   function ensureSegatoolsSlim() {
     var card = document.getElementById('cardSegatools');
@@ -3061,6 +3768,11 @@
       '<span class="k">配置</span><span class="v" id="sgSumV">segatools.ini</span>' +
       '<span class="grow"></span><button class="sm ghost" id="sgOpenBtn">打开设置</button>';
     card.appendChild(sum);
+    var sgPath = document.createElement('div');
+    sgPath.className = 'filepath';
+    sgPath.id = 'sgPathV';
+    sgPath.textContent = '来源：segatools.ini';
+    card.appendChild(sgPath);
     var btn = sum.querySelector('#sgOpenBtn');
     if (btn) btn.addEventListener('click', openSegatoolsModal);
     paintSegatoolsSummary();
@@ -3069,370 +3781,610 @@
   function paintSegatoolsSummary() {
     var v = document.getElementById('sgSumV');
     if (!v) return;
-    getJson('/api/segatools').then(function (d) {
-      if (!d || !d.ok) { v.textContent = '没找到 segatools.ini'; return; }
+    Promise.all([getJson('/api/segatools'), getJson('/api/segatools/presets')]).then(function (r) {
+      var d = r[0], p = r[1];
+      if (!d || !d.ok) { v.textContent = '没找到 segatools.ini'; stCls(v, 'st-bad'); return; }
       var n = (d.sections || []).length;
-      getJson('/api/segatools/presets').then(function (p) {
-        var names = (p && p.ok) ? Object.keys(p.presets || {}) : [];
-        v.textContent = 'segatools.ini · ' + n + ' 段' + (names.length ? (' · 预设：' + names.join(' / ')) : ' · 无预设');
-      }).catch(function () { v.textContent = 'segatools.ini · ' + n + ' 段'; });
-    }).catch(function () { v.textContent = '读取失败'; });
+      var items = (p && p.items) || [];
+      var cur = (p && (p.active || p.matched)) || '';
+      v.textContent = 'segatools.ini · ' + n + ' 段 · ' +
+        (cur ? ('预设：' + cur)
+             : (items.length ? ('没有和 ini 一致的预设（存了 ' + items.length + ' 个）') : '无预设'));
+      stCls(v, cur ? 'st-ok' : (items.length ? 'st-warn' : 'st-dim'));
+      var pv = document.getElementById('sgPathV');
+      if (pv && d.path) pv.textContent = '来源：' + d.path;
+    }).catch(function () { v.textContent = '读取失败'; stCls(v, 'st-bad'); });
   }
 
-  /* 弹窗：预设（另存/应用/删除） + 分段清单 */
+  /* 弹窗：左边预设 + 右边内容。所有动作都走这里，卡片里不再放第二套逻辑。 */
+  window.cskSegaOpen = function () { openSegatoolsModal(); };   // 自检/--js 用
   function openSegatoolsModal() {
     var old = document.getElementById('cskSgDlg');
     if (old && old.parentNode) old.parentNode.removeChild(old);
+
     var wrap = document.createElement('div');
     wrap.id = 'cskSgDlg';
     wrap.className = 'csk-consent';
     wrap.innerHTML =
-      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:720px;width:min(720px,92vw)">' +
-        '<div class="cc-h">Segatools 设置</div>' +
-        '<div class="cc-body" style="max-height:70vh;overflow:auto">' +
-          '<div class="cc-sec"><div class="cc-t">预设</div>' +
-            '<div class="cc-d" id="sgPresetBox" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">读取中…</div>' +
-            '<div style="display:flex;gap:8px;margin-top:8px">' +
-              '<input class="sb-in" id="sgPresetName" placeholder="另存为预设…" style="flex:1;min-width:0">' +
-              '<button class="sm ghost" data-sgp="save">保存为预设</button>' +
-            '</div>' +
+      '<div class="cc-card sg-card" role="dialog" aria-modal="true">' +
+        '<div class="cc-h"><span>Segatools 配置</span><span class="sgm-file" id="sgmFile"></span>' +
+        '<button class="sgm-x" data-sgm="close" title="关闭">×</button></div>' +
+        '<div class="sgm-body">' +
+          '<div class="sgm-rail">' +
+            '<div class="sgm-rail-h"><span>预设</span>' +
+              '<button class="sm ghost sgm-new" data-sgm="new">新建</button></div>' +
+            '<div class="sgm-list" id="sgmList"></div>' +
+            '<div class="sgm-rail-act" id="sgmRailAct"></div>' +
+            '<div class="sgm-ini" id="sgmIniRow" data-sgsel="">' +
+              '<span class="n">不使用预设</span><span class="d">直接改 segatools.ini</span></div>' +
+            '<div class="sgm-form" id="sgmForm"></div>' +
           '</div>' +
-          '<div class="cc-sec">' +
-            '<div style="display:flex;align-items:center;gap:10px">' +
-              '<span class="cc-t" style="margin:0">配置节</span>' +
-              '<select id="sgSecSel" class="sb-in" style="flex:1;min-width:0"></select>' +
-              '<button class="sm pri" data-sgp="commit">保存修改</button>' +
-            '</div>' +
-            '<div id="sgEditBody" style="margin-top:8px">读取中…</div>' +
-          '</div>' +
-          '<div class="cc-sec"><div class="cc-t">操作日志</div>' +
-            '<div id="sgLog" style="max-height:112px;overflow:auto;background:#fafbfc;border:1px solid #eef0f4;border-radius:8px;padding:8px;font-size:11.5px;color:#6a6f7a;white-space:pre-line"></div>' +
+          '<div class="sgm-main">' +
+            '<div class="sgm-head" id="sgmHead"></div>' +
+            '<div class="sgm-tabs" id="sgmTabs"></div>' +
+            '<div class="sgm-fields" id="sgmFields"></div>' +
+            '<div class="sgm-actions" id="sgmActions"></div>' +
           '</div>' +
         '</div>' +
-        '<div class="cc-foot">' +
-          '<button class="sm ghost" data-sgp="restore">用备份还原</button>' +
-          '<button class="sm ghost" data-sgp="close">关闭</button>' +
-        '</div>' +
+        '<div class="sgm-log" id="sgmLog">就绪</div>' +
       '</div>';
     document.body.appendChild(wrap);
 
-    var presetBox = wrap.querySelector('#sgPresetBox');
-    var logBox = wrap.querySelector('#sgLog');
-    var sel = wrap.querySelector('#sgSecSel');
-    var editBody = wrap.querySelector('#sgEditBody');
-    var ALL = null;        // /api/segatools 快照
-    var DRAFT = {};        // 当前节的改动
+    var st = SGM = {
+      ini: null, fileVals: {}, list: [], active: '',
+      name: '', saved: null, draft: null, mode: 'preset',
+      sec: '', dirty: false, log: []
+    };
+    function D(id) { return document.getElementById(id); }
+
+    // Esc = 关闭（有未保存改动时仍会拦一次）
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); closeDlg(); } }
+    document.addEventListener('keydown', onKey, true);
 
     function log(msg) {
       var t = new Date();
       var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2);
-      logBox.textContent = (logBox.textContent ? logBox.textContent + '\n' : '') + hh + ':' + mm + '  ' + msg;
-      logBox.scrollTop = logBox.scrollHeight;
+      st.log.push(hh + ':' + mm + ' ' + msg);
+      if (st.log.length > 40) st.log.shift();
+      var el = D('sgmLog');
+      if (el) { el.textContent = st.log.join('   ·   '); el.scrollLeft = el.scrollWidth; }
     }
 
-    function curSection() {
-      if (!ALL || !ALL.sections) return null;
-      var i = parseInt(sel.value, 10);
-      return ALL.sections[i] || null;
-    }
+    /* ---------------- 数据 ---------------- */
 
-    function renderEdit() {
-      var sec = curSection();
-      DRAFT = {};
-      if (!sec) { editBody.textContent = '没有可编辑的节'; return; }
-      var keys = sec.keys || [];
-      if (!keys.length) { editBody.innerHTML = '<div class="cc-d">这一节没有键</div>'; return; }
-      editBody.innerHTML = keys.map(function (k, i) {
-        var val = String(k.value == null ? '' : k.value);
-        var isBool = (val === '0' || val === '1');
-        var ctrl = isBool
-          ? '<div class="sw' + (val === '1' ? ' on' : '') + '" data-kb="' + i + '"></div>'
-          : '<input class="sb-in" data-kv="' + i + '" value="' + val.replace(/"/g, '&quot;') + '">';
-        return '<div class="sg-kv"><div class="k">' + (k.key || '') +
-          (k.comment ? ('<small>' + k.comment + '</small>') : '') + '</div>' + ctrl + '</div>';
-      }).join('');
-    }
-
-    function renderSelector() {
-      var secs = (ALL && ALL.sections) || [];
-      sel.innerHTML = secs.map(function (s, i) {
-        return '<option value="' + i + '">' + (s.name || '(无段名)') + '（' + (s.keys || []).length + ' 项）</option>';
-      }).join('');
-      renderEdit();
-    }
-
-    function collectChanges() {
-      var sec = curSection();
-      if (!sec) return {};
-      var out = {};
-      var keys = sec.keys || [];
-      editBody.querySelectorAll('[data-kb]').forEach(function (el) {
-        var i = parseInt(el.getAttribute('data-kb'), 10), k = keys[i];
-        if (!k) return;
-        var v = el.classList.contains('on') ? '1' : '0';
-        if (String(k.value) !== v) out[sec.name + '.' + k.key] = v;
+    function loadIni() {
+      return getJson('/api/segatools').then(function (d) {
+        if (d && d.ok) {
+          st.ini = d;
+          st.fileVals = {};
+          (d.sections || []).forEach(function (s) {
+            (s.keys || []).forEach(function (k) {
+              st.fileVals[s.name + '.' + k.key] = String(k.value == null ? '' : k.value);
+            });
+          });
+          var f = D('sgmFile');
+          if (f) f.textContent = d.path || '';
+          return true;
+        }
+        st.ini = null; st.fileVals = {};
+        var f2 = D('sgmFile');
+        if (f2) f2.textContent = (d && (d.hint || d.error)) || '读不到 segatools.ini';
+        return false;
+      }).catch(function () {
+        var f3 = D('sgmFile');
+        if (f3) f3.textContent = '启动器没响应';
+        return false;
       });
-      editBody.querySelectorAll('[data-kv]').forEach(function (el) {
-        var i = parseInt(el.getAttribute('data-kv'), 10), k = keys[i];
-        if (!k) return;
-        if (String(k.value) !== el.value) out[sec.name + '.' + k.key] = el.value;
+    }
+
+    function iniSections() {
+      var out = {};
+      ((st.ini && st.ini.sections) || []).forEach(function (s) {
+        var keys = {};
+        (s.keys || []).forEach(function (k) { keys[k.key] = String(k.value == null ? '' : k.value); });
+        out[s.name] = keys;
       });
       return out;
     }
 
-    function commit() {
-      var ch = collectChanges();
-      var names = Object.keys(ch);
-      if (!names.length) { toastMessage('没有改动'); log('没有改动'); return; }
-      postJson('/api/segatools', { changes: ch }).then(function (r) {
-        if (!r || !r.needs_confirm) {
-          if (r && r.ok) { log('已写入 ' + names.length + ' 项'); reload(); }
-          else { log('保存失败：' + ((r && r.error) || '未知')); toastMessage('保存失败'); }
+    function loadList() {
+      return getJson('/api/segatools/presets').then(function (p) {
+        st.list = (p && p.items) || [];
+        st.active = (p && p.active) || '';
+        renderRail();
+      }).catch(function () {
+        st.list = []; st.active = '';
+        renderRail();
+      });
+    }
+
+    /* ---------------- 选中 ---------------- */
+
+    function select(name, quiet) {
+      if (!name) { iniMode(quiet); return; }
+      if (!quiet && st.dirty) {
+        cskConfirm({
+          title: '切到「' + name + '」？',
+          okLabel: '丢掉改动',
+          cancelLabel: '先不动',
+          sections: [{ t: '「' + st.name + '」有没保存的改动',
+                       html: '切走之后这些改动就没了；segatools.ini 本身不受影响。' }]
+        }).then(function (go) { if (go) doSelect(name); });
+        return;
+      }
+      doSelect(name);
+    }
+
+    function doSelect(name) {
+      getJson('/api/segatools/presets?name=' + encodeURIComponent(name)).then(function (d) {
+        if (!d || !d.ok) { toastMessage((d && d.error) || '读不到这个预设'); return; }
+        st.name = name; st.mode = 'preset';
+        st.saved = d.sections || {};
+        st.draft = sgClone(st.saved);
+        st.dirty = false;
+        var secs = Object.keys(st.draft);
+        st.sec = secs.indexOf(st.sec) >= 0 ? st.sec : (secs[0] || '');
+        renderAll();
+        var n = (d.diff && (d.diff.changed + d.diff.added)) || 0;
+        log('选中「' + name + '」' + (n ? ('· 与游戏文件差 ' + n + ' 项') : '· 与游戏文件一致'));
+      }).catch(function () { toastMessage('读取预设失败'); });
+    }
+
+    function iniMode(quiet) {
+      if (!quiet && st.dirty) {
+        cskConfirm({
+          title: '切到「直接改 ini」？',
+          okLabel: '丢掉改动',
+          cancelLabel: '先不动',
+          sections: [{ t: '有没保存的改动', html: '切走之后这些改动就没了；已经写进 ini 的部分照旧。' }]
+        }).then(function (go) { if (go) doIniMode(); });
+        return;
+      }
+      doIniMode();
+    }
+
+    function doIniMode() {
+      st.mode = 'ini'; st.name = '';
+      st.draft = iniSections();
+      st.saved = sgClone(st.draft);
+      st.dirty = false;
+      var secs = Object.keys(st.draft);
+      st.sec = secs.indexOf(st.sec) >= 0 ? st.sec : (secs[0] || '');
+      renderAll();
+      log('直接编辑 segatools.ini（不经过预设）');
+    }
+
+    /* ---------------- 渲染 ---------------- */
+
+    function renderAll() { renderRail(); renderRailAct(); renderHead(); renderTabs(); renderFields(); renderActions(); }
+
+    function renderRail() {
+      var box = D('sgmList');
+      if (!box) return;
+      var rows = st.list.map(function (it) {
+        var on = (st.mode === 'preset' && it.name === st.name);
+        return '<div class="sgm-item' + (on ? ' on' : '') + '" data-sgsel="' + esc(it.name) + '">' +
+          '<div class="n">' + esc(it.name) +
+            (it.active ? '<span class="sgm-badge act">已应用</span>' : '') + '</div>' +
+          '<div class="d">' + it.sections + ' 段 · ' + it.keys + ' 项' +
+            (it.updated_at ? (' · ' + esc(String(it.updated_at).slice(5, 16))) : '') + '</div>' +
+        '</div>';
+      }).join('');
+      if (!st.list.length) rows = '<div class="sgm-empty">还没有预设。点「新建」把当前的 segatools.ini 存一份。</div>';
+      box.innerHTML = rows;
+      var ini = D('sgmIniRow');
+      if (ini) ini.classList.toggle('on', st.mode === 'ini');
+    }
+
+    /* 左栏只放预设自己的事：保存 / 改名 / 复制 / 删除。
+       采集当前 ini = 新建同名（会问覆盖）；还原 ini = 在「不使用预设」里。
+       右边只留一件正经事：把当前内容应用到 segatools.ini。 */
+    function renderRailAct() {
+      var el = D('sgmRailAct');
+      if (!el) return;
+      if (st.mode === 'ini' || !st.name) {
+        el.innerHTML = '<div class="sgm-tip">' +
+          (st.mode === 'ini'
+            ? '这是直接改 ini 的模式。改完点右下「应用」，写前留 .bak。'
+            : '选一个预设后，这里出现保存 / 改名 / 复制 / 删除。') +
+          '</div>';
+        return;
+      }
+      el.innerHTML =
+        '<button class="sgm-save' + (st.dirty ? ' dirty' : '') + '" data-sgm="save">' +
+          (st.dirty ? '保存修改（未保存）' : '保存修改') + '</button>' +
+        '<div class="sgm-grid">' +
+          '<button class="sm ghost" data-sgm="rename">重命名</button>' +
+          '<button class="sm ghost" data-sgm="dupe">复制</button>' +
+          '<button class="sm ghost danger" data-sgm="del">删除</button>' +
+        '</div>';
+    }
+
+    function renderHead() {
+      var el = D('sgmHead');
+      if (!el) return;
+      if (st.mode === 'ini') {
+        el.innerHTML = '<div class="t">直接编辑 segatools.ini</div>' +
+          '<div class="s">改完点右下角「应用」才写文件，写前留 .bak；注释和顺序保留。</div>';
+        return;
+      }
+      if (!st.name) {
+        el.innerHTML = '<div class="t">先选一个预设</div><div class="s">左边点一个，或者「新建」把当前 ini 存成预设。</div>';
+        return;
+      }
+      var n = sgDiffCount(st.draft, st.fileVals);
+      el.innerHTML =
+        '<div class="t">' + esc(st.name) +
+          (st.dirty ? '<span class="sgm-badge dirty">未保存</span>' : '') +
+          (n === 0 ? '<span class="sgm-badge act">已是 ini 当前</span>' : '') +
+        '</div>' +
+        '<div class="s">' + (n ? (n + ' 项和 ini 不一样') : '和 ini 完全一致') + '</div>';
+    }
+
+    function sectionChanged(name) {
+      var sec = (st.draft || {})[name] || {};
+      return Object.keys(sec).some(function (k) {
+        var fv = st.fileVals[name + '.' + k];
+        return String(fv == null ? '' : fv) !== String(sec[k] == null ? '' : sec[k]);
+      });
+    }
+
+    function renderTabs() {
+      var el = D('sgmTabs');
+      if (!el) return;
+      var secs = Object.keys(st.draft || {});
+      if (st.sec && secs.indexOf(st.sec) < 0) st.sec = secs[0] || '';
+      var extra = [];
+      if (st.mode === 'preset') {
+        extra = Object.keys(iniSections()).filter(function (n) { return secs.indexOf(n) < 0; });
+      }
+      el.innerHTML = secs.map(function (n) {
+        return '<span class="sgm-tab' + (n === st.sec ? ' on' : '') +
+          (sectionChanged(n) ? ' chg' : '') + '" data-sgsec="' + esc(n) + '">' + esc(n || '(无段名)') + '</span>';
+      }).join('') + extra.map(function (n) {
+        return '<span class="sgm-tab off" title="游戏文件里有这一段，预设里没有；应用预设不会删掉它">' + esc(n) + '</span>';
+      }).join('');
+    }
+
+    function renderFields() {
+      var el = D('sgmFields');
+      if (!el) return;
+      var sec = ((st.draft || {})[st.sec]) || {};
+      var keys = Object.keys(sec);
+      if (!keys.length) {
+        el.innerHTML = '<div class="sgm-empty">' +
+          (st.mode === 'ini' ? '没有可编辑的段' : '这个预设有问题：没有键') + '</div>';
+        return;
+      }
+      el.innerHTML =
+        '<div class="sgm-sech">' + esc(st.sec || '(无段名)') +
+          '<span class="d">' + keys.length + ' 项 · 黄底 = 和游戏文件不一样</span></div>' +
+        keys.map(function (k) {
+          var full = st.sec + '.' + k;
+          var v = String(sec[k] == null ? '' : sec[k]);
+          var fv = st.fileVals[full];
+          var diff = String(fv == null ? '' : fv) !== v;
+          return '<label class="sgm-row' + (diff ? ' diff' : '') + '">' +
+            '<span class="k" title="' + esc(full) + '">' + esc(k) + '</span>' +
+            '<input class="sb-in" data-k="' + esc(k) + '" value="' + esc(v) + '" spellcheck="false">' +
+          '</label>';
+        }).join('');
+    }
+
+    function renderActions() {
+      var el = D('sgmActions');
+      if (!el) return;
+      if (st.mode === 'ini') {
+        el.innerHTML =
+          '<button class="sgm-link" data-sgm="restore">用 .bak 还原</button>' +
+          '<span class="sgm-hint">' + (st.dirty ? '有未写入的改动' : '和文件一致') + '</span>' +
+          '<span class="grow"></span>' +
+          '<button class="sgm-apply" data-sgm="writeini">应用</button>';
+        return;
+      }
+      if (!st.name) {
+        el.innerHTML = '<span class="sgm-hint">选一个预设后，右下角出现「应用」</span>';
+        return;
+      }
+      var n = sgDiffCount(st.draft, st.fileVals);
+      el.innerHTML =
+        '<span class="sgm-hint">' + (n ? (n + ' 项会写进 segatools.ini') : '和 ini 一致，应用不会改动文件') + '</span>' +
+        '<span class="grow"></span>' +
+        '<button class="sgm-apply" data-sgm="apply">应用</button>';
+    }
+
+    /* ---------------- 小表单 ---------------- */
+
+    function hideForm() {
+      var f = D('sgmForm');
+      if (f) f.innerHTML = '';
+    }
+
+    function showForm(title, value, okLabel, onOk) {
+      var f = D('sgmForm');
+      if (!f) return;
+      f.innerHTML =
+        '<div class="sgm-form-h">' + esc(title) + '</div>' +
+        '<input class="sb-in" id="sgmFormIn" value="' + esc(value || '') + '" placeholder="预设名（1~24 字）" spellcheck="false">' +
+        '<div class="row">' +
+          '<button class="sm pri" data-sgf="ok">' + esc(okLabel) + '</button>' +
+          '<button class="sm ghost" data-sgf="no">取消</button>' +
+        '</div>';
+      var inp = f.querySelector('#sgmFormIn');
+      var go = function () {
+        var v = (inp.value || '').trim();
+        if (!v) { toastMessage('先起个名字'); inp.focus(); return; }
+        hideForm();
+        onOk(v);
+      };
+      f.querySelector('[data-sgf="ok"]').onclick = go;
+      f.querySelector('[data-sgf="no"]').onclick = hideForm;
+      inp.onkeydown = function (ev) { if (ev.key === 'Enter') go(); };
+      setTimeout(function () { inp.focus(); inp.select(); }, 30);
+    }
+
+    /* ---------------- 动作 ---------------- */
+
+    function createPreset(name) {
+      postJson('/api/segatools/presets', { action: 'create', name: name }).then(function (r) {
+        if (r && r.ok) {
+          log('已新建预设「' + name + '」（' + r.keys + ' 项）');
+          toastMessage('已保存为「' + name + '」');
+          loadList().then(function () { select(name, true); paintSegatoolsSummary(); });
           return;
         }
-        var lines = names.map(function (n) { return n + ' = ' + ch[n]; }).join('\n');
-        showDisplayConfirm(wrap, '写入 segatools.ini',
-          '将修改游戏目录下的文件：\n\n' + r.file + '\n\n' + lines + '\n\n原文件备份为 segatools.ini.bak。',
-          function () {
-            postJson('/api/segatools', { changes: ch, confirm: true }).then(function (r2) {
+        if (r && r.needs_overwrite === 'undefined') { /* noop */ }
+        if (r && /已存在/.test(r.error || '')) {
+          cskConfirm({
+            title: '「' + name + '」已经有了',
+            okLabel: '用当前 ini 覆盖',
+            cancelLabel: '换个名字',
+            sections: [{ t: '会丢什么',
+                         html: '这个预设原来存的内容会被现在 <code>segatools.ini</code> 的内容整份替换掉。' }]
+          }).then(function (go) {
+            if (!go) return;
+            postJson('/api/segatools/presets', { action: 'create', name: name, overwrite: true }).then(function (r2) {
               if (r2 && r2.ok) {
-                log('已写入 ' + names.length + ' 项 · 重启游戏后生效');
-                toastMessage('已写入 ' + names.length + ' 项 · 重启游戏后生效');
-                reload();
-              } else { log('写入失败：' + ((r2 && r2.error) || '未知')); toastMessage('写入失败'); }
+                log('已覆盖预设「' + name + '」');
+                toastMessage('已覆盖「' + name + '」');
+                loadList().then(function () { select(name, true); paintSegatoolsSummary(); });
+              } else toastMessage((r2 && r2.error) || '覆盖失败');
             });
           });
+          return;
+        }
+        if (!(r && /已存在/.test(r.error || ''))) toastMessage((r && r.error) || '新建失败');
       });
     }
 
-    function reload() {
-      return getJson('/api/segatools').then(function (d) {
-        if (!d || !d.ok) { editBody.textContent = '读不到 segatools.ini'; return; }
-        var keep = sel.value;
-        ALL = d;
-        renderSelector();
-        if (keep !== '' && ALL.sections[parseInt(keep, 10)]) sel.value = keep;
-        renderEdit();
+    function savePreset() {
+      postJson('/api/segatools/presets', { action: 'update', name: st.name, sections: st.draft }).then(function (r) {
+        if (r && r.ok) {
+          st.saved = sgClone(st.draft); st.dirty = false;
+          renderHead(); renderTabs(); renderActions(); renderRailAct();
+          log('已保存预设「' + st.name + '」（' + r.keys + ' 项）');
+          toastMessage('预设已保存');
+          loadList();
+        } else toastMessage((r && r.error) || '保存失败');
       });
     }
 
-    reload().then(function () {
-      var n = (ALL && ALL.sections || []).length;
-      log('已加载 segatools.ini（' + n + ' 节）');
-    });
-    getJson('/api/segatools/presets').then(renderPresets).catch(function () {});
-
-    /* ---- 预设 ---- */
-    var sgSel = '';
-    function renderPresets(p) {
-      var names = (p && p.ok) ? Object.keys(p.presets || {}) : [];
-      if (!names.length) { presetBox.innerHTML = '<span class="cc-d">还没有预设</span>'; sgSel = ''; return; }
-      if (sgSel && names.indexOf(sgSel) < 0) sgSel = '';
-      presetBox.innerHTML = names.map(function (n) {
-        return '<span class="sgpre' + (n === sgSel ? ' on' : '') + '" data-sgname="' + n + '">' + n + '</span>';
-      }).join('') +
-      '<span style="flex:1"></span>' +
-      '<button class="sm ghost" data-sgp="apply"' + (sgSel ? '' : ' disabled') + '>应用</button>' +
-      '<button class="sm ghost" data-sgp="del"' + (sgSel ? '' : ' disabled') + '>删除</button>';
+    function doApply() {
+      postJson('/api/segatools/presets', { action: 'apply', name: st.name, sections: st.draft, confirm: true })
+        .then(function (r) {
+          if (!r || !r.ok) { toastMessage((r && r.error) || '应用失败', 'bad'); log('应用失败：' + ((r && r.error) || '')); return; }
+          // 应用写的是 ini，不等于把草稿存进预设：预设里没保存的改动仍然算没保存
+          st.dirty = st.mode === 'preset' ? !sgSame(st.draft, st.saved) : false;
+          log('已应用到游戏：' + r.count + ' 项 → ' + r.file);
+          toastMessage('已应用「' + st.name + '」· ' + r.count + ' 项 · 重启游戏后生效');
+          loadIni().then(loadList).then(function () { renderAll(); paintSegatoolsSummary(); });
+        });
     }
 
-    sel.addEventListener('change', renderEdit);
+    /* 差异行：确认卡里直接列出「键 · 旧值 → 新值」，和弹窗里同一套视觉 */
+    function diffRows(items, max) {
+      var shown = items.slice(0, max).map(function (it) {
+        return '<div class="dvrow"><code>' + esc(it.key) + '</code>' +
+          '<span class="from">' + esc(it.from === '' ? '(空)' : it.from) + '</span>' +
+          '<span class="arrow">→</span>' +
+          '<span class="to">' + esc(it.to === '' ? '(空)' : it.to) + '</span></div>';
+      }).join('');
+      if (items.length > max) shown += '<div class="dvmore">…还有 ' + (items.length - max) + ' 项</div>';
+      return shown;
+    }
+
+    function askApply() {
+      postJson('/api/segatools/presets', { action: 'apply', name: st.name, sections: st.draft }).then(function (r) {
+        if (r && r.ok) { doApply(); return; }
+        if (!r || !r.needs_confirm) { toastMessage((r && r.error) || '应用失败'); log('应用失败：' + ((r && r.error) || '')); return; }
+        var d = r.diff || { items: [] };
+        var items = d.items || [];
+        if (!items.length) {
+          log('和 ini 一致，没有要写的');
+          toastMessage('和 ini 一致，没有要写的');
+          return;
+        }
+        cskConfirm({
+          title: '应用「' + st.name + '」到 segatools.ini',
+          okLabel: '写入文件',
+          cancelLabel: '先不动',
+          sections: [
+            { t: '会改写游戏目录里的文件', html: '<code>' + esc(r.file || '') + '</code>' },
+            { t: '改动 ' + d.changed + ' 项 · 新增 ' + d.added + ' 项', html: diffRows(items, 12) },
+            { t: '出问题怎么回去',
+              html: '写之前原文件会备份到 <code>backups\\</code>，复制回去就是刚才的样子。' },
+            { t: '什么时候生效', html: '重启游戏之后。游戏正在跑时改 ini 不会热生效。', box: true }
+          ]
+        }).then(function (go) { if (go) doApply(); });
+      });
+    }
+
+    function writeIni() {
+      var base = sgFlat(iniSections()), now = sgFlat(st.draft), changes = {}, n = 0;
+      Object.keys(now).forEach(function (k) { if (base[k] !== now[k]) { changes[k] = now[k]; n++; } });
+      if (!n) { toastMessage('没有改动'); return; }
+      var doIt = function () {
+        postJson('/api/segatools', { changes: changes, confirm: true }).then(function (r2) {
+          if (!r2 || !r2.ok) { toastMessage((r2 && r2.error) || '写入失败'); return; }
+          st.saved = sgClone(st.draft); st.dirty = false;
+          log('已写入 segatools.ini：' + n + ' 项');
+          toastMessage('已写入 ' + n + ' 项 · 重启游戏后生效');
+          loadIni().then(function () { renderAll(); paintSegatoolsSummary(); });
+        });
+      };
+      postJson('/api/segatools', { changes: changes }).then(function (r) {
+        if (r && r.ok) { doIt(); return; }
+        if (!r || !r.needs_confirm) { toastMessage((r && r.error) || '写入失败'); return; }
+        var keys = Object.keys(changes);
+        var rows = diffRows(keys.map(function (k) {
+          return { key: k, from: st.fileVals[k] == null ? '' : st.fileVals[k], to: changes[k] };
+        }), 12);
+        cskConfirm({
+          title: '写入 segatools.ini',
+          okLabel: '写入文件',
+          cancelLabel: '先不动',
+          sections: [
+            { t: '会改写游戏目录里的文件', html: '<code>' + esc(r.file || '') + '</code>' },
+            { t: '改动 ' + n + ' 项', html: rows },
+            { t: '出问题怎么回去',
+              html: '写之前原文件会备份到 <code>backups\\</code>，复制回去就是刚才的样子。' }
+          ]
+        }).then(function (go) { if (go) doIt(); });
+      });
+    }
 
     wrap.addEventListener('click', function (e) {
-      // 开关
-      var sw = e.target.closest ? e.target.closest('[data-kb]') : null;
-      if (sw) { sw.classList.toggle('on'); return; }
+      var t = e.target;
+      if (!t || !t.closest) return;
 
-      var nameEl = e.target.closest ? e.target.closest('[data-sgname]') : null;
-      if (nameEl) {
-        sgSel = nameEl.getAttribute('data-sgname');
-        var all = presetBox.querySelectorAll('.sgpre');
-        for (var k = 0; k < all.length; k++) all[k].classList.toggle('on', all[k].getAttribute('data-sgname') === sgSel);
-        var ap = wrap.querySelector('[data-sgp="apply"]'), dl = wrap.querySelector('[data-sgp="del"]');
-        if (ap) ap.disabled = false;
-        if (dl) dl.disabled = false;
+      var item = t.closest('[data-sgsel]');
+      if (item) { select(item.getAttribute('data-sgsel')); return; }
+
+      var tab = t.closest('[data-sgsec]');
+      if (tab) {
+        st.sec = tab.getAttribute('data-sgsec');
+        renderTabs(); renderFields();
         return;
       }
 
-      var b = e.target.closest ? e.target.closest('[data-sgp]') : null;
+      var b = t.closest('[data-sgm]');
       if (!b) return;
-      var act = b.getAttribute('data-sgp');
-      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
-      if (act === 'commit') { commit(); return; }
-      if (act === 'restore') {
-        showDisplayConfirm(wrap, '用备份还原 segatools.ini',
-          '将用 segatools.ini.bak 覆盖当前的 segatools.ini。',
-          function () {
-            postJson('/api/segatools', { restore: true, confirm: true }).then(function (r) {
-              log(r && r.ok ? '已还原备份' : ('还原失败：' + ((r && r.error) || '未知')));
-              toastMessage(r && r.ok ? '已还原' : '还原失败');
-              reload();
-            });
+      var act = b.getAttribute('data-sgm');
+
+      if (act === 'close') { closeDlg(); return; }
+      if (act === 'restore') { restore(); return; }
+      if (act === 'new') { showForm('新建预设（采集当前 ini）', '', '保存为预设', createPreset); return; }
+      if (act === 'save') { savePreset(); return; }
+      if (act === 'apply') { askApply(); return; }
+      if (act === 'writeini') { writeIni(); return; }
+      if (act === 'rename') {
+        showForm('重命名「' + st.name + '」', st.name, '改名', function (nn) {
+          postJson('/api/segatools/presets', { action: 'rename', name: st.name, new: nn }).then(function (r) {
+            if (r && r.ok) {
+              st.name = nn; log('已改名：' + nn); toastMessage('已改名');
+              loadList().then(function () { select(nn, true); paintSegatoolsSummary(); });
+            } else toastMessage((r && r.error) || '改名失败');
           });
+        });
+        return;
+      }
+      if (act === 'dupe') {
+        showForm('复制「' + st.name + '」为', st.name + ' 副本', '复制', function (nn) {
+          postJson('/api/segatools/presets', { action: 'duplicate', name: st.name, new: nn }).then(function (r) {
+            if (r && r.ok) { log('已复制为「' + nn + '」'); toastMessage('已复制'); loadList(); }
+            else toastMessage((r && r.error) || '复制失败');
+          });
+        });
         return;
       }
       if (act === 'del') {
-        if (!sgSel) { toastMessage('先选一个预设'); return; }
-        showDisplayConfirm(wrap, '删除预设 ' + sgSel, '只删除启动器里的预设，不动 ini。', function () {
-          postJson('/api/segatools/presets', { action: 'delete', name: sgSel }).then(function (r) {
-            if (r && r.ok) { log('已删除预设 ' + sgSel); sgSel = ''; getJson('/api/segatools/presets').then(renderPresets); paintSegatoolsSummary(); }
-            else log('删除预设失败');
-          });
-        });
+        var goneName = st.name;
+        cskConfirm({
+          title: '删除预设「' + goneName + '」',
+          okLabel: '删除',
+          cancelLabel: '留着',
+          sections: [{ t: '只会删启动器里的预设', html: 'segatools.ini 和它的 .bak 都照旧，删了也能再「新建」采集回来。' }]
+        }).then(function (go) { if (!go) return; doDeletePreset(goneName); });
         return;
       }
-      if (act === 'apply') {
-        if (!sgSel) { toastMessage('先选一个预设'); return; }
-        showDisplayConfirm(wrap, '应用预设 ' + sgSel,
-          '将把预设 ' + sgSel + ' 全部键写进 segatools.ini，原文件备份为 segatools.ini.bak。',
-          function () {
-            postJson('/api/segatools/presets', { action: 'apply', name: sgSel, confirm: true }).then(function (r) {
-              log(r && r.ok ? ('已应用预设 ' + sgSel + ' · 重启后生效') : '应用预设失败');
-              toastMessage(r && r.ok ? ('已应用 ' + sgSel) : '应用失败');
-              reload(); paintSegatoolsSummary();
-            });
-          });
-        return;
-      }
-      if (act === 'save') {
-        var inp = wrap.querySelector('#sgPresetName');
-        var nm = (inp && inp.value || '').trim();
-        if (!nm) { toastMessage('先填个预设名'); return; }
-        postJson('/api/segatools/presets', { action: 'save', name: nm }).then(function (r) {
-          if (r && r.ok) {
-            log('已保存预设 ' + nm);
-            if (inp) inp.value = '';
-            getJson('/api/segatools/presets').then(renderPresets);
-            paintSegatoolsSummary();
-          } else log('保存预设失败');
-        });
-      }
+      if (act === 'noop') { return; }
     });
-  }
-  /* 旧的 loadSegatools 已由 openSegatoolsModal 接管 */
-  /* 预设内容查看：列出 key=value，可「另存覆盖」「应用到 ini」 */
-  function openPresetView(name) {
-    if (!name) return;
-    var old = document.getElementById('cskSgPreView');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
-    var wrap = document.createElement('div');
-    wrap.id = 'cskSgPreView';
-    wrap.className = 'csk-consent';
-    wrap.style.zIndex = '70';
-    wrap.innerHTML =
-      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:560px;width:min(560px,92vw)">' +
-        '<div class="cc-h">预设：' + name + '</div>' +
-        '<div class="cc-body" style="max-height:56vh;overflow:auto" id="sgPreBody">读取中…</div>' +
-        '<div class="cc-foot">' +
-          '<button class="sm ghost" data-pv="close">关闭</button>' +
-          '<button class="sm ghost" data-pv="apply">应用到 ini</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(wrap);
-    var body = wrap.querySelector('#sgPreBody');
-    getJson('/api/segatools/presets').then(function (p) {
-      var n = p && p.ok ? (p.presets || {})[name] : 0;
-      var count = typeof n === 'number' ? n : 0;
-      body.innerHTML = '<div class="cc-d">这个预设保存了 ' + count + ' 个键（' + name + '）。</div>' +
-        '<div class="cc-d" style="margin-top:8px">要改里面的值：应用它到 ini → 在分段清单里编辑 → 再「保存为预设」同名覆盖。</div>';
-    }).catch(function () { body.textContent = '读取失败'; });
 
-    wrap.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('[data-pv]') : null;
-      if (!b) return;
-      var act = b.getAttribute('data-pv');
-      if (act === 'close') { wrap.parentNode.removeChild(wrap); return; }
-      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-      // 应用到 ini：走主弹窗的确认流程
-      var main = document.getElementById('cskSgDlg');
-      if (!main) return;
-      showDisplayConfirm(main, '应用预设 ' + name,
-        '将把预设 ' + name + ' 的全部键写进游戏目录的 segatools.ini。原文件备份为 segatools.ini.bak。',
-        function () {
-          postJson('/api/segatools/presets', { action: 'apply', name: name, confirm: true }).then(function (r) {
-            toastMessage(r && r.ok ? ('已应用 ' + name) : '应用失败');
+    function doDeletePreset(name) {
+      postJson('/api/segatools/presets', { action: 'delete', name: name }).then(function (r) {
+        if (r && r.ok) {
+          log('已删除预设「' + name + '」');
+          toastMessage('已删除');
+          st.name = ''; st.saved = null; st.draft = null; st.dirty = false; st.mode = 'preset';
+          loadList().then(function () {
+            if (st.list.length) select(st.list[0].name, true); else iniMode(true);
             paintSegatoolsSummary();
           });
-        });
-    });
-  }
-
-  function openSegatoolsSection(sec, onSaved) {
-    var old = document.getElementById('cskSgDlg');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
-    var keys = sec.keys || [];
-    var wrap = document.createElement('div');
-    wrap.id = 'cskSgDlg';
-    wrap.className = 'csk-consent';
-    var rows = keys.map(function (k, i) {
-      var val = String(k.value == null ? '' : k.value);
-      var isBool = (val === '0' || val === '1');
-      var ctrl = isBool
-        ? '<div class="sw' + (val === '1' ? ' on' : '') + '" data-sgbool="' + i + '"></div>'
-        : '<input class="sb-in" data-sgk="' + i + '" value="' + val.replace(/"/g, '&quot;') + '">';
-      return '<div class="sg-kv">' +
-        '<div class="k">' + (k.key || '') + (k.comment ? ('<small>' + k.comment + '</small>') : '') + '</div>' +
-        ctrl + '</div>';
-    }).join('') || '<div class="cc-d">这一段没有可改的键</div>';
-    wrap.innerHTML =
-      '<div class="cc-card" role="dialog" aria-modal="true" style="max-width:640px;width:min(640px,92vw)">' +
-        '<div class="cc-h">' + (sec.name || '(无段名)') + '</div>' +
-        '<div class="cc-body" style="max-height:60vh;overflow:auto">' + rows + '</div>' +
-        '<div class="cc-foot">' +
-          '<button class="sm ghost" data-sg="cancel">取消</button>' +
-          '<button class="sm pri" data-sg="save">保存到 segatools.ini</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(wrap);
-
-    wrap.addEventListener('click', function (e) {
-      var swEl = e.target.closest ? e.target.closest('[data-sgbool]') : null;
-      if (swEl) { swEl.classList.toggle('on'); return; }   // 布尔项：点一下切 0/1
-      var b = e.target.closest ? e.target.closest('[data-sg]') : null;
-      if (!b) return;
-      if (b.getAttribute('data-sg') === 'cancel') { wrap.parentNode.removeChild(wrap); return; }
-
-      var changes = {};
-      // 开关型（0/1）：点击切换后状态存在 dataset
-      var bools = wrap.querySelectorAll('[data-sgbool]');
-      for (var b3 = 0; b3 < bools.length; b3++) {
-        var bidx = parseInt(bools[b3].getAttribute('data-sgbool'), 10);
-        var bk = keys[bidx];
-        if (!bk) continue;
-        var bval = bools[b3].classList.contains('on') ? '1' : '0';
-        if (String(bk.value == null ? '' : bk.value) !== bval) changes[sec.name + '.' + bk.key] = bval;
-      }
-      var inputs = wrap.querySelectorAll('[data-sgk]');
-      for (var i2 = 0; i2 < inputs.length; i2++) {
-        var idx = parseInt(inputs[i2].getAttribute('data-sgk'), 10);
-        var k2 = keys[idx];
-        if (!k2) continue;
-        if (String(k2.value == null ? '' : k2.value) !== inputs[i2].value) {
-          changes[sec.name + '.' + k2.key] = inputs[i2].value;
-        }
-      }
-      var names = Object.keys(changes);
-      if (!names.length) { toastMessage('没有改动'); return; }
-
-      // 先给确认卡：说明改哪个文件、改哪几项
-      postJson('/api/segatools', { changes: changes }).then(function (r3) {
-        if (r3 && r3.ok) { toastMessage('已保存'); wrap.parentNode.removeChild(wrap); if (onSaved) onSaved(); return; }
-        if (!r3 || !r3.needs_confirm) { toastMessage('保存失败：' + ((r3 && r3.error) || '未知')); return; }
-        var lines = names.map(function (n) { return n + ' = ' + changes[n]; }).join('\n');
-        showDisplayConfirm(wrap, '写入 segatools.ini',
-          '将修改游戏目录下的文件：\n\n' + r3.file + '\n\n' + lines +
-          '\n\n原文件备份为 segatools.ini.bak（已存在则不覆盖）。',
-          function () {
-            postJson('/api/segatools', { changes: changes, confirm: true }).then(function (r4) {
-              if (r4 && r4.ok) {
-                toastMessage('已写入 ' + names.length + ' 项 · 重启游戏后生效');
-                wrap.parentNode.removeChild(wrap);
-                if (onSaved) onSaved();
-              }
-              else toastMessage('写入失败：' + ((r4 && r4.error) || '未知'));
-            });
-          });
+        } else toastMessage((r && r.error) || '删除失败');
       });
+    }
+
+    wrap.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute || t.getAttribute('data-k') == null) return;
+      var key = t.getAttribute('data-k');
+      var sec = ((st.draft || {})[st.sec]) || {};
+      sec[key] = t.value;
+      st.dirty = st.mode === 'ini' ? !sgSame(st.draft, iniSections()) : !sgSame(st.draft, st.saved);
+      var row = t.closest('.sgm-row');
+      if (row) {
+        var fv = st.fileVals[st.sec + '.' + key];
+        row.classList.toggle('diff', String(fv == null ? '' : fv) !== String(t.value));
+      }
+      renderHead(); renderTabs(); renderActions(); renderRailAct();
+    });
+
+    function restore() {
+      cskConfirm({
+        title: '用备份还原 segatools.ini',
+        okLabel: '还原',
+        cancelLabel: '算了',
+        sections: [
+          { t: '会用备份覆盖当前 ini', html: '上一次写入前留的那份备份（在 <code>backups\\</code>）会覆盖现在的 <code>segatools.ini</code>。' },
+          { t: '注意', html: '这次还原之后，再写文件时 <code>.bak</code> 会被替换成还原前的版本。' }
+        ]
+      }).then(function (go) {
+        if (!go) return;
+        postJson('/api/segatools', { restore: true, confirm: true }).then(function (r) {
+          if (r && r.ok) {
+            log('已用备份还原 segatools.ini');
+            toastMessage('已还原');
+            loadIni().then(function () {
+              if (st.mode === 'ini') { st.draft = iniSections(); st.saved = sgClone(st.draft); st.dirty = false; }
+              renderAll(); paintSegatoolsSummary();
+            });
+          } else { toastMessage((r && r.error) || '还原失败'); log('还原失败'); }
+        });
+      });
+    }
+
+    function closeDlg() {
+      var done = function () {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        document.removeEventListener('keydown', onKey, true);
+        SGM = null;
+        paintSegatoolsSummary();
+      };
+      if (!st.dirty) { done(); return; }
+      cskConfirm({
+        title: '还有没保存的改动',
+        okLabel: '丢掉并关闭',
+        cancelLabel: '回去继续',
+        sections: [{ t: '会丢什么',
+                     html: '预设里没保存的修改、ini 里没写入的改动，关了之后就没了。segatools.ini 本身保持现在的样子。' }]
+      }).then(function (go) { if (go) done(); });
+    }
+
+    /* ---------------- 启动 ---------------- */
+    loadIni().then(loadList).then(function () {
+      var pick = st.active || (st.list[0] && st.list[0].name) || '';
+      if (pick) select(pick, true); else iniMode(true);
+      log('就绪：' + st.list.length + ' 个预设' + (st.active ? ('，当前「' + st.active + '」') : ''));
     });
   }
 
@@ -3462,13 +4414,17 @@
     var tgt = document.getElementById('dmTgtV');
     if (!cur || !tgt) return;
     getJson('/api/display').then(function (d) {
-      if (!d || !d.ok) { cur.textContent = '读取失败'; return; }
+      if (!d || !d.ok) { cur.textContent = '读取失败'; stCls(cur, 'st-bad'); return; }
       var c = d.current;
       cur.textContent = c ? (c.width + '×' + c.height + ' @' + c.hz + 'Hz') : '未知';
+      stCls(cur, c ? '' : 'st-dim');
       var t = d.target || {};
       tgt.textContent = (t.w || 1920) + '×' + (t.h || 1080) + ' @' + (t.hz || 120) + 'Hz' +
         (t.auto === false ? '（不自动切）' : '');
-    }).catch(function () {});
+      // 「启动时」是计划值，和当前不同是正常的，不该染成"待处理"色；
+      // 只有"不自动切"这种真的需要注意的情况才压灰。
+      stCls(tgt, t.auto === false ? 'st-dim' : '');
+    }).catch(function () { stCls(cur, 'st-bad'); });
   }
 
   /* 二次确认：改显示器前先说清楚会发生什么 */
@@ -3606,7 +4562,7 @@
           showDisplayConfirm(wrap, '修改 start.bat', 
             '将修改游戏目录下的文件：\n\n' + r.path + '\n\n' +
             'DISP_W/H/HZ：' + fmt(f) + ' → ' + fmt(to) + '\n\n' +
-            '原文件备份为 start.bat.bak-display。\n这个改动决定"启动游戏时切到哪个分辨率"，下次启动生效。',
+            '原文件会先备份到启动器数据目录 backups\\。\n这个改动决定"启动游戏时切到哪个分辨率"，下次启动生效。',
             function () {
               postJson('/api/display', { action: 'target', w: t2.w, h: t2.h, hz: t2.hz, confirm: true }).then(function (r2) {
                 if (r2 && r2.ok) {
@@ -3735,6 +4691,222 @@
   }
 
   /* 导入成绩：文件是整份的，没有"挑几首"；只回答"这份有多少 / 现在有多少 / 覆盖到哪"。 */
+  /* ---------------- 实验性：从私服抓取成绩（弹窗） ----------------
+     入口藏在「个人成绩」卡的最后一行，是个小号链接；点进来先看风险，
+     勾选 -> 二次确认 -> 才出现表单。故意多一层，因为这东西会替机台建会话。 */
+  var SF = { file: '', hits: [] };
+  var SF_IN = 'width:100%;height:34px;padding:0 10px;border:1px solid #e3e3ea;border-radius:8px;' +
+              'font-size:13px;background:#fff;color:#16161a;box-sizing:border-box';
+  var SF_ROW = 'display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;margin:10px 0';
+
+  function sfWarn() {
+    return '<div class="cc-sec cc-sum" style="border-color:#f3d3a8;background:#fff9ef">' +
+        '<div class="cc-t" style="color:#a35b00">状态：实验性功能，不成熟</div>' +
+        '<div class="cc-d">协议是从真实抓包里逆推出来的，只验证过少数几台服务器，' +
+          '<b>没有回归测试</b>。服务器换端、改版本、或者换一台服，都可能直接失效、只读到一部分、' +
+          '甚至把成绩读错。</div>' +
+        '<div class="cc-d" style="margin-top:6px">失败时不会写坏你的存档：本功能只发 ' +
+          '<code>PowerOn</code> 和 <code>GetUser*</code> 查询，永远不发 <code>UpsertUserAll</code>。' +
+          '但「读不全 / 读错」是真实存在的可能，结果要自己核一遍。</div></div>' +
+      '<div class="cc-sec cc-sum" style="border-color:#f0c2c2;background:#fff6f6">' +
+        '<div class="cc-t" style="color:#b32424">风险：会被当成一台真机台</div>' +
+        '<div class="cc-d">服务器看到的是你的机台序列号在登录。' +
+          '<b>同一个机台号互斥</b>：这台机台正在游戏时抓取，会把它的会话顶掉、直接掉线。' +
+          '短时间内反复调用，服务端日志里会留下明显痕迹，<b>部分私服可能因此限制或封禁</b>。</div>' +
+        '<div class="cc-d" style="margin-top:6px">抓下来的文件里是明文成绩和 userId，' +
+          '用完记得在表单里点「清理抓包」。只应抓取<b>你自己的账号</b>。</div></div>' +
+      '<div class="cc-sec cc-sum">' +
+        '<div class="cc-t">「扫描抓包」会做什么 · 你要先做什么</div>' +
+        '<div class="cc-d">它只读本机 <code>chunithm-datasync\\capture\\</code> 里最新的 pcapng，' +
+          '从里面解出你的 userId 和玩家名。<b>不联网、不发请求、不改任何文件。</b></div>' +
+        '<div class="cc-d" style="margin-top:6px">需要你先做的：运行一次 <code>capture_login.bat</code>' +
+          '（右键 → 以管理员身份运行），然后<b>进一次游戏</b>，看到选歌界面就行、不用真打，' +
+          '再回到黑窗口按任意键结束。之后点「扫描抓包」就能自动带出 userId。</div>' +
+      '</div>' +
+      '<div class="cc-sec cc-sum">' +
+        '<div class="cc-t">服务器信息要自己填 · 这里不预置任何服务器</div>' +
+        '<div class="cc-d">抓取前你需要两样东西：<b>服务器档案名</b>和<b>玩家 userId</b>。</div>' +
+        '<div class="cc-d" style="margin-top:6px">① 档案名：在 <code>chunithm-datasync\\servers.json</code> 里自己写一条' +
+          '（复制同目录的 <code>servers.example.json</code> 改），字段就是协议要用的那几项：' +
+          '<code>host / port / path / cid / host_hdr / poweron / extra</code>。</div>' +
+        '<div class="cc-d" style="margin-top:6px">② 这些值从哪来：抓一次游戏启动时的 <code>PowerOn</code> 请求' +
+          '（Wireshark / Fiddler 都行），看目标 IP、端口、Host 和路径前缀；或者直接问服主要' +
+          '「ChusanServlet 的地址和版本路径」。<code>cid</code> 用你自己机台的 11 位序列号。</div>' +
+        '<div class="cc-d" style="margin-top:6px">③ userId：点上面的「扫描抓包」自动读，或者问服主。</div>' +
+      '</div>' +
+      '<div class="cc-sec cc-sum">' +
+        '<div class="cc-t">出问题怎么办</div>' +
+        '<div class="cc-d">关掉这个窗口什么都不会发生（不发请求、不写文件）。' +
+          '已经抓过的文件用表单里的「清理抓包」删掉；如果服务器那边有异常登录记录，' +
+          '找服主说明是你本人操作、不是被盗。</div>' +
+      '</div>';
+  }
+
+  function openScoreFetch() {
+    var old = document.getElementById('cskScoreModal');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var wrap = document.createElement('div');
+    wrap.id = 'cskScoreModal';
+    wrap.className = 'csk-consent';
+    wrap.innerHTML =
+      '<div class="cc-card cc-wide" role="dialog" aria-modal="true" style="max-width:560px">' +
+        '<div class="cc-h">从私服抓取成绩 <span style="font-size:11px;font-weight:700;' +
+          'color:#8a6a10;background:#fff3d6;border:1px solid #e9c46a;border-radius:6px;padding:1px 6px;' +
+          'margin-left:6px;vertical-align:2px">实验性 · 未成熟</span></div>' +
+        '<div class="cc-body" id="sfBody">' + sfWarn() +
+          '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13px;line-height:1.5">' +
+            '<input type="checkbox" id="sfAck" style="margin-top:2px">' +
+            '<span>我明白这是<b>不成熟功能</b>：可能失败、可能把正在游戏的机台顶下线、' +
+            '也可能被服务端限制；我只抓取<b>我本人</b>的账号，结果自己核对。</span>' +
+          '</label>' +
+        '</div>' +
+        '<div class="cc-foot">' +
+          '<button class="sm ghost" data-sf="cancel">取消</button>' +
+          '<button class="sm pri" data-sf="next" disabled>我了解，继续</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    var ack = wrap.querySelector('#sfAck');
+    var next = wrap.querySelector('[data-sf="next"]');
+    ack.onchange = function () { next.disabled = !ack.checked; };
+
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) { close(); return; }
+      var b = e.target.closest ? e.target.closest('[data-sf]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-sf');
+      if (act === 'cancel' || act === 'close') { close(); return; }
+      if (act === 'next') { secondConfirm(); return; }
+      if (act === 'scan') { doScan(); return; }
+      if (act === 'fetch') { doFetch(); return; }
+      if (act === 'apply') { doApply(); return; }
+      if (act === 'cleanup') { doCleanup(); return; }
+    });
+
+    function close() { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }
+
+    function secondConfirm() {
+      cskConfirm({
+        title: '再确认一次',
+        okLabel: '我确认，继续',
+        cancelLabel: '算了',
+        sections: [
+          { t: '将要发生什么',
+            html: '连接私服 → 用你的机台号发一次 PowerOn → 分页读取该 userId 的全部成绩。' },
+          { t: '可能的影响',
+            html: '机台会话会被新建；<b>同一机台号正在游戏时会掉线</b>。' +
+                  '服务端日志里会留下一条机台登录记录。' },
+          { t: '不会做什么',
+            html: '不写回服务器、不改游戏目录里的任何文件、不上传你的数据。' }
+        ]
+      }).then(function (ok) { if (ok) showForm(); });
+    }
+
+    function showForm() {
+      var body = wrap.querySelector('#sfBody');
+      body.innerHTML =
+        '<div class="sf-form-warn">实验性 · 不成熟：可能读不全、读错或中途失败。' +
+          '抓完先核对条数，再决定要不要写入 best.json。</div>' +
+        '<div style="' + SF_ROW + '"><span style="color:#6b6b76;font-size:13px">服务器</span>' +
+          '<input id="sfProfile" placeholder="servers.json 里的键名（自己填）" style="' + SF_IN + '"></div>' +
+        '<div style="' + SF_ROW + '"><span style="color:#6b6b76;font-size:13px">玩家 userId</span>' +
+          '<div style="display:flex;gap:8px">' +
+            '<input id="sfUser" placeholder="不知道就先点「扫描抓包」" style="' + SF_IN + '">' +
+          '</div></div>' +
+        '<div style="' + SF_ROW + '"><span style="color:#6b6b76;font-size:13px">上限条数</span>' +
+          '<input id="sfMax" value="4000" style="' + SF_IN + '"></div>' +
+        '<div id="sfLog" style="margin-top:12px;font-family:Consolas,monospace;font-size:12px;' +
+          'line-height:1.6;color:#555;white-space:pre-wrap;max-height:180px;overflow:auto;' +
+          'background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px;min-height:40px">' +
+          '先「扫描抓包」拿 userId，再「开始抓取」。' +
+        '</div>';
+      var foot = wrap.querySelector('.cc-foot');
+      foot.innerHTML =
+        '<button class="sm ghost" data-sf="close">关闭</button>' +
+        '<button class="sm ghost" data-sf="scan">扫描抓包</button>' +
+        '<button class="sm pri" data-sf="fetch">开始抓取</button>' +
+        '<button class="sm ghost" data-sf="apply" disabled>写入 best.json</button>' +
+        '<button class="sm ghost" data-sf="cleanup" title="删掉 capture 里的 pcapng/etl">清理抓包</button>';
+    }
+
+    function log(msg) {
+      var el = wrap.querySelector('#sfLog');
+      if (el) el.textContent = msg;
+    }
+
+    function doScan() {
+      log('扫描 capture 里最新的 pcapng…');
+      postJson('/api/score/scan', {}).then(function (d) {
+        if (!d || !d.ok) { log((d && d.error) || '扫描失败'); return; }
+        var hits = d.hits || [];
+        SF.hits = hits;
+        if (!hits.length) {
+          log('包里没有 userId。\n确认抓包时真的进过游戏（要到选歌界面）。');
+          return;
+        }
+        log('抓到 ' + (d.at || '') + '：\n' + hits.map(function (h) {
+          return '  userId ' + h.userId + '   ' + (h.userName || '—');
+        }).join('\n'));
+        var u = wrap.querySelector('#sfUser');
+        if (u && !u.value) u.value = hits[0].userId;
+      });
+    }
+
+    function doFetch() {
+      var profile = wrap.querySelector('#sfProfile').value;
+      var uid = (wrap.querySelector('#sfUser').value || '').trim();
+      var max = parseInt(wrap.querySelector('#sfMax').value || '4000', 10) || 4000;
+      if (!uid) { log('先填 userId，或点「扫描抓包」自动带出来'); return; }
+      var btn = wrap.querySelector('[data-sf="fetch"]');
+      btn.disabled = true;
+      log('正在从 ' + profile + ' 拉成绩…');
+      postJson('/api/score/fetch', { profile: profile, user_id: uid, max: max }).then(function (d) {
+        btn.disabled = false;
+        if (!d || !d.ok) { log('失败：\n' + ((d && (d.err || d.error)) || '') + '\n' + ((d && d.log) || '')); return; }
+        SF.file = d.file || '';
+        var ap = wrap.querySelector('[data-sf="apply"]');
+        if (ap) ap.disabled = !SF.file;
+        log('完成：' + (d.file || '') + '\n' + (d.log || ''));
+      });
+    }
+
+    function doCleanup() {
+      cskConfirm({
+        title: '清理抓包',
+        okLabel: '删掉抓包文件',
+        sections: [
+          { t: '会删什么', html: 'capture\\ 目录下的 <code>*.pcapng</code> 和 <code>*.etl</code>。' },
+          { t: '为什么', html: '抓包里是明文成绩报文（userId、玩家名、分数），留在磁盘上就是一份副本。' +
+              '已经抓好的成绩 json 不受影响。' }
+        ]
+      }).then(function (ok) {
+        if (!ok) return;
+        postJson('/api/score/cleanup', { scope: 'capture' }).then(function (d) {
+          if (!d || !d.ok) { log('清理失败：' + ((d && d.error) || '')); return; }
+          log('已删除 ' + (d.deleted | 0) + ' 个文件（' + (d.mb || 0) + ' MB）');
+        });
+      });
+    }
+
+    function doApply() {
+      if (!SF.file) return;
+      var btn = wrap.querySelector('[data-sf="apply"]');
+      if (btn) btn.disabled = true;
+      log('正在合并进 best.json…');
+      var profile = wrap.querySelector('#sfProfile') ? wrap.querySelector('#sfProfile').value : '';
+      var uid = wrap.querySelector('#sfUser') ? (wrap.querySelector('#sfUser').value || '').trim() : '';
+      postJson('/api/score/apply', { file: SF.file, profile: profile, user_id: uid }).then(function (d) {
+        if (btn) btn.disabled = false;
+        log((d && d.ok ? '已写入 best.json\n' : '写入失败：\n') + ((d && (d.log || d.err || d.error)) || ''));
+        if (d && d.ok) loadPluginConfig();
+      });
+    }
+  }
+
+  window.__cskScoreFetch = openScoreFetch;   // 自检/截图用
+
   function openBestImport() {
     toastMessage('正在选成绩文件…');
     postJson('/api/best/import', {}).then(function (d) {
@@ -3937,16 +5109,8 @@
         '<span class="dact"><button class="sm ghost" data-card="manage">切换账号</button></span>' +
       '</div><div class="dd">' +
         esc(c.exists ? ('来源：' + c.path) : '这个目录下还没有 aime.txt') + '</div></div>' +
-      (list.length
-        ? '<div class="hint" style="margin-top:8px">已存 ' + list.length + ' 个账号：' +
-            esc(names) + (list.length > 3 ? '…' : '') + '</div>'
-        : '<div class="hint" style="margin-top:8px">还没有保存过账号。点「切换账号」→ 新建预设。</div>');
-    var note = document.getElementById('cardNote');
-    if (note) {
-      note.textContent = c.game_running
-        ? '游戏正在运行：现在换卡号会被拒绝，先关掉游戏。'
-        : '换卡号 = 改游戏目录里的 bin\\DEVICE\\aime.txt，下次启动游戏才生效。';
-    }
+      (list.length ? '' : '<div class="hint" style="margin-top:8px">还没有保存过账号。点「切换账号」→ 新建预设。</div>');
+    // 卡号卡的备注文字已按需求去掉（只在「还没有账号」时保留一句引导）
     // 卡片是这里才建出来的，所以绑定也放这里 —— 放到外面会赶在卡片存在之前，
     // 第一次点击就会没反应（要等下一轮 15 秒轮询才绑上）。
     wireCardActions();
@@ -4150,16 +5314,37 @@
 
     // 每项两行：上排 名字 · 状态 ·（右侧按钮），下排整行写"它是什么"。
     // 说明统一成三段：这是什么 · 从哪来/谁在维护 · 什么时候动的。
-    function drow(name, state, ok, desc, actHtml) {
+    function drow(name, state, ok, desc, actHtml, id) {
       var cls = ok === null ? '' : (ok ? ' ok' : ' bad');
-      return '<div class="ditem"><div class="dtop">' +
+      return '<div class="ditem"' + (id ? (' id="' + id + '"') : '') + '><div class="dtop">' +
              '<span class="dn">' + esc(name) + '</span>' +
              '<span class="ds' + cls + '">' + esc(state) + '</span>' +
              '<span class="dact">' + (actHtml || '') + '</span>' +
              '</div><div class="dd">' + esc(desc || '') + '</div></div>';
     }
 
-    function entries(f) {
+    // 「登录凭据」只能问 /api/dm/status：以前拿 files[] 里 auth.txt 是否存在判断，
+  // 但那是 <data>\auth.txt（游戏数据目录），真实凭据在 %LOCALAPPDATA%\ChunithmStreamkit\auth.txt，
+  // 所以明明登录了页面也一直显示「未登录」。
+  function refreshAuthRow() {
+    if (!document.getElementById('dcAuth')) return;   // 不在仪表盘就别打接口
+    getJson('/api/dm/status').then(function (d) {
+      var row = document.getElementById('dcAuth');
+      if (!row || !d || !d.ok) return;
+      var st = row.querySelector('.ds');
+      if (!st) return;
+      var bili = !!(d.bili && d.bili.logged_in);
+      var tw = !!(d.twitch && (d.twitch.authed || d.twitch.oauth_set));
+      var txt = '未登录', ok = false;
+      if (bili && tw) { txt = '已登录 · B站 + Twitch'; ok = true; }
+      else if (bili) { txt = '已登录 · B站'; ok = true; }
+      else if (tw) { txt = '已登录 · Twitch'; ok = true; }
+      st.textContent = txt;
+      st.className = 'ds' + (ok ? ' ok' : ' bad');
+    }).catch(function () {});
+  }
+
+  function entries(f) {
       return (f && typeof f.entries === 'number' && f.entries >= 0) ? f.entries : null;
     }
 
@@ -4221,7 +5406,12 @@
             (cache.exists ? dataAct('清理', { purge: 'cache' }) : ''));
     }
     var where = document.getElementById('dcWhere');
-    if (where) where.textContent = (S.paths || {}).data ? ('以上都在 ' + S.paths.data) : '';
+    if (where) {
+      var dpath = (S.paths || {}).data || '';
+      where.innerHTML = dpath
+        ? '以上都在 <code>' + esc(dpath) + '</code> ' + dataAct('打开数据目录', { open: dpath })
+        : '';
+    }
 
     var score = document.getElementById('dcScore');
     if (score) {
@@ -4240,8 +5430,25 @@
           playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
           playsF.exists === true,
           '每局打完自动记一次，记的是最高分和玩了几次。' +
-            '来源：插件自己写，不用你管。' + when(playsF));
+            '来源：插件自己写，不用你管。' + when(playsF)) +
+        // 实验性入口：只做一个不起眼的小字链接，不占行、不占按钮位；
+        // 点开的第一屏是风险和「不成熟」说明，勾选 + 二次确认后才出表单
+        drow('成绩归属', '', null,
+          '当前激活的是哪个账号的成绩。切换账号会重写 best.json（旧文件留 .bak），并且 plays 也按账号分开。',
+          '<span id="dcScoreAcct" class="ds">读取中…</span>') +
+        '<div class="sf-entry">' +
+          dataLink('实验性功能：从私服抓取成绩（不成熟，点开先看风险）', { scoreFetch: true }) +
+        '</div>';
     }
+
+    getJson('/api/score/account').then(function (d) {
+      var el = document.getElementById('dcScoreAcct');
+      if (!el) return;
+      if (!d || !d.ok || !d.active) { el.textContent = '未设置（本机不分账号）'; return; }
+      el.textContent = d.active + ' · ' + (d.count | 0) + ' 首 · ' + (d.at || '');
+      if (d.plugin_account && d.plugin_account !== d.active)
+        el.textContent += '（插件当前用的是 ' + d.plugin_account + '）';
+    }).catch(function () {});
 
     // 「显示 xx」开关的现状（后端已经把默认值算进去了）
     var uf = S.uiflags || { total: [], off: [] };
@@ -4260,17 +5467,15 @@
 
     var live = document.getElementById('dcLive');
     if (live) {
-      var authF = byName['auth.txt'] || {};
       var qF = byName['songrequest.tsv'] || {};
-      var layF = byName['layout.json'] || {};
       var flagF = byName['ui-flags.json'] || {};
       var qN = entries(qF);
       live.innerHTML =
         drow('登录凭据',
-          authF.exists ? '已授权' : '未登录',
-          authF.exists === true,
+          '检查中…', null,
           'B 站 / Twitch 的登录令牌，发弹幕、收弹幕要用。' +
-            '来源：扫码登录后自动保存，界面永远不显示内容。' + when(authF)) +
+            '来源：扫码登录后自动保存到启动器自己的数据目录（%LOCALAPPDATA%\\ChunithmStreamkit\\auth.txt），界面永远不显示内容。',
+          '', 'dcAuth') +
         drow('点歌队列',
           qF.exists ? ((qN != null ? qN : '—') + ' 首在排队') : '队列为空',
           qF.exists === true,
@@ -4286,6 +5491,9 @@
             when(flagF),
           flagF.exists ? dataAct('全部打开', { reset: 'uiflags' }) : '');
     }
+    refreshAuthRow();
+    // 登录是后来发生的（扫码）也要能自己变过来，别要求用户刷新页面
+    if (!window.__dcAuthTimer) window.__dcAuthTimer = setInterval(refreshAuthRow, 8000);
     wireDataActions();
   }
 
@@ -4320,68 +5528,47 @@
     var gp = document.getElementById('stGamePath');
     if (gp && document.activeElement !== gp) gp.value = d.game_bin || '';
     var gn = document.getElementById('stGameNote');
-    if (gn) gn.textContent = hasGame
-      ? '检测到 chusanApp.exe；改目录后点右边「使用这个目录」立即生效。'
-      : '这个目录里没有 chusanApp.exe，选到游戏的 bin 目录。';
+    if (gn) {
+      gn.textContent = hasGame
+        ? '检测到 chusanApp.exe；改目录后点右边「使用这个目录」立即生效。'
+        : '这个目录里没有 chusanApp.exe，选到游戏的 bin 目录。';
+      stCls(gn, hasGame ? 'st-ok' : 'st-bad');
+    }
 
-    // ② 插件文件：一张卡只留一份清单（以前 chips + 明细网格两套指示器，重复得很）
+    // ② 插件文件：版本 + 安装台账合并成一行（都在回答"装的是哪一份"）
     var files = document.getElementById('stFiles');
     if (files) {
       var web = st.web_files || 0;
-      var asi = (S && S.plugin && S.plugin.asi_installed) || null;   // 已装文件的指纹
-      var pv = (S && S.plugin && S.plugin.version) || '';             // 插件自报版本（游戏在跑才有）
+      var asi = (S && S.plugin && S.plugin.asi_installed) || null;
+      var pv = (S && S.plugin && S.plugin.version) || '';
       var ver = d.update_available === true ? '发布包有更新'
         : (asi ? ('asi ' + (asi.sha12 || '?') + ' · ' + fmtAsiTime(asi.mtime))
                 : (d.asi ? '已装 · 判不出' : '未安装'));
       if (pv) ver = pv + ' · ' + ver;
+      // 时间已经在 asi 那段（fmtAsiTime），这里不再重复一个 toLocaleString 的时间戳
+      var origin = inst
+        ? (' · 启动器装的 ' + inst.files + ' 个文件')
+        : (d.asi ? ' · 手铺的，启动器不知道版本' : '');
       files.innerHTML =
         kv(!!d.asi, 'chunithm_streamkit.asi', d.asi ? '在 bin 根目录' : '缺失') +
         kv(!!d.loader, 'ASI loader', d.loader ? 'chusanhook / segatools 就绪' : '没找到 loader') +
         kv(web > 0, 'web\\ 叠层页面', web ? (web + ' 个文件') : '未检测') +
-        kv(d.update_available === true ? false : true, '版本', ver) +
-        // 台账 = 启动器自己记的"我装的哪一份"：装了哪个 asi（sha256）、几个文件、什么时候。
-        // 用来判断"发布包有没有更新"；用 deploy.cmd 手铺的没有台账，就只认现场哈希。
-        kv(!!inst, '安装台账', inst ? (inst.files + ' 个文件 · ' +
-            new Date(inst.installed_at || 0).toLocaleString() + ' · ' + (inst.asi_sha256 || '').slice(0, 8))
-          : (d.asi ? '没有（deploy.cmd 铺的，启动器不知道版本）' : '—'));
+        '<div class="kv ' + (d.asi ? (d.update_available === true ? 'warn' : 'ok') : 'bad') + '">' +
+          '<span class="k">已装版本</span>' +
+          '<span class="v">' + esc(ver + origin) + '</span>' +
+          '<span class="mark">' + (d.asi ? (d.update_available === true ? '!' : '\u2713') : '!') + '</span>' +
+        '</div>';
     }
 
-    // ③ 数据与曲库
-    var dp = document.getElementById('stDataPath');
-    if (dp) dp.textContent = (!d.game_bin || !d.data_dir) ? '—（先选游戏目录）' : d.data_dir;
+    // 迁移遗留数据：按钮在「插件文件」卡底部，有东西时才出现
     var mrow = document.getElementById('stMigrateRow');
     if (mrow) mrow.hidden = !d.legacy_state;
-    var mvb = document.getElementById('stDataMigrate');
-    if (mvb) mvb.hidden = !d.data_in_game_dir;
     var mp = document.getElementById('stMigratePath');
     if (mp) mp.textContent = d.legacy_state || '';
-
-    // ④ 曲库与别名
-    var dbi = document.getElementById('stDbInfo');
-    if (dbi) {
-      var dbRow = null;
-      (plan.files || []).forEach(function (x) { if (x.name === 'music_db.tsv') dbRow = x; });
-      var aliasRow = null;
-      (plan.files || []).forEach(function (x) { if (x.name === 'music_alias.tsv') aliasRow = x; });
-      var dbOk = dbRow ? dbRow.exists === true : (typeof d.music_db === 'boolean' ? d.music_db : null);
-      var aliasOk = aliasRow ? aliasRow.exists === true : (typeof d.music_alias === 'boolean' ? d.music_alias : null);
-      var noDir = !d.game_bin;
-      var hint = document.getElementById('stDbHint');
-      if (hint) hint.textContent = noDir ? '选好游戏目录后才能检查'
-        : (d.data_in_game_dir ? '数据还在游戏目录里，点「安装 · 更新插件」会搬到启动器' : '曲库由游戏写出来，没有就进一次游戏');
-      var rows2 = [];
-      if (noDir) {
-        rows2.push('<div class="kv bad"><span class="k">数据</span><span class="v">选好游戏目录后才能检查</span><span class="mark">!</span></div>');
-      } else {
-        rows2.push(kv(dbOk, 'music_db.tsv',
-          dbOk ? (d.music_db_path || '已就位') : '没有 · 进一次游戏自动生成'));
-        rows2.push(kv(aliasOk, 'music_alias.tsv',
-          aliasOk ? ((aliasRow && aliasRow.to) || '已就位') : '没有 · 点「安装 · 更新插件」会铺过去'));
-        rows2.push(kv(st.best_mtime ? true : null, '成绩缓存 best.json',
-          st.best_mtime ? new Date(st.best_mtime).toLocaleString() : '还没扫过'));
-      }
-      dbi.innerHTML = rows2.join('');
-    }
+    var mvb = document.getElementById('stDataMigrate');
+    var mvr = document.getElementById('stDataRow');
+    if (mvb) mvb.hidden = !d.data_in_game_dir;
+    if (mvr) mvr.hidden = !d.data_in_game_dir;
   }
 
 
@@ -4407,7 +5594,6 @@
 
         paintDataCards();
         loadCardInfo();
-        paintOptionalTag();
       } catch (err) {
         Log2('refreshReady paint failed: ' + (err && err.message));
       }
@@ -4426,8 +5612,29 @@
     };
   })();
 
+  /// 计分板右栏：分组可折叠（点标题折起来），状态记 localStorage。
+  /// 那一栏十几个开关，滚一屏才找得到目标；折叠后一屏能看全。
+  function wireGroupCollapse() {
+    var groups = document.querySelectorAll('#gBoard .cgroup');
+    if (!groups.length) return;
+    [].forEach.call(groups, function (g) {
+      var head = g.querySelector(':scope > .cgh');
+      if (!head || head.__cskCol) return;
+      head.__cskCol = 1;
+      var key = 'csk.grp.' + (head.textContent || '').replace(/\s+/g, '').slice(0, 14);
+      try { if (localStorage.getItem(key) === '0') g.classList.add('collapsed'); } catch (e) {}
+      head.setAttribute('title', '点击折叠 / 展开');
+      head.addEventListener('click', function (ev) {
+        if (ev.target.closest && ev.target.closest('.sw,button,input,select,label')) return;
+        g.classList.toggle('collapsed');
+        try { localStorage.setItem(key, g.classList.contains('collapsed') ? '0' : '1'); } catch (e2) {}
+      });
+    });
+  }
+
   window.addEventListener('load', function () {
-    wireLaunch();
+    safeInit('wireLaunch', wireLaunch);
+    safeInit('wireGroupCollapse', wireGroupCollapse);
     window.addEventListener('resize', fitQueueEmbed);
     // 点歌卡页面自己报高度（展开详情、删除、空态都会变），预览框跟着长
     window.addEventListener('message', function (e) {
@@ -4470,27 +5677,76 @@
       fr.style.zoom = QSCALE;
     });
     // 三个预览框都加上缩放/拖动（皮肤页那个自己有一套，不重复装）
-    ensurePannables();
-    probeLocalDemo();
-    initFeatureSwitches();
-    initIniSwitches();
-    loadPluginConfig();
-    loadBest();
-    initBootDisplay();
-    initUiFlags();
-    initPluginInstall();
+    safeInit('ensurePannables', ensurePannables);
+    safeInit('probeLocalDemo', probeLocalDemo);
+    safeInit('initFeatureSwitches', initFeatureSwitches);
+    safeInit('initIniSwitches', initIniSwitches);
+    safeInit('loadPluginConfig', loadPluginConfig);
+    safeInit('loadBest', loadBest);
+    safeInit('initBootDisplay', initBootDisplay);
+    safeInit('initUiFlags', initUiFlags);
+    safeInit('initPluginInstall', initPluginInstall);
+    safeInit('wirePreviewSuspend', wirePreviewSuspend);
+    safeInit('syncMascot', function () { syncMascot(true); });
+
+    // 皮肤页预览工具栏补上「复制 / 刷新」，和另外三块预览一致（演示是这页独有的，留着）
+    safeInit('wireSkinPreview', function () {
+      var cp = document.getElementById('skCopy');
+      var rf = document.getElementById('skRefresh');
+      function skinUrlNow() {
+        var box = document.querySelector('#bigPrev iframe');
+        var inp = document.getElementById('skinUrl');
+        var u = (box && box.getAttribute('src')) || (inp && inp.value) || '';
+        if (!u) return '';
+        if (u.charAt(0) === '/') u = location.origin + u;
+        return u;
+      }
+      if (cp) cp.onclick = function () {
+        var u = skinUrlNow();
+        if (!u) { toast('预览还没加载完'); return; }
+        try {
+          navigator.clipboard.writeText(u).then(function () { toast('已复制预览地址'); },
+                                                function () { toast(u); });
+        } catch (e) { toast(u); }
+      };
+      var uc = document.getElementById('skUrlCopy');
+      if (uc) uc.onclick = function () {
+        var inp = document.getElementById('skinUrl');
+        var u = (inp && inp.value) || '';
+        if (!u) { toast('还没有地址'); return; }
+        try {
+          navigator.clipboard.writeText(u).then(function () { toast('已复制'); },
+                                                function () { inp.select(); toast('复制被拒，已选中 · Ctrl+C'); });
+        } catch (e) { inp.select(); toast('复制被拒，已选中 · Ctrl+C'); }
+      };
+      if (rf) rf.onclick = function () {
+        var f = document.querySelector('#bigPrev iframe');
+        if (!f) return;
+        var src = f.getAttribute('src') || f.dataset.src || '';
+        if (!src) return;
+        f.setAttribute('src', 'about:blank');
+        setTimeout(function () { f.setAttribute('src', src); }, 80);
+        toast('已刷新预览');
+      };
+    });
     // 兜底：晚到的 localStorage 恢复/异步填充不再覆盖 ini 真值
-    setTimeout(repaintFromIni, 700);
-    setTimeout(repaintFromIni, 1800);
-    poll();
-    setInterval(poll, 2000);
-    setTimeout(fixFrames, 800);
+    setTimeout(function () { safeInit('repaintFromIni@700', repaintFromIni); }, 700);
+    setTimeout(function () { safeInit('repaintFromIni@1800', repaintFromIni); }, 1800);
+    safeInit('poll', poll);
+    setInterval(poll, 4000);          // 以前 2s：面板 40 次/分钟，插件离线时每次都要等 700ms
+    setTimeout(function () { safeInit('fixFrames@800', fixFrames); }, 800);
     // 以前是「任意点击 → 400ms 后 fixFrames」。而 fixFrames 处理弹幕预览时是无条件
     // setAttribute('src')，浏览器把同值赋值也当一次导航 → 点一下卡片标题预览就白一下重载。
     // 现在只在真的换页（点左侧导航）时才重绑。
     document.addEventListener('click', function (e) {
       var rail = e.target && e.target.closest ? e.target.closest('.rail-item') : null;
-      if (rail) setTimeout(fixFrames, 400);
+      if (rail) {
+        // 换页后重绑预览 + 重排直播页两张卡（别的页 clientWidth=0 会自己 return）
+        afterLayout(function () {
+          fixFrames();
+          fitQueueEmbed();
+        });
+      }
     }, true);
   });
 

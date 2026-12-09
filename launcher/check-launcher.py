@@ -141,6 +141,10 @@ def main():
             HAS_DIR = bool(status.get("game_bin"))
             okd("有 game_bin", HAS_DIR)
             ok("有 exe 字段", "exe" in status)
+            ok("/api/status 带版本对账字段",
+               bool(status.get("launcher_version")) and ("plugin_expected" in status)
+               and ("plugin_version" in status) and ("version_mismatch" in status),
+               "launcher_version / plugin_expected / plugin_version / version_mismatch")
             ok("/api/status 带启动器版本", bool(status.get("version")) and
                len((status.get("version") or "").split(".")) >= 2, str(status.get("version")))
             okd("status 带旧配置探测字段", "legacy_state" in status)
@@ -184,6 +188,99 @@ def main():
 
         pre = get(port, "/api/segatools/presets")
         okd("/api/segatools/presets ok", pre.get("ok") is True)
+        ok("预设列表带 items / active",
+           isinstance(pre.get("items"), list) and "active" in pre,
+           json.dumps(pre, ensure_ascii=False)[:140])
+
+        # ---- 预设生命周期：建 → 改 → 看差异 → 应用 → 切换 ----
+        # 全部在 ini 的临时副本上做，跑完把 locate 指回原路径；不碰游戏目录。
+        ini_path = seg.get("path") if seg.get("ok") else ""
+        if HAS_DIR and ini_path and os.path.isfile(ini_path):
+            import shutil
+            import tempfile
+            tmpdir = tempfile.mkdtemp(prefix="csk-preset-")
+            tmpini = os.path.join(tmpdir, "segatools.ini")
+            shutil.copy(ini_path, tmpini)
+            na, nb = "__selftest_a", "__selftest_b"
+            nc = nb + "x"
+            # active 是全库共享的一个指针：测试会 activate 再 delete，跑完必须指回用户原来那个
+            prev_active = (pre.get("active") or "").strip()
+            try:
+                _c, d = post(port, "/api/segatools/locate", {"path": tmpini})
+                ok("预设：切到临时 ini", d.get("ok") is True, str(_c))
+                for n in (na, nb, nc):
+                    post(port, "/api/segatools/presets", {"action": "delete", "name": n})
+
+                _c, d = post(port, "/api/segatools/presets", {"action": "create", "name": na})
+                ok("预设：新建（采集当前 ini）",
+                   d.get("ok") is True and d.get("keys", 0) > 0,
+                   json.dumps(d, ensure_ascii=False)[:160])
+
+                _c, d = post(port, "/api/segatools/presets", {"action": "create", "name": na})
+                ok("预设：同名新建要 409", _c == 409 and bool(d.get("error")), "code=%s" % _c)
+
+                full = get(port, "/api/segatools/presets?name=" + na)
+                ok("预设：详情带 sections 与 diff",
+                   full.get("ok") is True and isinstance(full.get("sections"), dict)
+                   and isinstance(full.get("diff"), dict),
+                   json.dumps(full, ensure_ascii=False)[:160])
+
+                sections = full.get("sections") or {}
+                sec0 = next(iter(sections), "")
+                key0 = next(iter(sections.get(sec0) or {}), "")
+                if sec0 and key0:
+                    old = (sections.get(sec0) or {}).get(key0, "")
+                    val = "1" if str(old) == "0" else "0"
+                    _c, d = post(port, "/api/segatools", {"changes": {sec0 + "." + key0: val}, "confirm": True})
+                    ok("预设：先改 ini 一项", d.get("ok") is True, json.dumps(d, ensure_ascii=False)[:120])
+
+                    _c, dd = post(port, "/api/segatools/presets", {"action": "diff", "name": na})
+                    ok("预设：差异算得出来",
+                       dd.get("changed", 0) + dd.get("added", 0) >= 1,
+                       json.dumps(dd, ensure_ascii=False)[:160])
+
+                    _c, d = post(port, "/api/segatools/presets", {"action": "apply", "name": na})
+                    ok("预设：应用前要确认（409 + 差异）",
+                       _c == 409 and isinstance((d.get("diff") or {}).get("items"), list),
+                       "code=%s" % _c)
+
+                    _c, d = post(port, "/api/segatools/presets",
+                                 {"action": "apply", "name": na, "confirm": True})
+                    ok("预设：应用写回 ini",
+                       d.get("ok") is True and d.get("count", 0) >= 1,
+                       json.dumps(d, ensure_ascii=False)[:160])
+
+                    after = get(port, "/api/segatools")
+                    vals = {}
+                    for s in after.get("sections", []):
+                        for k in s.get("keys", []):
+                            vals[s.get("name") + "." + k.get("key")] = k.get("value")
+                    ok("预设：应用后值回到预设里的值",
+                       vals.get(sec0 + "." + key0) == old,
+                       "%r != %r" % (vals.get(sec0 + "." + key0), old))
+
+                _c, d = post(port, "/api/segatools/presets", {"action": "duplicate", "name": na, "new": nb})
+                ok("预设：复制", d.get("ok") is True, json.dumps(d, ensure_ascii=False)[:120])
+                _c, d = post(port, "/api/segatools/presets", {"action": "rename", "name": nb, "new": nc})
+                ok("预设：改名", d.get("ok") is True, json.dumps(d, ensure_ascii=False)[:120])
+                _c, d = post(port, "/api/segatools/presets", {"action": "activate", "name": na})
+                ok("预设：设为当前（不写文件）", d.get("ok") is True and d.get("active") == na)
+                lst = get(port, "/api/segatools/presets")
+                ok("预设：列表反映 active",
+                   lst.get("active") == na
+                   and any(i.get("name") == na and i.get("active") for i in lst.get("items", [])))
+                _c, d = post(port, "/api/segatools/presets", {"action": "delete", "name": na})
+                ok("预设：删除", d.get("ok") is True)
+                lst2 = get(port, "/api/segatools/presets")
+                ok("预设：删掉当前预设后 active 清空",
+                   lst2.get("active") != na and not any(i.get("name") == na for i in lst2.get("items", [])))
+            finally:
+                for n in (na, nb, nc):
+                    post(port, "/api/segatools/presets", {"action": "delete", "name": n})
+                if prev_active:
+                    post(port, "/api/segatools/presets", {"action": "activate", "name": prev_active})
+                post(port, "/api/segatools/locate", {"path": ini_path})
+                shutil.rmtree(tmpdir, ignore_errors=True)
 
         pcfg = None
         try:
@@ -403,6 +500,24 @@ def main():
             proc.wait(timeout=8)
         except Exception:
             proc.kill()
+
+    # 界面文件双份维护：design/*.html|css 构建时拷成 dist/ui/*。
+    # 只改一边等于改了半个应用，这里直接比对，不一致就是失败。
+    try:
+        design = os.path.join(os.path.dirname(HERE), "design")
+        ui = os.path.join(HERE, "dist", "ui")
+        pairs = [("launcher.html", "launcher.html"), ("home.css", "home.css"),
+                 ("dash.css", "dash.css"), ("flat.css", "flat.css")]
+        for a, b in pairs:
+            pa, pb = os.path.join(design, a), os.path.join(ui, b)
+            if not (os.path.exists(pa) and os.path.exists(pb)):
+                continue
+            with open(pa, "rb") as fa, open(pb, "rb") as fb:
+                same = fa.read() == fb.read()
+            ok("design/%s 与 dist/ui/%s 一致" % (a, b), same,
+               "" if same else "只改了一边？重新 build-launcher 或手动同步")
+    except Exception as e:
+        ok("design 与 dist/ui 一致性检查", False, str(e))
 
     print("")
     print("%d passed, %d failed" % (passed, failed))

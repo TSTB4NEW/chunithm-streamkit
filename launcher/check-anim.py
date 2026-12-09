@@ -52,7 +52,8 @@ function frameReady(sel){
   return !!(d&&d.readyState==='complete'&&d.querySelectorAll('*').length>30);
 }
 async function waitFrame(sel){
-  for(var i=0;i<8;i++){ if(frameReady(sel)) return true; await sleep(150); }
+  // 预览切走会被挂起（about:blank），切回来要重新加载一次：等久一点，别把加载慢当失败
+  for(var i=0;i<16;i++){ if(frameReady(sel)) return true; await sleep(200); }
   return false;
 }
 function probe(sel){

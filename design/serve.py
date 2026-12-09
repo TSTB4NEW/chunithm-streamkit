@@ -97,23 +97,105 @@ def parse_ini(path):
 
 
 def _presets_path():
+    """预设放启动器数据目录（和 launcher 一致）；老版放游戏目录里那份只读兼容。"""
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        return os.path.join(base, "ChunithmStreamkit", "segatools.presets.json")
     p = find_segatools() or SEGATOOLS
     return os.path.join(os.path.dirname(p), "segatools.presets.json")
 
 
+def _empty_db():
+    return {"version": 2, "active": "", "presets": {}}
+
+
+def _migrate_flat(data):
+    """旧格式 {预设名: {"段.键": 值}} → v2。段名可能带小数点，按 ini 里已有的段名取最长前缀。"""
+    known = []
+    p = find_segatools()
+    if p:
+        try:
+            known = [s["name"] for s in parse_ini(p)[0]]
+        except Exception:
+            known = []
+    known.sort(key=len, reverse=True)
+    out = _empty_db()
+    for name, rows in (data or {}).items():
+        if not isinstance(rows, dict):
+            continue
+        sections = {}
+        for flat, val in rows.items():
+            sec = ""
+            for k in known:
+                if flat.startswith(k + "."):
+                    sec = k
+                    break
+            if sec:
+                key = flat[len(sec) + 1:]
+            elif "." in flat:
+                sec, _, key = flat.rpartition(".")
+            else:
+                continue
+            sections.setdefault(sec, {})[key] = "" if val is None else str(val)
+        out["presets"][name] = {"name": name, "note": "", "createdAt": "", "updatedAt": "",
+                                "sections": sections}
+    return out
+
+
 def load_presets():
-    if not os.path.isfile(_presets_path()):
-        return {}
-    try:
-        with open(_presets_path(), "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    path = _presets_path()
+    legacy = os.path.join(os.path.dirname(find_segatools() or SEGATOOLS), "segatools.presets.json")
+    for f in (path, legacy):
+        if not os.path.isfile(f):
+            continue
+        try:
+            with open(f, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception:
+            continue
+        if isinstance(data, dict) and isinstance(data.get("presets"), dict):
+            data.setdefault("active", "")
+            return data
+        if isinstance(data, dict):
+            return _migrate_flat(data)
+    return _empty_db()
 
 
 def save_presets(data):
-    with open(_presets_path(), "w", encoding="utf-8", newline="\n") as f:
+    path = _presets_path()
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def preset_counts(db):
+    out = {}
+    for name, p in (db.get("presets") or {}).items():
+        out[name] = sum(len(v) for v in (p.get("sections") or {}).values() if isinstance(v, dict))
+    return out
+
+
+def preset_items(db):
+    active = db.get("active") or ""
+    counts = preset_counts(db)
+    items = []
+    for name in sorted((db.get("presets") or {}).keys()):
+        p = db["presets"][name] or {}
+        items.append({"name": name, "note": p.get("note", ""),
+                      "sections": len(p.get("sections") or {}), "keys": counts.get(name, 0),
+                      "active": name == active,
+                      "created_at": p.get("createdAt", ""), "updated_at": p.get("updatedAt", "")})
+    return items
+
+
+def snapshot_ini():
+    p = find_segatools()
+    if not p:
+        return None
+    sections, _ = parse_ini(p)
+    return {s["name"]: {k["key"]: k["value"] for k in s["keys"]} for s in sections}
 
 
 def all_values(path):
@@ -494,9 +576,23 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(patch_status())
             return
         if self.path.startswith("/api/segatools/presets"):
-            data = load_presets()
-            self._json({"ok": True, "presets": {k: len(v) for k, v in data.items()},
-                        "file": _presets_path()})
+            db = load_presets()
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            want = (qs.get("name") or [""])[0].strip()
+            presets = db.get("presets") or {}
+            if want:
+                item = presets.get(want)
+                if not item:
+                    self._json({"ok": False, "error": "预设不存在：" + want}, 404)
+                    return
+                self._json({"ok": True, "name": want, "sections": item.get("sections") or {},
+                            "note": item.get("note", ""),
+                            "active": (db.get("active") or "") == want,
+                            "file": find_segatools() or ""})
+                return
+            self._json({"ok": True, "file": find_segatools() or "", "store": _presets_path(),
+                        "active": db.get("active") or "", "items": preset_items(db),
+                        "presets": preset_counts(db)})
             return
         if self.path.startswith("/api/segatools"):
             p = find_segatools()
@@ -568,40 +664,140 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 self._json({"ok": False, "error": "参数解析失败: %s" % e}, 400)
                 return
-            action = payload.get("action")
+            action = (payload.get("action") or "").strip()
             name = (payload.get("name") or "").strip()
-            data = load_presets()
-            if action == "save":
+            db = load_presets()
+            presets = db.setdefault("presets", {})
+            now = time.strftime("%Y-%m-%d %H:%M:%S")
+
+            if action in ("create", "save"):
                 if not name:
                     self._json({"ok": False, "error": "预设名不能为空"}, 400)
                     return
-                data[name] = all_values(SEGATOOLS)
-                save_presets(data)
-                self._json({"ok": True, "saved": name,
-                            "presets": {k: len(v) for k, v in data.items()}})
-                return
-            if action == "apply":
-                if name not in data:
-                    self._json({"ok": False, "error": "预设不存在"}, 404)
+                exists = name in presets
+                if exists and action == "create" and not payload.get("overwrite"):
+                    self._json({"ok": False, "error": "预设「%s」已存在" % name,
+                                "needs_overwrite": True}, 409)
                     return
-                applied = save_ini(SEGATOOLS, data[name])
-                self._json({"ok": True, "applied": applied, "preset": name,
-                            "backup": SEGATOOLS + ".bak"})
+                secs = payload.get("sections") or snapshot_ini()
+                if not secs:
+                    self._json({"ok": False, "error": "找不到 segatools.ini"}, 404)
+                    return
+                created = (presets.get(name) or {}).get("createdAt") or now
+                presets[name] = {"name": name, "note": (payload.get("note") or "").strip(),
+                                 "createdAt": created, "updatedAt": now, "sections": secs}
+                db["active"] = name
+                save_presets(db)
+                self._json({"ok": True, "name": name, "active": name,
+                            "keys": preset_counts(db).get(name, 0)})
                 return
-            if action == "rename":
+
+            if action in ("update", "snapshot"):
+                if name not in presets:
+                    self._json({"ok": False, "error": "预设不存在：" + name}, 404)
+                    return
+                if action == "snapshot":
+                    secs = snapshot_ini()
+                    if not secs:
+                        self._json({"ok": False, "error": "找不到 segatools.ini"}, 404)
+                        return
+                    presets[name]["sections"] = secs
+                else:
+                    presets[name]["sections"] = payload.get("sections") or presets[name].get("sections") or {}
+                    if payload.get("note") is not None:
+                        presets[name]["note"] = (payload.get("note") or "").strip()
+                presets[name]["updatedAt"] = now
+                save_presets(db)
+                self._json({"ok": True, "name": name, "keys": preset_counts(db).get(name, 0)})
+                return
+
+            if action in ("activate", "switch"):
+                if name:
+                    if name not in presets:
+                        self._json({"ok": False, "error": "预设不存在：" + name}, 404)
+                        return
+                    db["active"] = name
+                else:
+                    db["active"] = ""
+                save_presets(db)
+                self._json({"ok": True, "active": db.get("active") or ""})
+                return
+
+            if action == "duplicate":
                 new_name = (payload.get("new") or "").strip()
-                if name not in data or not new_name:
+                if name not in presets or not new_name:
                     self._json({"ok": False, "error": "预设不存在或新名为空"}, 400)
                     return
-                data[new_name] = data.pop(name)
-                save_presets(data)
-                self._json({"ok": True, "presets": {k: len(v) for k, v in data.items()}})
+                if new_name in presets:
+                    self._json({"ok": False, "error": "已经有一个叫「%s」的预设" % new_name}, 409)
+                    return
+                src = presets[name] or {}
+                presets[new_name] = {"name": new_name, "note": src.get("note", ""),
+                                     "createdAt": now, "updatedAt": now,
+                                     "sections": json.loads(json.dumps(src.get("sections") or {}))}
+                save_presets(db)
+                self._json({"ok": True, "name": new_name, "copied_from": name})
                 return
+
+            if action == "rename":
+                new_name = (payload.get("new") or "").strip()
+                if name not in presets or not new_name:
+                    self._json({"ok": False, "error": "预设不存在或新名为空"}, 400)
+                    return
+                if new_name in presets:
+                    self._json({"ok": False, "error": "已经有一个叫「%s」的预设" % new_name}, 409)
+                    return
+                presets[new_name] = presets.pop(name)
+                presets[new_name]["name"] = new_name
+                presets[new_name]["updatedAt"] = now
+                if (db.get("active") or "") == name:
+                    db["active"] = new_name
+                save_presets(db)
+                self._json({"ok": True, "name": new_name, "renamed_from": name})
+                return
+
             if action == "delete":
-                data.pop(name, None)
-                save_presets(data)
-                self._json({"ok": True, "presets": {k: len(v) for k, v in data.items()}})
+                if name not in presets:
+                    self._json({"ok": False, "error": "预设不存在：" + name}, 404)
+                    return
+                presets.pop(name, None)
+                if (db.get("active") or "") == name:
+                    db["active"] = ""
+                save_presets(db)
+                self._json({"ok": True, "name": name, "deleted": True})
                 return
+
+            if action == "diff":
+                if name not in presets:
+                    self._json({"ok": False, "error": "预设不存在：" + name}, 404)
+                    return
+                secs = payload.get("sections") or (presets[name].get("sections") or {})
+                ini = find_segatools() or SEGATOOLS
+                cur = all_values(ini) if os.path.isfile(ini) else {}
+                flat = {}
+                for s, keys in (secs or {}).items():
+                    for k, v in (keys or {}).items():
+                        flat[s + "." + k] = "" if v is None else str(v)
+                items = []
+                for k, v in flat.items():
+                    if k not in cur:
+                        items.append({"key": k, "from": "", "to": v, "type": "add"})
+                    elif cur[k] != v:
+                        items.append({"key": k, "from": cur[k], "to": v, "type": "change"})
+                self._json({"ok": True, "name": name,
+                            "changed": len([i for i in items if i["type"] == "change"]),
+                            "added": len([i for i in items if i["type"] == "add"]),
+                            "same": len(flat) - len(items),
+                            "extra": len([k for k in cur if k not in flat]),
+                            "items": items})
+                return
+
+            if action == "apply":
+                # 预览里不写游戏目录：解释清楚，让人回启动器点
+                self._json({"ok": False, "preview": True,
+                            "error": "预览里不写 segatools.ini：回启动器窗口点「应用到游戏」"})
+                return
+
             self._json({"ok": False, "error": "未知动作"}, 400)
             return
         if self.path.startswith("/api/segatools"):

@@ -234,8 +234,8 @@ namespace StreamKit.Launcher
 
             if (applied.Count > 0)
             {
-                var bak = path + ".bak";
-                try { File.Copy(path, bak, true); } catch (Exception e) { Log.Write("ini bak failed: " + e.Message); }
+                var bak = BackupStore.Make(path, ".bak");   // 备份进 <data>\backups\，游戏目录里不留
+                if (bak == null) Log.Write("ini bak failed: " + path);
                 WriteAtomic(path, string.Join("\n", lines) + "\n");
             }
             return applied;

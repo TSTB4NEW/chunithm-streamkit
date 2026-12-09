@@ -255,6 +255,34 @@ namespace StreamKit.Launcher
         /// <summary>插件 ini 的唯一出处，别再各处硬拼路径（拼错一处就会出现"两套 ini"）。</summary>
         public static string PluginIni => Path.Combine(PluginConfigDir, "chunithm_streamkit.ini");
 
+        /// <summary>
+        /// chunithm-datasync 工具目录（取分脚本所在）。
+        /// 启动器和 datasync 是同级项目，从 exe 目录往上找，找到带 toolsetch_scores.py 的那层就用它。
+        /// 找不到返回空串，界面上会显示"没找到 datasync 工具"。
+        /// </summary>
+        public static string ScoreToolDir
+        {
+            get
+            {
+                var cands = new List<string>
+                {
+                    Path.Combine(ExeDir, "..", "..", "..", "chunithm-datasync"),
+                    Path.Combine(ExeDir, "..", "..", "chunithm-datasync"),
+                    Path.Combine(ExeDir, "chunithm-datasync"),
+                };
+                foreach (var c in cands)
+                {
+                    try
+                    {
+                        var full = Path.GetFullPath(c);
+                        if (File.Exists(Path.Combine(full, "tools", "fetch_scores.py"))) return full;
+                    }
+                    catch { }
+                }
+                return "";
+            }
+        }
+
         /// <summary>游戏 bin 是否真的存在：不存在时所有 ini 读写都会静默失败，状态页要能看见。</summary>
         public static bool GameBinExists => Directory.Exists(GameBin);
 
@@ -280,6 +308,14 @@ namespace StreamKit.Launcher
                             return Path.GetFullPath(Path.IsPathRooted(raw) ? raw : Path.Combine(GameBin, raw));
                         }
                     }
+                }
+                catch { }
+                // 没有配置（或配置里没写 data_dir）时：只要本机自己的 data\web 已经铺好，就用它。
+                // 这样 dist.new / 刚解压的目录也能独立跑起来看预览，不会去指一个不存在的游戏数据目录。
+                try
+                {
+                    var local = Path.Combine(ExeDir, "data");
+                    if (File.Exists(Path.Combine(local, "web", "index.html"))) return local;
                 }
                 catch { }
                 return PluginConfigDir;
@@ -385,7 +421,18 @@ namespace StreamKit.Launcher
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(LogPath));
                     var info = new FileInfo(LogPath);
-                    if (info.Exists && info.Length > 512 * 1024) File.Delete(LogPath);
+                    if (info.Exists && info.Length > 512 * 1024)
+                    {
+                        // 轮转一份再新建：直接删会把出事前那段历史一起扔掉，
+                        // 结果是"日志里只剩重启后的几分钟"。
+                        var prev = LogPath + ".1";
+                        try
+                        {
+                            if (File.Exists(prev)) File.Delete(prev);
+                            File.Move(LogPath, prev);
+                        }
+                        catch { try { File.Delete(LogPath); } catch { } }
+                    }
                     File.AppendAllText(LogPath,
                         DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
                 }

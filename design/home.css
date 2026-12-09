@@ -9,7 +9,6 @@
   box-shadow:0 2px 16px -8px rgba(16,16,24,.16), 0 1px 2px rgba(16,16,24,.04);
   padding:16px 18px;position:relative;overflow:hidden}
 .hc .cap{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2);font-weight:600}
-.hc .cap .ic{color:var(--ink3);font-size:14px}
 .hc .cap .r{margin-left:auto;font-size:12px;color:var(--ink3);font-weight:500}
 .hc .big{font-size:32px;font-weight:800;letter-spacing:-.8px;line-height:1.1;margin-top:6px;
   font-variant-numeric:tabular-nums}
@@ -23,7 +22,7 @@
   background:radial-gradient(circle at 60% 44%,#fffdf2,#fff8db 58%,#fdf0bd);
   border-radius:56% 44% 40% 60% / 44% 56% 44% 56%}
 .hc-status .info{position:relative;z-index:2;padding:18px 22px;height:100%;
-  display:flex;flex-direction:column;align-items:flex-start}
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
 .hc-status .r1{display:flex;align-items:center;gap:8px}
 .hc-status .r1 .ic{font-size:14px;color:#3a3a42}
 .hc-status .r1 .lb{font-size:13.5px;color:#3a3a42;font-weight:600}
@@ -36,13 +35,24 @@
   font-size:13px;font-weight:700;display:grid;place-items:center;letter-spacing:.5px}
 .hc-status .fname{font-size:25px;font-weight:800;letter-spacing:-.6px;color:#111;line-height:1.1;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:330px}
-.hc-status .desc{margin-top:9px;font-size:12.5px;line-height:1.65;color:#7b7f8a;max-width:268px}
+.hc-status .desc{margin-top:9px;font-size:12.5px;line-height:1.65;color:#7b7f8a;
+  max-width:min(268px, calc(100% - 150px))}
+/* 窄窗口：注意启动器把窗口按 ZoomFactor 放大，1600 物理宽的窗口 CSS 视口只有 ~1123px
+   （dpr 1.425）。所以断点不能按物理宽写，1180 会在正常窗口上直接触发、把仪表盘压成一列。 */
+@media (max-width:1180px){
+  /* 只是收一收，不动列数 */
+  .hc-status .go{width:96px;height:96px}
+  .hc-status .blob{right:-34px;top:-58px;width:250px;height:290px}
+  .hc-status .desc{max-width:min(240px, calc(100% - 120px))}
+}
+/* 真正窄（窗口被拖到很小）才落成一列 */
+@media (max-width:860px){
+  .hgrid{grid-template-columns:1fr !important;grid-template-rows:none}
+  .hgrid > *{grid-column:1 / -1 !important;grid-row:auto !important}
+  .hc-status .blob{display:none}
+}
 .hc-status .pill.lite{background:#f1f2f5;color:#33363d}
 .hc-status .pill.dark{background:#4b4f57;color:#fff}
-.hc-status .foot{margin-top:auto;display:flex;gap:34px}
-.hc-status .foot .k{font-size:12.5px;color:#9b9ea6}
-.hc-status .foot .v{font-size:14px;font-weight:600;color:#20222a;margin-top:3px;
-  font-variant-numeric:tabular-nums}
 .hc-status .go{position:absolute;right:46px;top:50%;transform:translateY(-50%);
   width:112px;height:112px;border-radius:50%;border:none;background:var(--y);color:#1a1a1a;
   font-size:38px;cursor:pointer;z-index:3;display:grid;place-items:center;
@@ -95,17 +105,16 @@
 
 
 
-/* 左侧图标导航 */
-.rail{flex:0 0 64px !important;padding:10px 8px !important;align-items:center}
-.rail-item{width:48px;height:46px;justify-content:center;padding:0 !important;position:relative}
-.rail-item .ic{font-size:17px !important;width:auto !important}
-.rail-item .lb{position:absolute;left:54px;top:50%;transform:translateY(-50%) scale(.96);
-  background:#16161a;color:#fff;font-size:12.5px;font-weight:600;padding:4px 9px;border-radius:7px;
-  white-space:nowrap;opacity:0;pointer-events:none;transition:.12s;z-index:60}
-.rail-item:hover .lb{opacity:1;transform:translateY(-50%) scale(1)}
-.rail-item.on::before{left:-8px !important;top:12px !important;bottom:12px !important}
-.rail-item .badge{position:absolute;top:4px;right:4px;margin:0 !important;font-size:10px;
-  padding:0 4px !important;line-height:14px}
+/* 左侧文字导航：图标全部去掉，名字常显（以前是 64px 图标栏 + hover 提示，字形风格杂乱） */
+.rail{flex:0 0 146px !important;padding:10px 8px !important;align-items:stretch}
+.rail-item{width:auto;height:38px;justify-content:flex-start;padding:0 12px !important;position:relative;
+  border-radius:8px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.rail-item .lb{position:static;transform:none;opacity:1;background:none;color:inherit;padding:0;
+  font-size:13.5px;font-weight:inherit;white-space:nowrap;pointer-events:none;transition:none;z-index:auto}
+.rail-item:hover{background:#f0f0f3;color:var(--ink)}
+.rail-item.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:var(--sh)}
+.rail-item.on::before{left:-8px !important;top:9px !important;bottom:9px !important}
+.rail-item .badge{position:static;margin-left:auto !important;font-size:10px;padding:0 5px !important;line-height:15px}
 
 
 
@@ -121,7 +130,6 @@
   grid-auto-rows:auto;align-content:space-between;gap:10px;min-height:0}
 .fmaster{grid-column:span 2;display:flex;flex-direction:column;padding:14px 16px}
 .fmaster .cap{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#3a3a42;font-weight:600}
-.fmaster .cap .ic{font-size:14px}
 .fmaster .cap .r{margin-left:auto;font-size:12px;color:#9b9ea6;font-weight:500}
 .inset{display:flex;align-items:center;gap:12px;background:#f7f8fa;border-radius:14px;
   padding:11px 14px;margin-top:11px}
@@ -133,6 +141,7 @@
   display:grid;place-items:center;font-size:14px;flex:0 0 36px}
 .fcard .fi2{flex:1;min-width:0}
 .fcard .fn{font-size:15px;font-weight:700;color:#1a1c22;line-height:1.2}
+/* .fcard .fs（副标题）已删：四条卡片只留图标 + 名字 + 开关 */
 
 .fcard .sw{flex:0 0 52px}
 
@@ -160,7 +169,6 @@
 .hc-score .tbl td{font-size:13px;padding:7px 0}
 .hc-score .tbl .ok{color:#0d7a55;font-weight:700}
 .hc-score .cap{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#3a3a42;font-weight:600}
-.hc-score .cap .ic{font-size:14px}
 .hc-score .cap .r{margin-left:auto;font-size:12px;color:#9b9ea6;font-weight:500}
 
 /* 锁定态：变灰、不可点 */
@@ -181,7 +189,6 @@
 
 .finfo{display:flex;flex-direction:column;padding:12px 14px}
 .finfo .cap{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#3a3a42;font-weight:600}
-.finfo .cap .ic{font-size:13px;color:#5f636d}
 .finfo .cap .r{margin-left:auto;font-size:11.5px;color:#9b9ea6;font-weight:500}
 .finfo .big{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:5px;color:#111;
   font-variant-numeric:tabular-nums}
@@ -194,7 +201,7 @@
 .finfo.locked .bar i{background:#dfe2e8}
 
 
-.fcard{min-height:96px}
+.fcard{min-height:58px}
 .finfo{min-height:84px}
 
 .chk2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
@@ -223,7 +230,6 @@
 
 
 .bgrid .cap{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#3a3a42;font-weight:600}
-.bgrid .cap .ic{font-size:14px}
 .bgrid .cap .r{margin-left:auto;font-size:12px;color:#9b9ea6;font-weight:500}
 
 .srow{display:flex;align-items:center;gap:14px;min-height:78px;
@@ -265,7 +271,6 @@
 .bcard{display:flex;flex-direction:column;padding:14px 18px;min-height:0}
 .bcard .cap{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#3a3a42;font-weight:600;
   padding-bottom:6px}
-.bcard .cap .ic{font-size:14px}
 .bcard .cap .r{margin-left:auto;font-size:12px;color:#9b9ea6;font-weight:500}
 
 /* 左侧采集行：均分剩余高度 */
@@ -688,7 +693,9 @@
 .qbtn:hover{color:#1a1c22;border-color:#d5d7de;background:#fafbfc}
 
 /* 左栏：游戏设置固定在最底部（跟插件开关无关） */
+/* 底部一组：插件设置 + 游戏设置，从导轨底部往上排，别和主菜单挤在一起 */
 .rail-item.rail-bottom{margin-top:auto}
+.rail-bottom + .rail-item{margin-top:2px}
 
 /* 点歌关闭时的授权卡状态 */
 .phcard.off{opacity:.72}
@@ -814,7 +821,6 @@
 .fmaster .fcard .fic{width:32px;height:32px;border-radius:10px;background:#fff;color:#5f636d;
   display:grid;place-items:center;font-size:14px;flex:0 0 32px}
 .fmaster .fcard .fn{font-size:13.5px;line-height:1.25}
-.fmaster .fcard .fs{font-size:11.5px;margin-top:2px}
 .fmaster .fcard .sw{flex:0 0 44px;width:44px;height:26px}
 .fmaster .fcard .sw::after{width:22px;height:22px}
 .fmaster .fcard .sw.on::after{left:20px}
@@ -822,10 +828,11 @@
 #pages > section.on.home{padding-bottom:34px}
 
 /* 状态卡：中间用一条信息行填掉，脚注三列铺满 */
-.hc-status .info{padding:16px 22px 12px;gap:8px;justify-content:flex-start}
-.hc-status .r2,.hc-status .desc,.hc-status .chips,.hc-status .foot{margin-top:0}
+.hc-status .info{padding:16px 22px 12px;gap:0;justify-content:center}
+.hc-status .r2,.hc-status .desc,.hc-status .chips{margin-top:0}
+.hc-status .desc{margin-top:10px}
 .hc-status .cfgline{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink3);
-  margin-top:8px}
+  margin-top:12px}
 .hc-status .cfgline .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);
   box-shadow:0 0 0 3px rgba(15,154,107,.12)}
 .hc-status .cfgline.warn{color:#a5680a}
@@ -853,10 +860,6 @@
 .hc-status .chips{display:flex;flex-wrap:wrap;gap:6px}
 .hc-status .chips .c{font-size:11.5px;font-weight:600;color:#5e5f68;background:#f4f5f8;
   border-radius:7px;padding:3px 8px;line-height:1.3;white-space:nowrap}
-.hc-status .foot{justify-content:space-between;gap:14px;width:100%;margin-top:0;
-  padding-top:11px;border-top:1px solid #f1f2f5}
-.hc-status .foot>div{flex:1 1 0;min-width:0}
-.hc-status .foot>div:last-child{text-align:right}
 .fcard .fs{font-size:12px;color:#9b9ea6;line-height:1.4;margin-top:3px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -878,7 +881,11 @@
 .adbar .ad-t{font-size:15.5px;font-weight:700;color:#1a1c22;line-height:1.45;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .adbar .ad-d{font-size:13px;color:#8f909a;line-height:1.65;margin-top:5px;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* 技巧卡右下角的「去 xx 页」 */
+.adbar .ad-go{flex:0 0 auto;height:28px;padding:0 12px;border-radius:9px;border:1px solid var(--line);
+  background:#fff;color:#33363d;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.adbar .ad-go:hover{background:#f4f5f8;border-color:#d5d7de;color:#16161a}
 .adbar .ad-tag{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#5e5f68;background:#f4f5f8;
   border-radius:7px;padding:3px 8px}
 .adbar .ad-tag.ok{background:#eaf7ef;color:#0d7a55}
@@ -995,44 +1002,37 @@
 .pvctl button{height:22px;padding:0 9px;border-radius:6px;border:1px solid var(--line);
   background:#fafbfc;font-size:11.5px;font-weight:700;color:var(--ink3);cursor:pointer}
 .pvctl button.on{background:var(--y);border-color:var(--y);color:#1a1a1a}
+/* 演示开关单独靠右、虚线框：别让它看着像第三个缩放档位 */
+.pvctl button.mode{margin-left:6px;border-style:dashed}
+.pvctl button.mode.on{border-style:solid}
 .pvctl span{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;
   min-width:34px;text-align:right}
 
 /* 右栏定宽，剩下的都归预览：之前两边都是 flex:1，预览被挤到 14% */
 .skinright{flex:0 0 470px;min-width:0;display:flex;flex-direction:column}
 
-/* 主题横向切换条 */
-.themerail{display:flex;align-items:center;gap:8px;margin-top:3px}
-.railnavs{flex:0 0 auto;display:flex;gap:5px}
-.railmore{flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-  width:34px;height:56px;border-radius:8px;border:1px dashed var(--line);
-  color:var(--ink3);font-size:16px;font-weight:900;cursor:default}
-.railnav{flex:0 0 auto;width:26px;height:56px;border-radius:8px;border:1px solid var(--line);
-  background:#fafbfc;color:var(--ink3);font-size:15px;line-height:1;cursor:pointer;
-  transition:.12s;padding:0}
-.railnav:hover:not(:disabled){background:#f2f3f6;color:var(--ink2)}
-.railnav:disabled{opacity:.3;cursor:default}
-.themelist{flex:1 1 auto;min-width:0;display:flex;gap:8px;overflow-x:auto;
-  scroll-behavior:smooth;scrollbar-width:none;padding:1px}
-.themelist::-webkit-scrollbar{display:none}
-.themeitem{flex:0 0 248px;display:flex;align-items:center;gap:9px;padding:9px 11px;
-  border-radius:12px;border:1px solid var(--line);background:#fafbfc;cursor:pointer;
-  text-align:left;transition:.12s}
-.themeitem:hover{background:#f4f5f8}
-.themeitem.on{border-color:var(--y);background:#fffdf2;box-shadow:0 0 0 2px rgba(255,212,0,.22)}
-.themeitem .ti-badge{flex:0 0 auto;width:34px;height:34px;border-radius:10px;display:grid;
+/* 当前主题：只有一套，压成一行，把高度让给预览 */
+.themerow{display:flex;align-items:center;gap:9px;margin-top:3px;padding:8px 11px;
+  border-radius:12px;border:1px solid var(--y);background:#fffdf2}
+.themerow .ti-badge{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;
   place-items:center;background:linear-gradient(135deg,#ffd400,#ff9d00);color:#1a1a1a;
-  font-size:12px;font-weight:900;letter-spacing:-.2px}
-.themeitem.add{border-style:dashed;background:#fff}
-.themeitem.add .ti-badge{background:#f2f3f6;color:var(--ink3);font-size:16px;font-weight:700}
-.themeitem .ti-body{min-width:0;display:flex;flex-direction:column;gap:1px}
-.themeitem .ti-body b{font-size:13px;font-weight:800;color:var(--ink);
+  font-size:11.5px;font-weight:900;letter-spacing:-.2px}
+.themerow b{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap}
+.themerow i{font-style:normal;font-size:11.5px;color:var(--ink3);min-width:0;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.themeitem .ti-body i{font-style:normal;font-size:11.5px;color:var(--ink3);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.themehint{font-size:11.5px;color:var(--ink3);margin-top:7px}
-.skinseg2{display:inline-flex;align-self:flex-start}
-.skinseg2 button{flex:0 0 auto;height:32px;padding:0 18px;font-size:12.5px}
+/* 页面切换：三张可选卡片（带尺寸副标题），一眼能看出「这是能点的」，也能看出选了哪个 */
+.skinpages{display:flex;gap:8px;align-items:stretch}
+.skinpages button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px;
+  padding:7px 10px 8px;border:1px solid #e8e9ee;border-radius:10px;background:#fff;
+  text-align:left;cursor:pointer;transition:.12s}
+.skinpages button b{font-size:12.5px;font-weight:700;color:#33363d;line-height:1.25}
+.skinpages button span{font-size:10.5px;font-weight:600;color:#a6aab3;
+  font-variant-numeric:tabular-nums;line-height:1.2}
+.skinpages button:hover{border-color:#d5d7de;background:#fafbfc}
+.skinpages button.on{border-color:var(--y2);background:#fffdf2;
+  box-shadow:0 0 0 2px rgba(255,212,0,.22)}
+.skinpages button.on b{color:#1a1a1a;font-weight:800}
+.skinpages button.on span{color:#b08a00}
 .skblock{margin-top:14px}
 .sklabel{font-size:11.5px;font-weight:800;color:var(--ink3);letter-spacing:.4px;
   text-transform:uppercase;margin-bottom:7px}
@@ -1266,3 +1266,15 @@
   box-shadow:0 12px 32px -14px rgba(0,0,0,.55);max-width:70vw}
 #cskToast.on{opacity:1;transform:translate(-50%,0)}
 .qr img,.qr canvas{width:116px !important;height:116px !important;border-radius:6px;display:block}
+
+/* ===== 卡头只有一种：黄色短杠 + 14px/700，别再拿字符图标当装饰 =====
+   （以前 ▣ ⏻ ⏱ ▤ ↑ ◎ 各写各的，字号 12.5~13.5 混着来，看着脏） */
+.card-h,
+.cap{
+  display:flex;align-items:center;gap:9px;
+  font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.2px;line-height:1.3}
+.card-h::before,
+.cap::before{
+  content:"";flex:0 0 3px;width:3px;height:14px;border-radius:2px;background:var(--y)}
+/* 旧的 .cap/.card-h 里如果还留着 .ic，直接不显示 */
+.cap .ic,.card-h .ic{display:none}

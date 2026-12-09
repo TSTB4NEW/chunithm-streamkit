@@ -19,8 +19,59 @@ namespace StreamKit.Launcher
         /// 发布包位置：<启动器>\plugin。开发时不在也能跑，逐个文件回退到仓库路径。
         public static string PackageDir => Path.Combine(Paths.ExeDir, "plugin");
 
+        /// <summary>
+        /// 首次运行把发布包里的 web\ 预铺到 data\web：解压后不点「安装」也能先看到预览；
+        /// 点安装时还会按包覆盖一遍（走 ⑤ web\ 那一步，逻辑不变）。
+        /// </summary>
+        public static void EnsureWebSeeded()
+        {
+            try
+            {
+                var dst = Path.Combine(Paths.ExeDir, "data", "web");
+                if (File.Exists(Path.Combine(dst, "index.html"))) return;      // 已经有了，不动
+                var src = Path.Combine(PackageDir, "web");
+                // 发布包里没有 plugin\web 时（普通 dotnet publish 的产物），退回 exe 同级自带的 web\
+                if (!File.Exists(Path.Combine(src, "index.html")))
+                {
+                    var alt = Path.Combine(Paths.ExeDir, "web");
+                    if (File.Exists(Path.Combine(alt, "index.html"))) src = alt;
+                }
+                if (!File.Exists(Path.Combine(src, "index.html"))) return;     // 开发目录 / 精简包：跳过
+                Directory.CreateDirectory(dst);
+                int n = 0;
+                foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+                {
+                    var rel = f.Substring(src.Length).TrimStart('\\', '/');
+                    var to = Path.Combine(dst, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    File.Copy(f, to, true);
+                    n++;
+                }
+                Log.Write("web seeded -> data\\web (" + n + " files)");
+            }
+            catch (Exception e) { Log.Write("web seed failed: " + e.Message); }
+        }
+
         /// 插件数据根：<启动器>\data（docs/data-layout.md 定的布局）
         public static string LauncherDataDir => Path.Combine(Paths.ExeDir, "data");
+
+        // 备份仓里的 .bak 带 ReadOnly（防止误改），直接删会 Access denied
+        private static void ClearReadOnly(string dir)
+        {
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var a = File.GetAttributes(f);
+                        if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(f, a & ~FileAttributes.ReadOnly);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
 
         private static string PickFile(params string[] rels) => Pick(rels, false);
         private static string PickDir(params string[] rels) => Pick(rels, true);
@@ -243,7 +294,7 @@ namespace StreamKit.Launcher
                 }
                 if (removeData)
                 {
-                    try { if (Directory.Exists(data)) Directory.Delete(data, true); }
+                    try { if (Directory.Exists(data)) { ClearReadOnly(data); Directory.Delete(data, true); } }
                     catch (Exception e) { errors.Add("数据目录删不掉：" + e.Message); }
                 }
             }
