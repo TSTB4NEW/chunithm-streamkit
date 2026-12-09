@@ -1,5 +1,16 @@
 # 2.0.0 — 启动器版
 
+![启动器 2.0.0](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/launcher-2.0-home.png)
+
+| 叠层 · 游玩中 | 叠层 · 待机 |
+|---|---|
+| ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/skin-game.png) | ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/skin-standby.png) |
+
+| 皮肤页（真实页面预览） | 直播页（弹幕栏 / 点歌卡） |
+|---|---|
+| ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/launcher-2.0-skin.png) | ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/launcher-2.0-live.png) |
+
+
 > **1.0.7 是纯插件时代的最后一版。** 2.0.0 起附带桌面启动器，
 > **数据布局有变化，请按「解压 → 选游戏目录 → 安装」重装一次**（老配置会被迁移，不会丢）。
 
