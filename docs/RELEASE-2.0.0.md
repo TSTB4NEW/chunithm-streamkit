@@ -4,7 +4,7 @@
 
 | 叠层 · 游玩中 | 叠层 · 待机 |
 |---|---|
-| ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/skin-game.png) | ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/skin-standby.png) |
+| ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/overlay-play.png) | ![](https://raw.githubusercontent.com/TSTB4NEW/chunithm-streamkit/main/docs/overlay-idle.png) |
 
 | 皮肤页（真实页面预览） | 直播页（弹幕栏 / 点歌卡） |
 |---|---|
