@@ -50,6 +50,8 @@ __pycache__/
 launcher/bin/
 launcher/obj/
 launcher/dist/
+launcher/dist.new/
+launcher/dist-full/
 
 # ---- design preview leftovers ----
 design/.cdp-profile/

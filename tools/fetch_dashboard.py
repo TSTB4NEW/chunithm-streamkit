@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""fetch_dashboard.py — 从 ShiroNet 面板 API 拉取全部最佳成绩
+"""fetch_dashboard.py — 从「成绩面板」的网页 API 批量拉取最佳成绩
 
 用法：
+    set CSK_DASHBOARD_BASE=https://<你的面板域名>
     python fetch_dashboard.py <token> <session_id> <userId> [--out web/best.json]
 
-接口：
-    GET /api/chunithm/music                   曲目列表
-    GET /api/chunithm/music/{id}/scores?userId=  某曲各难度成绩
+    CSK_DASHBOARD_BASE 必须自己给：这个仓库不预置任何服务器地址。
+    面板域名/接口路径以你所用服务端为准，形状一般是：
+        GET /api/chunithm/music                      曲目列表
+        GET /api/chunithm/music/{id}/scores?userId=  某曲各难度成绩
+    token / session_id 从浏览器登录面板后，在 DevTools 的 localStorage / Cookie 里取。
 """
 import json
 import os
@@ -16,7 +19,10 @@ import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
-BASE = 'https://shiroaura.top'
+BASE = os.environ.get('CSK_DASHBOARD_BASE', '').rstrip('/')
+if not BASE:
+    print('[!] 需要先设 CSK_DASHBOARD_BASE=https://<你的面板域名>')
+    sys.exit(2)
 DIFFS = ['basic', 'advanced', 'expert', 'master', 'ultima']
 
 

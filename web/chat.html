@@ -95,10 +95,12 @@
     background: rgba(255,255,255,.88); border: 1px solid #dfe7f2;
     border-radius: 10px; padding: 8px 12px; }
   #hint b { color: var(--ink); font-weight: 800; }
-  body.showhint #hint { display: block; }
+  body.showhint #hint { display: block; animation: cskEmptyIn .35s ease-out both; }
   /* 预览里没有弹幕时不再弹那个白框，改成卡片内一行灰字 */
-  /* 空态：整块居中，不占底部一行 */
-  .cempty { margin: auto; font-size: 13.5px; color: #9aa3b2; padding: 0; }
+  /* 空态：整块居中，不占底部一行；淡入一下，免得画面像"卡住了" */
+  @keyframes cskEmptyIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .cempty { margin: auto; font-size: 13.5px; color: #9aa3b2; padding: 0;
+    animation: cskEmptyIn .45s ease-out both; }
   .citem.sys .cu { color: #8b8b95; }
   .citem.sys .ct { color: #6d7685; font-weight: 600; }
 </style>

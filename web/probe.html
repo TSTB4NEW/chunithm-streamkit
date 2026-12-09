@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSK · SCORE+ 验收面板</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; padding:14px 16px 28px; background:#0e0f13; color:#e8e8ee;
+         font:12.5px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  h1 { margin:0 0 3px; font-size:14px; letter-spacing:.05em; color:#ffd24a; }
+  .sub { margin-bottom:12px; font-size:11px; color:#787b86; }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .pill { font-size:10.5px; padding:2px 8px; border-radius:20px; background:#1b1d25; color:#9ea2ad;
+          border:1px solid #262932; }
+  .pill.on  { background:#14301f; color:#5ad37f; border-color:#1f5233; }
+  .pill.off { background:#301414; color:#e07b7b; border-color:#542020; }
+  .box { border:1px solid #1d1f27; border-radius:9px; padding:9px 11px; margin-bottom:10px; }
+  .box h2 { margin:0 0 8px; font-size:11.5px; letter-spacing:.06em; color:#9ea2ad; font-weight:600; }
+  .box h2 b { color:#e8e8ee; font-size:13px; margin-right:7px; }
+  .box h2 span { float:right; font-weight:400; color:#6b6e79; letter-spacing:0; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:4px 6px; border-bottom:1px solid #16181f; }
+  tr:last-child td { border-bottom:0; }
+  td.k { font-size:11.5px; color:#9ea2ad; }
+  td.v { text-align:right; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; width:120px; }
+  td.d { text-align:right; width:82px; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .eq { color:#4ad991; } .ne { color:#ff9d5c; } .dead { color:#5a5d68; }
+  tr.win td { background:#141a16; }
+  tr.win td.k { color:#6ecf95; } tr.win td.v { color:#4ad991; font-size:20px; }
+  .big { display:flex; gap:18px; align-items:flex-end; flex-wrap:wrap; }
+  .big .n { font-size:38px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.05; }
+  .big .n small { display:block; font-size:10px; font-weight:600; letter-spacing:.08em; color:#787b86; }
+  .big .n.ref { font-size:22px; color:#9ea2ad; }
+  .verdict { margin-left:auto; font-size:12px; padding:4px 10px; border-radius:6px; }
+  .judge { display:flex; gap:14px; flex-wrap:wrap; font-size:11px; color:#787b86; }
+  .judge b { display:block; font-size:15px; color:#e8e8ee; font-variant-numeric:tabular-nums; }
+  .spark { display:flex; align-items:flex-end; gap:1px; height:34px; margin:2px 0 8px; }
+  .spark i { flex:1 1 auto; background:#2b6f4a; border-radius:1px 1px 0 0; min-height:1px; }
+  .spark i.bad { background:#a33a2a; }
+  .log { max-height:150px; overflow:auto; font:11px/1.55 ui-monospace,Consolas,monospace; color:#9ea2ad; }
+  .log div.bad { color:#ff9d5c; }
+  .foot { margin-top:6px; font-size:11px; color:#6b6e79; }
+  code { color:#b9bcc6; font-size:11px; }
+  button { font:11.5px "Segoe UI","Microsoft YaHei",sans-serif; background:#1b1d25; color:#cfd2da;
+           border:1px solid #2a2d37; border-radius:6px; padding:5px 11px; cursor:pointer; }
+  button:hover { background:#22252f; }
+  button.primary { background:#2b3a22; border-color:#3d5230; color:#b9e79a; }
+</style>
+</head>
+<body>
+<h1>SCORE+ 验收面板</h1>
+<div class="sub">主判据 = 钩子 <code>0x7B8336 mov [ebx+0xF4],eax</code> 的值 与 公式值 逐分对照 · 200ms 刷新 · 进对局自动清零统计</div>
+
+<div class="pills" id="pills"></div>
+
+<div class="box">
+  <h2><b>SCORE+</b>当前分<span id="vs"></span></h2>
+  <div class="big">
+    <div class="n" id="nHook">—<small>钩子 0x7B8336</small></div>
+    <div class="n ref" id="nCalc">—<small>公式 1.01·JC+JU+0.5·AT ÷ nt</small></div>
+    <div class="verdict" id="verdict">等待插件…</div>
+  </div>
+  <div class="spark" id="spark"></div>
+  <table><tbody id="plus"></tbody></table>
+</div>
+
+<div class="box">
+  <h2><b>结构体候选</b>max_score 那个对象的相邻字段<span id="baseHint"></span></h2>
+  <table><tbody id="offs"></tbody></table>
+  <div class="foot">哪一行等于「钩子」那格，就说明该偏移选对了；<code>+0x184</code> 仅在钩子没装上时才被采信。</div>
+</div>
+
+<div class="box">
+  <h2><b>判定</b>与谱面</h2>
+  <div class="judge" id="judges"></div>
+  <div class="foot" id="song">—</div>
+</div>
+
+<div class="box">
+  <h2><b>本局统计</b><span id="statScope">—</span></h2>
+  <table><tbody id="stats"></tbody></table>
+</div>
+
+<div class="box">
+  <h2><b>值变化轨迹</b>最近 40 次<span></span></h2>
+  <div class="log" id="log">—</div>
+  <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <span style="font-size:11px;color:#9ea2ad">跳到曲目</span>
+    <input id="selMusic" placeholder="music id" style="width:86px;background:#12141b;color:#e8e8ee;border:1px solid #2a2d37;border-radius:6px;padding:4px 7px;font:11.5px Consolas,monospace">
+    <select id="selDiff" style="background:#12141b;color:#e8e8ee;border:1px solid #2a2d37;border-radius:6px;padding:4px 6px;font:11.5px Consolas,monospace">
+      <option value="0">BASIC</option><option value="1">ADVANCED</option>
+      <option value="2">EXPERT</option><option value="3" selected>MASTER</option><option value="4">ULTIMA</option>
+    </select>
+    <button onclick="doSelect()">跳过去</button>
+    <button class="primary" onclick="copyReport()">复制诊断（贴给我）</button>
+    <button onclick="resetStats(true)">手动清零统计</button>
+    <button onclick="togglePause()" id="pauseBtn">暂停刷新</button>
+  </div>
+  <div class="foot" id="selOut"></div>
+  <div class="foot" id="copyHint"></div>
+</div>
+
+<script>
+var API = (location.host.indexOf('8770') >= 0 ? '' : 'http://127.0.0.1:8770');
+var paused = false;
+var S = null;   // 上一帧
+var DG = null, dgAt = 0;   // /diag（哪个钩子装上没）；/state 里没有 hooks_ok
+
+function fmt(n){ n = n|0; return n.toLocaleString('en-US'); }
+function val(n){ n = n|0; return n ? fmt(n) : '—'; }
+
+// 音符数：优先 note_total，否则用 max_score 的反推（与旧面板一致）
+function ntOf(g){
+  var nt = g.note_total|0, ms = g.max_score|0;
+  if (ms > 0 && ms < 1010000) {
+    var loss = 0.01*(g.justice|0) + 0.51*(g.attack|0) + 1.01*(g.miss|0);
+    var lost = 1010000 - ms;
+    if (loss > 0 && lost > 0) {
+      var est = Math.round(loss * 1000000 / lost);
+      if (!nt || Math.abs(est - nt) > nt * 0.1) return est;
+    }
+  }
+  return nt;
+}
+function calcPair(g){
+  var nt = ntOf(g);
+  var judged = (g.justice_crit|0)+(g.justice|0)+(g.attack|0)+(g.miss|0);
+  if (nt <= 0 || judged <= 0) return { plus:0, minus:0, nt:nt };
+  var got  = 1.01*(g.justice_crit|0) + 1.0*(g.justice|0) + 0.5*(g.attack|0);
+  var lost = 0.01*(g.justice|0) + 0.51*(g.attack|0) + 1.01*(g.miss|0);
+  return { plus: Math.min(Math.floor(got/nt*1e6), 1010000),
+           minus: Math.max(1010000 - Math.floor(lost/nt*1e6), 0), nt: nt };
+}
+
+var stat = null;
+function resetStats(manual){
+  stat = { n:0, max:0, min:0, drops:0, oob:0, mismatch:0, zeroWhilePlaying:0, first:0, last:0,
+           log:[], bad:[] };
+  if (manual) render();
+}
+resetStats(false);
+
+function pushLog(v, prev, inGame){
+  var d = (prev>0 ? v - prev : 0);
+  var bad = false, why = '';
+  if (!inGame) { bad = true; why = '不在对局'; }
+  else if (v > 1010000) { bad = true; why = '>1010000'; }
+  else if (prev > 0 && v < prev) { bad = true; why = '下降 ' + d; }
+  stat.log.unshift({ t: Date.now(), v: v, d: d, why: why, bad: bad });
+  if (stat.log.length > 40) stat.log.length = 40;
+  if (bad) { stat.bad.unshift({ t: Date.now(), v: v, why: why }); if (stat.bad.length > 20) stat.bad.length = 20; }
+  return bad;
+}
+
+function draw(d){
+  var g = d.game || {}, f = calcPair(g);
+  var inGame = !!g.in_game;
+  var hook = g.score_cur|0;
+  var o180 = g.score_disp_combo|0, o18C = g.max_score|0, o190 = g.score_disp_extra|0;
+
+  // —— 进/出对局自动清零 ——
+  if (S !== null && inGame && !S.inGame) resetStats(false);
+  var entered = (S === null || inGame !== S.inGame);
+  var prevHook = (S ? (S.score_cur|0) : 0);
+
+  // —— 统计 ——
+  if (inGame && hook > 0) {
+    if (stat.n === 0) stat.first = hook;
+    stat.n++; stat.last = hook;
+    if (hook > stat.max) stat.max = hook;
+    if (!stat.min || hook < stat.min) stat.min = hook;
+    if (prevHook > 0 && hook < prevHook) stat.drops++;
+    if (hook > 1010000) stat.oob++;
+    if (f.plus > 0 && Math.abs(hook - f.plus) > 1) stat.mismatch++;
+  }
+  if (inGame && hook === 0 && (f.plus > 0 || (g.justice_crit|0)+(g.justice|0)+(g.attack|0)+(g.miss|0) > 0)) {
+    stat.zeroWhilePlaying++;
+  }
+  if ((entered || (prevHook !== hook)) && inGame) pushLog(hook, prevHook, inGame);
+
+  // —— 状态灯 ——
+  var pk = [];
+  pk.push('<span class="pill ' + (inGame ? 'on' : '') + '">' + (inGame ? '对局中' : '不在对局') + '</span>');
+  pk.push('<span class="pill ' + (hook ? 'on' : (inGame ? 'off' : '')) + '">钩子 ' + (hook ? '有值' : (inGame ? '无值' : '静默')) + '</span>');
+  pk.push('<span class="pill ' + (o18C ? 'on' : '') + '">SCORE− ' + (o18C ? '有值' : '静默') + '</span>');
+  pk.push('<span class="pill">' + (d.plugin && d.plugin.version ? esc(d.plugin.version) : '?') + '</span>');
+  pk.push('<span class="pill">profile ' + esc((d.plugin && d.plugin.profile) || '?') + '</span>');
+  var hk = (DG && DG.hooks) || null;
+  pk.push('<span class="pill ' + (DG && DG.hooks_ok ? 'on' : 'off') + '">hooks_ok ' + (DG && DG.hooks_ok ? 1 : 0) + '</span>');
+  if (hk) {
+    pk.push('<span class="pill ' + (hk.score ? 'on' : 'off') + '">score</span>');
+    pk.push('<span class="pill ' + (hk.max_score ? 'on' : 'off') + '">max_score</span>');
+    pk.push('<span class="pill ' + (hk.song ? 'on' : 'off') + '">song</span>');
+    pk.push('<span class="pill ' + (hk.diff ? 'on' : 'off') + '">diff</span>');
+    pk.push('<span class="pill ' + (hk.fastlate ? 'on' : 'off') + '">fastlate</span>');
+  }
+  document.getElementById('pills').innerHTML = pk.join('');
+
+  // —— 主数字 ——
+  document.getElementById('nHook').innerHTML = val(hook) + '<small>钩子 0x7B8336</small>';
+  document.getElementById('nCalc').innerHTML = val(f.plus) + '<small>公式</small>';
+  var vd = document.getElementById('verdict');
+  if (!inGame) { vd.className = 'verdict'; vd.style.color = '#6b6e79'; vd.textContent = '不在对局 —— 打一首再看'; }
+  else if (!hook) { vd.className = 'verdict'; vd.style.color = '#e07b7b'; vd.textContent = '钩子无值：看 logs\\csk_hook.log'; }
+  else if (f.plus <= 0) { vd.className = 'verdict'; vd.style.color = '#ffd24a'; vd.textContent = '公式还没条件算（音符数/判定不足）'; }
+  else {
+    var diff = hook - f.plus;
+    if (Math.abs(diff) <= 1) { vd.className = 'verdict'; vd.style.color = '#4ad991'; vd.textContent = '✅ 与公式逐分一致'; }
+    else { vd.className = 'verdict'; vd.style.color = '#ff9d5c'; vd.textContent = (diff > 0 ? '+' : '') + diff + ' 与公式不一致'; }
+  }
+  document.getElementById('vs').textContent = stat.n ? ('样本 ' + stat.n + ' 次') : '';
+
+  // —— 明细 ——
+  document.getElementById('plus').innerHTML =
+    row('钩子 <code>0x7B8336 → [ebx+0xF4]</code>', hook, f.plus, hook ? '<span class="tag ok">实时</span>' : '') +
+    row('结算分 <code>result_score</code>（结算屏才写）', g.result_score|0, f.plus, '') +
+    row('钩子 <code>max_score</code>（SCORE− 那条）', o18C, 0, '');
+
+  function eqr(name, v){
+    var eq = (v > 0 && hook > 0 && v === hook);
+    return '<tr class="' + (eq ? 'win' : '') + '"><td class="k">' + name + '</td><td class="v">' + val(v) +
+           '</td><td class="d ' + (eq ? 'eq' : (v ? 'ne' : 'dead')) + '">' + (eq ? '= 钩子' : (v ? '不同' : '—')) + '</td></tr>';
+  }
+  document.getElementById('offs').innerHTML =
+    eqr('<code>+0x180</code> score_disp_combo（脏标记 +0x195）', o180) +
+    eqr('<code>+0x18C</code> max_score（SCORE− 已验证）', o18C) +
+    eqr('<code>+0x190</code> score_disp_extra（无脏标记）', o190);
+  document.getElementById('baseHint').textContent = o18C ? '' : '（max_score 没值 → 结构体还没抓到）';
+
+  // —— 判定 ——
+  document.getElementById('judges').innerHTML =
+    '<div>JC<b>' + (g.justice_crit|0) + '</b></div>' +
+    '<div>JUSTICE<b>' + (g.justice|0) + '</b></div>' +
+    '<div>ATTACK<b>' + (g.attack|0) + '</b></div>' +
+    '<div>MISS<b>' + (g.miss|0) + '</b></div>' +
+    '<div>音符<b>' + f.nt + '</b></div>' +
+    '<div>原始 nt<b>' + (g.note_total|0) + '</b></div>' +
+    '<div>COMBO<b>' + (g.combo|0) + '</b></div>' +
+    '<div>MAX COMBO<b>' + (g.max_combo|0) + '</b></div>' +
+    '<div>TRACK s0<b>' + (g.track_v0|0) + '</b></div>' +
+    '<div>TRACK s1<b>' + (g.track_v1|0) + '</b></div>' +
+    '<div>TRACK raw<b>' + (g.track_raw|0) + '</b></div>' +
+    '<div>TRACK ret<b>' + ((g.track_ret|0) ? (g.track_ret|0).toString(16).toUpperCase() : '—') + '</b></div>';
+  var s = d.song || {};
+  document.getElementById('song').textContent =
+    (s.title || '(无曲目)') + ' · ' + (s.difficulty_name || '-') +
+    ' · music_id=' + (g.music_id|0) + ' · status=' + (g.status || '-');
+
+  // —— 统计表 ——
+  document.getElementById('statScope').textContent = inGame ? '本局累计' : '上一局残留（可手动清零）';
+  document.getElementById('stats').innerHTML =
+    st('钩子样本 / 变化次数', stat.n) +
+    st('本局最高', stat.max, 'pick') +
+    st('本局最低', stat.min) +
+    st('出现「下降」次数（脏值特征）', stat.drops, stat.drops ? 'ne' : 'eq') +
+    st('出现 >1010000 次数', stat.oob, stat.oob ? 'ne' : 'eq') +
+    st('与公式差 >1 的次数', stat.mismatch, stat.mismatch ? 'ne' : 'eq') +
+    st('对局中钩子为 0 的帧数', stat.zeroWhilePlaying, stat.zeroWhilePlaying ? 'ne' : 'eq');
+
+  // —— 迷你柱状 ——
+  var sp = document.getElementById('spark');
+  var arr = stat.log.slice().reverse();
+  var mx = 1; for (var i=0;i<arr.length;i++) if ((arr[i].v|0) > mx) mx = arr[i].v;
+  sp.innerHTML = arr.map(function(x){
+    var h = Math.max(1, Math.round((x.v|0) / mx * 32));
+    return '<i class="' + (x.bad ? 'bad' : '') + '" style="height:' + h + 'px"></i>';
+  }).join('');
+
+  // —— 日志 ——
+  var lg = document.getElementById('log');
+  if (!stat.log.length) lg.innerHTML = '<div>—</div>';
+  else lg.innerHTML = stat.log.map(function(x){
+    var t = new Date(x.t).toLocaleTimeString('zh-CN', {hour12:false});
+    return '<div class="' + (x.bad ? 'bad' : '') + '">' + t + '  ' + fmt(x.v) +
+           (x.d ? '  (' + (x.d > 0 ? '+' : '') + x.d + ')' : '') + (x.why ? '  ⚠ ' + x.why : '') + '</div>';
+  }).join('');
+
+  S = g;
+}
+function row(name, v, ref, tag){
+  var diff = (v && ref) ? (v - ref) : 0;
+  var dd = (v && ref) ? '<td class="d ' + (Math.abs(diff) <= 1 ? 'eq' : 'ne') + '">' + (diff > 0 ? '+' : '') + diff + '</td>' : '<td class="d">—</td>';
+  return '<tr><td class="k">' + name + (tag || '') + '</td><td class="v">' + val(v) + '</td>' + dd + '</tr>';
+}
+function st(name, v, cls){
+  return '<tr><td class="k">' + name + '</td><td class="v ' + (cls || '') + '">' + (v|0) + '</td><td class="d"></td></tr>';
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+function doSelect(){
+  var mi = document.getElementById('selMusic'), di = document.getElementById('selDiff');
+  var m = mi ? mi.value : '';
+  var d = di ? di.value : '3';
+  if (!m) { document.getElementById('selOut').textContent = '先填 music id'; return; }
+  fetch(API + '/select?music=' + encodeURIComponent(m) + '&diff=' + encodeURIComponent(d), { cache:'no-store' })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      document.getElementById('selOut').textContent =
+        'copies=' + (j.copies|0) + '  before ' + ((j.before||{}).music|0) + '/' + ((j.before||{}).diff|0) +
+        '  after ' + ((j.after||{}).music|0) + '/' + ((j.after||{}).diff|0) +
+        '  match=' + (j.match ? 1 : 0) + (j.error ? '  ERR ' + j.error : '') +
+        (j.enabled === false ? '  (feature.songjump=0，只读了当前曲目)' : '');
+    })
+    .catch(function(e){ document.getElementById('selOut').textContent = '请求失败：' + e.message; });
+}
+function togglePause(){
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '继续刷新' : '暂停刷新';
+}
+function copyReport(){
+  var g = S || {};
+  var txt = [
+    'CSK SCORE+ 诊断',
+    'time=' + new Date().toISOString(),
+    'plugin.version=' + ((DG && DG.version) || (S && S.plugin && S.plugin.version) || '?'),
+    'select=' + ((document.getElementById('selOut') || {}).textContent || '-'),
+    'url=' + location.href,
+    'hook.score_cur=' + (g.score_cur|0),
+    'hook.max_score=' + (g.max_score|0),
+    'disp.+0x180=' + (g.score_disp_combo|0),
+    'disp.+0x190=' + (g.score_disp_extra|0),
+    'result_score=' + (g.result_score|0),
+    'judge jc/ju/at/mi=' + (g.justice_crit|0) + '/' + (g.justice|0) + '/' + (g.attack|0) + '/' + (g.miss|0),
+    'track s0/s1=' + (g.track_v0|0) + '/' + (g.track_v1|0) + ' raw=' + (g.track_raw|0) +
+      ' ret=0x' + ((g.track_ret|0).toString(16)) + ' slot=' + (g.track_slot|0),
+    'note_total=' + (g.note_total|0) + ' in_game=' + (g.in_game ? 1 : 0) + ' status=' + (g.status || ''),
+    'stat: samples=' + stat.n + ' max=' + stat.max + ' min=' + stat.min +
+      ' drops=' + stat.drops + ' oob=' + stat.oob + ' mismatch=' + stat.mismatch + ' zero=' + stat.zeroWhilePlaying,
+    'log: ' + stat.log.slice(0, 12).map(function(x){ return x.v + (x.why ? '(' + x.why + ')' : ''); }).join(' ')
+  ].join('\n');
+  var done = function(){ document.getElementById('copyHint').textContent = '已复制到剪贴板'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function(){ fallback(txt); });
+  else fallback(txt);
+  function fallback(t){
+    var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta);
+    ta.select(); try { document.execCommand('copy'); done(); } catch(e) { document.getElementById('copyHint').textContent = t; }
+    document.body.removeChild(ta);
+  }
+}
+function tick(){
+  if (paused) { setTimeout(tick, 300); return; }
+  var now = Date.now();
+  var jobs = [fetch(API + '/state', { cache:'no-store' }).then(function(r){ return r.json(); })];
+  if (!DG || now - dgAt > 1000) {
+    dgAt = now;
+    jobs.push(fetch(API + '/diag', { cache:'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(x){ DG = x; })
+      .catch(function(){}));
+  }
+  Promise.all(jobs)
+    .then(function(res){ draw2(res[0]); })
+    .catch(function(e){ document.getElementById('verdict').textContent = '连不上 8770：' + e.message; })
+    .then(function(){ setTimeout(tick, 200); });
+}
+function draw2(d){ try { draw(d); } catch(e) { document.getElementById('verdict').textContent = '渲染错误：' + e.message; } }
+tick();
+</script>
+</body>
+</html>
