@@ -84,6 +84,22 @@
 | WebView2 Runtime | Win11 自带；Win10 多半随 Edge 已有 |
 | 游戏侧 ASI loader | segatools / chusanhook；发布包**不附带** loader，也不修改游戏文件 |
 
+### 便携模式（多份安装互不影响）
+
+默认状态下启动器把"配置记忆"放在 `%LOCALAPPDATA%\ChunithmStreamkit`，**所有解压出来的拷贝共用这一份** ——
+第二次解压的包一打开就会继承游戏目录、登录态、队列。
+
+在 exe 同级放一个空的 `portable.txt`（或加参数 `--portable`），状态就改放到 `<安装目录>\state\`：
+
+```
+ChunithmStreamkit-2.0.0\
+  ChunithmStreamkit.Launcher.exe
+  portable.txt          ← 有它就进便携模式
+  data\  state\         ← 首次启动自动创建
+```
+
+便携模式下**不会猜游戏目录**，没选过就是空的 —— 适合做演示、装多份对比、丢进 U 盘带走。
+
 ### 两个包怎么选
 
 | 包 | 大小 | 需要 |

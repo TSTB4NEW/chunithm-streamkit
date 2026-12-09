@@ -96,6 +96,7 @@ namespace StreamKit.Launcher
         public int Port = 8899;
         public bool Dev;         // 直接指向仓库 design/，方便边改边看
         public bool Multi;       // 跳过单实例锁
+        public bool Portable;    // --portable / portable.txt：状态目录放 <exe>\state，各份安装互不影响
         public bool Fresh;       // --fresh：测试模式，状态目录用临时目录、每次启动清空（模拟新用户，不保存账户）
         public bool Headless;    // --headless：只起 HTTP 服务，不建窗口（自动化/自检用，别在别人屏幕上弹窗）
         public string Shot;      // --shot=文件：渲染完截一张就退出（自查用）
@@ -107,6 +108,12 @@ namespace StreamKit.Launcher
         public static LaunchOptions Parse(string[] args)
         {
             var o = new LaunchOptions();
+            try
+            {
+                var marker = System.IO.Path.Combine(AppContext.BaseDirectory, "portable.txt");
+                if (System.IO.File.Exists(marker)) o.Portable = true;
+            }
+            catch { }
             foreach (var a in args)
             {
                 if (a.StartsWith("--root=", StringComparison.OrdinalIgnoreCase))
@@ -122,6 +129,8 @@ namespace StreamKit.Launcher
                     o.Headless = true;
                 else if (a.Equals("--fresh", StringComparison.OrdinalIgnoreCase))
                     o.Fresh = true;
+                else if (a.Equals("--portable", StringComparison.OrdinalIgnoreCase))
+                    o.Portable = true;
                 else if (a.Equals("--multi", StringComparison.OrdinalIgnoreCase))
                     o.Multi = true;
                 else if (a.StartsWith("--shot=", StringComparison.OrdinalIgnoreCase))

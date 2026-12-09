@@ -22,6 +22,12 @@ namespace StreamKit.Launcher
         private static string _stateOverride;
         public static bool Fresh => Options != null && Options.Fresh;
 
+        /// 便携模式：状态在 <exe>\state，且**不猜游戏目录**（否则新解压的拷贝一开就"已经配置过"）
+        public static bool Portable => Options != null && Options.Portable;
+
+        /// 开发模式（--dev）：允许用开发机上的固定路径兜底
+        public static bool Dev => Options != null && Options.Dev;
+
         public static string StateDir => _stateOverride ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
         /// <summary>WebView2 的用户数据（localStorage / 缓存）。必须跟着 StateDir 走：
@@ -77,6 +83,16 @@ namespace StreamKit.Launcher
                 StateMigrateNote = "state: fresh 模式（临时目录，不读也不写 " +
                                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName) + "）";
                 return;   // 测试模式绝不搬旧配置
+            }
+
+            // 便携模式：装到哪就用哪的状态（<exe>\state），不碰 %LOCALAPPDATA%。
+            // 判据：exe 同级放一个 portable.txt，或者启动参数 --portable。
+            if (o != null && o.Portable)
+            {
+                _stateOverride = Path.Combine(ExeDir, "state");
+                try { Directory.CreateDirectory(_stateOverride); } catch { }
+                StateMigrateNote = "state: 便携模式（" + _stateOverride + "，不读 %LOCALAPPDATA%）";
+                return;
             }
 
             // 不再自动搬旧配置：那是用户的数据，得他自己点一下。
@@ -239,9 +255,13 @@ namespace StreamKit.Launcher
                 // 没见过用户选目录之前，就是没有目录 —— 否则第一步「选游戏目录」永远不会出现。
                 if (Fresh) return Path.Combine(Path.GetTempPath(), "ChunithmStreamkit-fresh", "(未选择游戏目录)");
 
+                // 便携 = 全新的一份安装：没选过就是没选过，别去猜。
+                if (Portable) return Path.Combine(StateDir, "(未选择游戏目录)");
+
                 var env = Environment.GetEnvironmentVariable("CSK_GAME_BIN");
                 if (!string.IsNullOrEmpty(env) && Directory.Exists(env)) return env;
-                if (Directory.Exists(DefaultGameBin)) return DefaultGameBin;
+                // 开发机上的固定路径只在 --dev 时兜底，发布的包不该替用户假设目录
+                if (Dev && Directory.Exists(DefaultGameBin)) return DefaultGameBin;
                 var exe = FindChusan();
                 if (exe != null) return Path.GetDirectoryName(exe);
                 return DefaultGameBin;
