@@ -58,6 +58,11 @@ design/.cdp-profile/
 .design-audit/
 .tmp/
 
+# ---- 用户成绩/游玩记录（运行期生成，绝不入库/发包）----
+web/best.json
+web/plays.json
+web/plays_log*.jsonl
+
 # ---- generated media (由 tools/*.py 从游戏资源重新生成) ----
 web/demo/
 web/frames/
