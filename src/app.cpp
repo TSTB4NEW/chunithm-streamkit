@@ -570,6 +570,22 @@ static std::string NormalizeLevelToken(const std::string& in) {
 static bool ParseLevelToken(const std::string& tok, double& lo, double& hi) {
     std::string t = NormalizeLevelToken(tok);
     if (t.empty()) return false;
+    // 弹幕里常混进不可见字符（零宽空格 / 变体选择符 / 全角空格），会让 t.back()=='+' 判不出来
+    {
+        bool hasAsciiLetter = false;
+        for (char c : t)
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { hasAsciiLetter = true; break; }
+        if (!hasAsciiLetter) {
+            std::string keep;
+            for (char c : t) {
+                if ((c >= '0' && c <= '9') || c == '.' || c == '+' || c == '-' ||
+                    c == '<' || c == '>' || c == '=')
+                    keep += c;
+            }
+            if (!keep.empty()) t = keep;
+        }
+    }
+    if (t.empty()) return false;
     if (t.compare(0, 2, ">=") == 0) {
         double v = 0;
         if (!ParseDoubleAll(trim(t.substr(2)), v)) return false;
@@ -790,8 +806,9 @@ std::string App::AddRandomRequest(const std::string& user, unsigned uid,
     c.artist = si.artist;
     c.consts = si.diff_const;
     c.we_tag = si.we_tag;
-    L().Info("random request <%s> \"%s\" -> [%u] %s", user.c_str(), cond.c_str(), si.id,
-             si.title.c_str());
+    L().Info("random request <%s> \"%s\" -> [%u] %s (diff=%d lv=[%.2f,%.2f])", user.c_str(), cond.c_str(),
+             si.id, si.title.c_str(), poolDiff[idx],
+             f.lvMin >= 0 ? f.lvMin : -1.0, f.lvMax >= 0 ? f.lvMax : -1.0);
     return QueueCandidateLocked(c, user, uid, cond.empty() ? "随机" : cond, poolDiff[idx],
                                 request_last.t_ms);
 }
