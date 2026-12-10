@@ -1103,6 +1103,16 @@
   function loadPluginConfig() {
     return getJson('/api/plugin/config').then(function (d) {
       PLUGIN_CFG = d || { ok: false, need_init: true };
+      // 后端只回 sections；老代码（自检、锁定判断）按 values 取，这里补一层扁平表
+      if (PLUGIN_CFG && !PLUGIN_CFG.values && Array.isArray(PLUGIN_CFG.sections)) {
+        var flat = {};
+        PLUGIN_CFG.sections.forEach(function (sec) {
+          (sec.keys || []).forEach(function (k) {
+            flat[(sec.name || '') + '.' + k.key] = k.value;
+          });
+        });
+        PLUGIN_CFG.values = flat;
+      }
       buildPluginPage(PLUGIN_CFG);
       fillProfilePage(PLUGIN_CFG);
       applyPluginPort(PLUGIN_CFG);
@@ -3022,7 +3032,7 @@
   // 由 --js 或 check-ui.py 调用；结果写进 launcher.log 并返回给调用方
   window.__cskAudit = function () {
     var cfg = PLUGIN_CFG;
-    var out = { ready: !!(cfg && cfg.values), mappings: [], locks: [], failures: [] };
+    var out = { ready: !!(cfg && (cfg.values || cfg.sections)), mappings: [], locks: [], failures: [] };
     if (!out.ready) return out;
 
     function swEl(sel) {
@@ -3274,6 +3284,32 @@
   }
 
   function installPlugin() {
+    // 多份启动器共存：asi 已被别的启动器装过时先问一句，别默默覆盖
+    getJson('/api/plugin/doctor').then(function (doc) {
+      if (doc && doc.asi_foreign) {
+        cskConfirm({
+          title: '这个 asi 已经是别的启动器装的',
+          okLabel: '接管并安装到当前启动器',
+          cancelLabel: '算了',
+          sections: [
+            { t: '现在的情况',
+              html: '游戏目录里的 <code>chunithm_streamkit.asi</code> 不是当前这份启动器装的，' +
+                    '它读的配置可能在另一个目录。' },
+            { t: '接管会做什么',
+              html: '用当前启动器这份 asi 覆盖它，并把配置指到 <code>' + (doc.paths && doc.paths.config_dir ? doc.paths.config_dir : '当前启动器的 data\\plugin-cfg') + '</code>。' },
+            { t: '要注意',
+              html: '另一份启动器之后再用时，会看到「asi 是别人装的」提示，可以同样接管回来。' }
+          ]
+        }).then(function (go) {
+          if (go) doInstall();
+        });
+        return;
+      }
+      doInstall();
+    }).catch(function () { doInstall(); });
+  }
+
+  function doInstall() {
     getJson('/api/plugin/install').then(function (plan) {
       if (!plan || !plan.ok) {
         toastMessage('装不了：' + (((plan && plan.errors) || []).join('；') || '没有拿到安装计划'));
@@ -5713,6 +5749,8 @@
     safeInit('initPluginInstall', initPluginInstall);
     safeInit('wirePreviewSuspend', wirePreviewSuspend);
     safeInit('syncMascot', function () { syncMascot(true); });
+    // 配置在启动时就拉一份：自检、锁定判断、标题栏指示灯都读它，别等用户点进「插件设置」
+    safeInit('loadPluginConfig', function () { loadPluginConfig(); });
 
     // 皮肤页预览工具栏补上「复制 / 刷新」，和另外三块预览一致（演示是这页独有的，留着）
     safeInit('wireSkinPreview', function () {

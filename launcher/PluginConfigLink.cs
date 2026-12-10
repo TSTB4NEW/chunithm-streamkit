@@ -1,18 +1,19 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 
 namespace StreamKit.Launcher
 {
     /// <summary>
-    /// 插件配置目录（&lt;游戏&gt;\bin\chunithm_streamkit）做成指向 &lt;启动器&gt;\data\plugin-cfg 的目录联接，
-    /// 让游戏目录里只剩 chunithm_streamkit.asi。
+    /// 老布局迁移。
     ///
-    /// 每次启动器启动都会调 Ensure()，所以：
-    ///   · 换游戏目录 / 重装启动器 → 自动重新指过去
-    ///   · 整个游戏目录被拷到别的机器（联接断成死链）→ 自动删掉死链、在新位置重建
-    ///   · 联接被手动删了、目录又变回实体 → 把文件搬进 data 再重新建联接
-    /// 建不了联接（权限/盘符不支持）就退回实体目录，功能不受影响。
+    /// 2.0 之前为了让 ini 不落在游戏盘，把 &lt;游戏&gt;\bin\chunithm_streamkit 做成指向
+    /// &lt;启动器&gt;\data\plugin-cfg 的目录联接。现在改成：**游戏目录里只留 asi**，
+    /// 插件通过 %CSK_INI%（启动器拉起游戏时注入）找到 &lt;启动器&gt;\data\plugin-cfg\chunithm_streamkit.ini。
+    ///
+    /// Ensure() 每次启动跑一次，负责：
+    ///   · 联接指向我们自己的 store → 删掉联接（文件本来就在 store 里，不会丢）
+    ///   · 联接指向别处 → 删掉（那是别人的）
+    ///   · 实体目录（老用户的 ini/profiles 在游戏里）→ 把 ini 与 profiles 搬到 store，再删掉游戏侧目录
     /// </summary>
     internal static class PluginConfigLink
     {
@@ -22,107 +23,64 @@ namespace StreamKit.Launcher
         {
             try
             {
+                Directory.CreateDirectory(StoreDir);
                 if (Paths.Fresh || !Paths.GameBinExists) return;
-                var dir = Paths.PluginConfigDir;
-                var store = StoreDir;
 
-                FileAttributes attrs;
-                bool entryExists = true;
-                try { attrs = File.GetAttributes(dir); } catch { attrs = 0; entryExists = false; }
-                bool isLink = entryExists && (attrs & FileAttributes.ReparsePoint) != 0;
+                var gameSide = Path.Combine(Paths.GameBin, "chunithm_streamkit");
+                if (!EntryExists(gameSide)) return;
 
+                bool isLink = (File.GetAttributes(gameSide) & FileAttributes.ReparsePoint) != 0;
                 if (isLink)
                 {
                     string resolved = null;
-                    try { resolved = new DirectoryInfo(dir).ResolveLinkTarget(true)?.FullName; } catch { }
-                    if (resolved != null && Directory.Exists(resolved) &&
-                        string.Equals(Path.GetFullPath(resolved), Path.GetFullPath(store), StringComparison.OrdinalIgnoreCase))
-                    {
-                        SeedIni(store);
-                        return;   // 已经对了
-                    }
-                    // 已经指向另一个「有 ini 的安装」时不要抢：用户游戏里的配置属于那份安装，
-                    // 跑一次 Debug/测试程序就把联结点改走，会让游戏突然读不到配置。
-                    if (resolved != null && Directory.Exists(resolved) &&
-                        File.Exists(Path.Combine(resolved, "chunithm_streamkit.ini")))
-                    {
-                        Log.Write("cfg link owned by another install, keep: " + resolved);
-                        return;
-                    }
-                    Log.Write("cfg link stale (" + (resolved ?? "broken") + ") -> " + store);
-                    try { Directory.Delete(dir, false); } catch (Exception e) { Log.Write("cfg unlink failed: " + e.Message); return; }
-                    entryExists = false; isLink = false;
-                }
-
-                Directory.CreateDirectory(store);
-
-                if (entryExists && Directory.Exists(dir))
-                {
-                    foreach (var entry in new DirectoryInfo(dir).GetFileSystemInfos())
-                    {
-                        try
-                        {
-                            var dst = Path.Combine(store, entry.Name);
-                            if (entry is DirectoryInfo di)
-                            {
-                                if (Directory.Exists(dst)) di.MoveTo(dst + "-" + DateTime.Now.ToString("HHmmss"));
-                                else di.MoveTo(dst);
-                            }
-                            else if (entry is FileInfo fi) fi.MoveTo(dst);
-                        }
-                        catch (Exception e)
-                        {
-                            Log.Write("cfg move failed " + entry.Name + ": " + e.Message);
-                            return;   // 半途失败就保持原样，下次再试
-                        }
-                    }
-                    try { Directory.Delete(dir, true); } catch (Exception e) { Log.Write("cfg rmdir failed: " + e.Message); return; }
-                }
-
-                if (!MakeJunction(dir, store))
-                {
-                    Directory.CreateDirectory(dir);   // 退路：实体目录，功能照旧
-                    SeedIni(dir);
-                    Log.Write("cfg junction failed, fell back to real dir: " + dir);
+                    try { resolved = new DirectoryInfo(gameSide).ResolveLinkTarget(true)?.FullName; } catch { }
+                    try { (new DirectoryInfo(gameSide)).Delete(); } catch (Exception e) { Log.Write("cfg: unlink failed: " + e.Message); }
+                    Log.Write("cfg: removed game-dir junction -> " + (resolved ?? "broken"));
                     return;
                 }
-                SeedIni(store);
-                Log.Write("cfg link: " + dir + " -> " + store);
-            }
-            catch (Exception e) { Log.Write("PluginConfigLink.Ensure failed: " + e.Message); }
-        }
 
-        private static void SeedIni(string dir)
-        {
-            try
-            {
-                var ini = Path.Combine(dir, "chunithm_streamkit.ini");
-                if (File.Exists(ini)) return;
-                var tpl = Path.Combine(PluginInstall.PackageDir, "chunithm_streamkit.ini.example");
-                if (File.Exists(tpl)) { File.Copy(tpl, ini, false); Log.Write("cfg ini seeded: " + ini); }
-            }
-            catch (Exception e) { Log.Write("cfg seed failed: " + e.Message); }
-        }
-
-        private static bool MakeJunction(string link, string target)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target + "\"")
+                // 实体目录：把用户数据搬进来再删
+                CopyMissing(Path.Combine(gameSide, "chunithm_streamkit.ini"),
+                            Path.Combine(StoreDir, "chunithm_streamkit.ini"));
+                var srcProfiles = Path.Combine(gameSide, "profiles");
+                if (Directory.Exists(srcProfiles))
                 {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                using (var p = Process.Start(psi))
-                {
-                    p.WaitForExit(5000);
+                    var dstProfiles = Path.Combine(StoreDir, "profiles");
+                    Directory.CreateDirectory(dstProfiles);
+                    foreach (var f in Directory.EnumerateFiles(srcProfiles, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = f.Substring(srcProfiles.Length).TrimStart('\\', '/');
+                        var dst = Path.Combine(dstProfiles, rel);
+                        if (File.Exists(dst)) continue;
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                        File.Copy(f, dst, true);
+                    }
                 }
-                return Directory.Exists(link) &&
-                       (new DirectoryInfo(link).Attributes & FileAttributes.ReparsePoint) != 0;
+                try
+                {
+                    Directory.Delete(gameSide, true);
+                    Log.Write("cfg: migrated out of game dir -> " + StoreDir);
+                }
+                catch (Exception e) { Log.Write("cfg: game-side dir not removable: " + e.Message); }
             }
-            catch (Exception e) { Log.Write("mklink failed: " + e.Message); return false; }
+            catch (Exception e) { Log.Write("cfg ensure failed: " + e.Message); }
+        }
+
+        private static bool EntryExists(string p)
+        {
+            try { File.GetAttributes(p); return true; } catch { return false; }
+        }
+
+        private static void CopyMissing(string src, string dst)
+        {
+            try
+            {
+                if (!File.Exists(src) || File.Exists(dst)) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                File.Copy(src, dst, false);
+                Log.Write("cfg: migrated " + Path.GetFileName(src));
+            }
+            catch (Exception e) { Log.Write("cfg: copy failed " + e.Message); }
         }
     }
 }

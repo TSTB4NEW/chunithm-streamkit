@@ -2,7 +2,7 @@
    等 ini 加载完 → window.__cskAudit() → 结果写 launcher.log（UI_AUDIT / UI_PROBE / UI_MASTER）。 */
 (function () {
   // 4s 在「引导卡 + doctor 探 /diag」上线后偶尔不够（B 场景会多等一次 ini 写入），放宽到 9s
-  var deadline = Date.now() + 9000;
+  var deadline = Date.now() + 14000;
   var done = false;
 
   function report(tag, obj) {

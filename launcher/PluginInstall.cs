@@ -245,6 +245,8 @@ namespace StreamKit.Launcher
                     ["asi_sha256"] = src == null ? "" : Sha256(src),
                     ["asi_size"] = src == null ? 0 : new FileInfo(src).Length,
                     ["launcher_version"] = Server.AppVersion,
+                    // 哪一份启动器装的：多份安装共存时用来提示"这个 asi 是别人装的"
+                    ["launcher_dir"] = Paths.ExeDir,
                     ["installed_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     ["files"] = files,
                     ["data_dir"] = LauncherDataDir
@@ -262,7 +264,7 @@ namespace StreamKit.Launcher
         public static JsonObject RunUninstall(string gameBin, bool dryRun, bool removeIni, bool removeData)
         {
             var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
-            var cfgDir = Path.Combine(bin, "chunithm_streamkit");
+            var cfgDir = Paths.PluginConfigDir;   // 启动器自己的 data\plugin-cfg
             var data = LauncherDataDir;
             var errors = new List<string>();
             var notes = new List<string>();
@@ -439,7 +441,7 @@ namespace StreamKit.Launcher
         public static JsonObject Run(string gameBin, bool dryRun, bool overwrite, bool force)
         {
             var bin = string.IsNullOrWhiteSpace(gameBin) ? Paths.GameBin : gameBin.Trim();
-            var cfgDir = Path.Combine(bin, "chunithm_streamkit");
+            var cfgDir = Paths.PluginConfigDir;   // 启动器自己的 data\plugin-cfg
             var data = LauncherDataDir;
             var ini = Path.Combine(cfgDir, "chunithm_streamkit.ini");
 

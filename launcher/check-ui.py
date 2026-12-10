@@ -17,12 +17,14 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIT_JS = os.path.join(HERE, "tools", "ui-audit.js")
 DEFAULT_EXES = [
-    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe"),
+    # 2.0.1 起配置在 <启动器>\data\plugin-cfg，只有 dist（部署目录）带 data；Debug 目录没有配置，审计会一直 ready:false
     os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe"),
+    os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe"),
 ]
 LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmStreamkit", "launcher.log")
 GAME_BIN = os.environ.get("CSK_GAME_BIN", r"X:\Game\Chunithm\SDHD - MATE\bin")
-INI = os.path.join(GAME_BIN, "chunithm_streamkit", "chunithm_streamkit.ini")
+# 2.0.1 起配置放在启动器自己的 data\plugin-cfg（游戏目录只剩 asi）
+INI = os.path.join(HERE, "dist", "data", "plugin-cfg", "chunithm_streamkit.ini")
 
 if os.name == "nt":
     try:
@@ -131,7 +133,7 @@ def run(exe, tag):
     # --shotdelay 默认 1400ms：页面刚 navigated 就截图并关窗，而审计要等 ini 加载 + guard 注册，
     # 来不及上报就被关掉（表现：日志里一条 UI_AUDIT 都没有）。给到 8 秒。
     subprocess.run([exe, "--multi", "--port=8955", "--shotdelay=8000",
-                    "--jsfile=" + AUDIT_JS, "--shot=" + shot], timeout=150)
+                    "--jsfile=" + AUDIT_JS, "--shotdelay=17000", "--shot=" + shot], timeout=180)
     lines = lines_since(off)
     if os.environ.get("CSK_UI_DEBUG"):
         sys.stderr.write("[dbg] tag=%s off=%s size=%s lines=%s audit=%s\n"

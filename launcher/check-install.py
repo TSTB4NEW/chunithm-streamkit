@@ -27,6 +27,15 @@ if os.name == "nt":
         pass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def nuke(path):
+    """测试目录可能是目录联接/只读，shutil.rmtree 删不掉；用 rmdir /s /q 兜底。"""
+    if not os.path.exists(path):
+        return
+    shutil.rmtree(path, ignore_errors=True)
+    if os.path.exists(path):
+        subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", path], capture_output=True)
 EXE = os.path.join(HERE, "bin", "Debug", "net6.0-windows", "ChunithmStreamkit.Launcher.exe")
 DIST = os.path.join(HERE, "dist", "ChunithmStreamkit.Launcher.exe")
 ASI = os.path.join(os.path.dirname(HERE), "build_zig", "chunithm_streamkit.asi")
@@ -84,7 +93,7 @@ def main():
     port = 8971
 
     fake = os.path.join(tempfile.gettempdir(), "csk-install-test")
-    shutil.rmtree(fake, ignore_errors=True)
+    nuke(fake)
     os.makedirs(fake, exist_ok=True)
     open(os.path.join(fake, "chusanApp.exe"), "wb").write(b"MZ")   # 只为过「目录选对了吗」这道门
 
@@ -109,11 +118,14 @@ def main():
            str(res.get("warnings"))[:160])
 
         asi_dst = os.path.join(fake, "chunithm_streamkit.asi")
-        cfg_dir = os.path.join(fake, "chunithm_streamkit")
+        # 2.0.1 起 ini 在启动器自己的 data\plugin-cfg，游戏目录里不再有 chunithm_streamkit 目录
+        cfg_dir = os.path.join(exe_dir, "data", "plugin-cfg")
         ini_dst = os.path.join(cfg_dir, "chunithm_streamkit.ini")
         ok("asi 落到 bin 根", os.path.isfile(asi_dst))
         ok("asi 和构建产物一样大", os.path.isfile(asi_dst) and os.path.getsize(asi_dst) == os.path.getsize(ASI))
         ok("cfg 子目录里没有 asi", not os.path.isfile(os.path.join(cfg_dir, "chunithm_streamkit.asi")))
+        ok("游戏目录里没有 chunithm_streamkit 目录（只剩 asi）",
+           not os.path.exists(os.path.join(fake, "chunithm_streamkit")))
         ok("ini 已生成", os.path.isfile(ini_dst))
         ok("web 进了 data", os.path.isfile(os.path.join(data, "web", "index.html")))
         ok("别名表进了 data", os.path.isfile(os.path.join(data, "music_alias.tsv")))
@@ -205,15 +217,15 @@ def main():
         print("== 连数据一起卸 ==")
         un2 = req(port, "/api/plugin/uninstall", {"dry_run": False, "game_bin": fake, "remove_data": True})
         ok("remove_data 生效", un2.get("ok") is True and not os.path.isdir(data), str(un2.get("errors"))[:120])
-        ok("ini 仍然保留", os.path.isfile(ini_dst))
+        ok("连数据卸时 ini 也一起没了（它就在 data 里）", not os.path.isfile(ini_dst))
     finally:
         proc.terminate()
         try:
             proc.wait(timeout=8)
         except Exception:
             proc.kill()
-        shutil.rmtree(fake, ignore_errors=True)
-        shutil.rmtree(data, ignore_errors=True)
+        nuke(fake)
+        nuke(data)
 
     print("")
     print("%d passed, %d failed" % (passed, failed))

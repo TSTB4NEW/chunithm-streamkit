@@ -30,7 +30,7 @@ DEFAULT_EXES = [
 ]
 LOG = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ChunithmStreamkit", "launcher.log")
 GAME_BIN = os.environ.get("CSK_GAME_BIN", r"X:\Game\Chunithm\SDHD - MATE\bin")
-INI = os.path.join(GAME_BIN, "chunithm_streamkit", "chunithm_streamkit.ini")
+INI = os.path.join(HERE, "dist", "data", "plugin-cfg", "chunithm_streamkit.ini")
 
 if os.name == "nt":
     try:

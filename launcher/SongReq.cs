@@ -160,7 +160,7 @@ namespace StreamKit.Launcher
                 // 以前这里写死 GameBin\chunithm_streamkit，安装脚本把 data_dir 指到别处后
                 // 成绩页正常、点歌全「没找到」—— 曲库 0 条。
                 var dataDir = Paths.PluginDataDir;
-                var legacyDir = Path.Combine(Paths.GameBin, "chunithm_streamkit");
+                var legacyDir = Paths.PluginConfigDir;
                 LoadSongs(Path.Combine(dataDir, "music_db.tsv"));
                 if (_songs.Count == 0 && !string.Equals(dataDir, legacyDir, StringComparison.OrdinalIgnoreCase))
                     LoadSongs(Path.Combine(legacyDir, "music_db.tsv"));

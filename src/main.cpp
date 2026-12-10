@@ -230,12 +230,37 @@ static void WorkerThread() {
 
     // —— 配置：固定放游戏目录 ——
     // ini 是「部署指针」（插件在哪、连哪个端口、数据目录去哪），不跟着数据目录跑。
+    // 配置定位顺序（尽量别往游戏目录写东西）：
+    //   1) %CSK_INI%             —— 启动器拉起游戏时注入，指到 <启动器>\data\plugin-cfg\chunithm_streamkit.ini
+    //   2) %LOCALAPPDATA%\ChunithmStreamkit\plugin-cfg\chunithm_streamkit.ini —— 没走启动器启动时兜底
+    //   3) <bin>\chunithm_streamkit\chunithm_streamkit.ini —— 老布局（目录联接）
+    //   4) <bin>\chunithm_streamkit.ini                    —— 更老的单文件布局
     Ini ini;
-    std::string iniPath = dllDir + "\\chunithm_streamkit\\chunithm_streamkit.ini";
-    if (!ini.Load(iniPath)) {
-        std::string legacy = dllDir + "\\chunithm_streamkit.ini";   // 更老的布局
-        if (ini.Load(legacy)) iniPath = legacy;
-        else iniPath.clear();
+    std::string iniPath;
+    {
+        char envBuf[MAX_PATH * 4]{};
+        DWORD n = GetEnvironmentVariableA("CSK_INI", envBuf, (DWORD)sizeof(envBuf));
+        if (n > 0 && n < sizeof(envBuf) && ini.Load(std::string(envBuf))) {
+            iniPath = envBuf;
+        }
+        if (iniPath.empty()) {
+            char local[MAX_PATH * 4]{};
+            DWORD m = GetEnvironmentVariableA("LOCALAPPDATA", local, (DWORD)sizeof(local));
+            if (m > 0 && m < sizeof(local)) {
+                std::string p = std::string(local) +
+                    "\\ChunithmStreamkit\\plugin-cfg\\chunithm_streamkit.ini";
+                if (ini.Load(p)) iniPath = p;
+            }
+        }
+        if (iniPath.empty()) {
+            std::string old1 = dllDir + "\\chunithm_streamkit\\chunithm_streamkit.ini";
+            if (ini.Load(old1)) iniPath = old1;
+            else {
+                std::string legacy = dllDir + "\\chunithm_streamkit.ini";
+                if (ini.Load(legacy)) iniPath = legacy;
+            }
+        }
+        BootTrace((std::string("ini=") + (iniPath.empty() ? "(none)" : iniPath)).c_str());
     }
 
     // —— 数据目录 ——

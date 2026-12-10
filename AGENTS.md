@@ -7,10 +7,13 @@
 
 ```
 bin\
-├── chunithm_streamkit.asi        ← 游戏加载的是这份（bin 根目录，**唯一**必须留在游戏目录的文件）
-└── chunithm_streamkit            ← 目录联接（junction）→ <启动器>\data\plugin-cfg\
-                                      里面才是 ini / profiles\ / logs\（真实文件不在游戏盘上）
+└── chunithm_streamkit.asi        ← 游戏加载的是这份（bin 根目录，**游戏目录里唯一的文件**）
 ```
+
+> **2.0.1 起不再建目录联接**：配置全部在 `<启动器>\data\plugin-cfg\`。插件按
+> `%CSK_INI%`（启动器拉起游戏时注入）→ `%LOCALAPPDATA%\ChunithmStreamkit\plugin-cfg\` →
+> `<bin>\chunithm_streamkit\ini`（老布局）→ `<bin>\chunithm_streamkit.ini`（更老）的顺序找 ini。
+> `PluginConfigLink.Ensure()` 现在只负责把老布局的 ini/profiles 搬进启动器并删掉游戏侧那个目录。
 
 > 联接由 `tools\move-plugin-cfg.ps1` 建立（`tools\revert-plugin-cfg.ps1` 可还原）。
 > 插件按模块目录找配置，穿过联接读的是 `data\plugin-cfg`，所以游戏目录里零配置残留。

@@ -1740,6 +1740,8 @@ namespace StreamKit.Launcher
             bool asiOk = File.Exists(asi);
             obj["asi"] = asiOk;
             obj["asi_path"] = asi;
+            // asi 是另一份启动器装的 → 界面弹「接管并定位到当前启动器」的确认
+            obj["asi_foreign"] = AsiForeign();
             // 放进 chunithm_streamkit\ 子目录是典型误装，这里单独点出来
             obj["asi_stray"] = File.Exists(System.IO.Path.Combine(cfgDir, "chunithm_streamkit.asi"));
 
@@ -1898,6 +1900,8 @@ namespace StreamKit.Launcher
                     ["plugin_up"] = diag != null,
                     // 装的是哪一份 asi：时间 + 哈希前 12 位，用来确认"点了安装到底装没装新的"
                     ["asi_installed"] = AsiInstalledInfo(),
+                    // asi 在、但台账记的不是它（或台账里是另一份启动器）→ 界面提示「覆盖并定位到当前启动器」
+                    ["asi_foreign"] = AsiForeign(),
                     ["version"] = diag?["version"]?.ToString() ?? null,   // 插件自报的版本（游戏在跑时才有）
                     // 插件自己报的钩子安装情况（/diag 的 hooks + hooks_ok），界面据此说"用的是 hook 还是推算"
                     ["hooks"] = CloneNode(diag?["hooks"]),
@@ -3742,7 +3746,7 @@ namespace StreamKit.Launcher
 
         private static string ProfilesDir()
         {
-            return System.IO.Path.Combine(Paths.GameBin, "chunithm_streamkit", "profiles");
+            return System.IO.Path.Combine(Paths.PluginConfigDir, "profiles");
         }
 
         /// <summary>配置档案：把 ini 存成 profiles\名.ini，可应用/删除。</summary>
@@ -4260,12 +4264,17 @@ namespace StreamKit.Launcher
                 }
                 try
                 {
+                    // UseShellExecute 必须关掉才能注入环境变量：插件靠 CSK_INI 找到启动器里的 ini
+                    //（游戏目录只剩 asi，不再放目录联接）
+                    var isBat = plan.file.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
                     var psi = new ProcessStartInfo
                     {
-                        FileName = plan.file,
+                        FileName = isBat ? "cmd.exe" : plan.file,
+                        Arguments = isBat ? ("/c \"" + plan.file + "\"") : "",
                         WorkingDirectory = plan.dir,
-                        UseShellExecute = true
+                        UseShellExecute = false
                     };
+                    try { psi.Environment["CSK_INI"] = Paths.PluginIni; } catch { }
                     var proc = Process.Start(psi);
                     _lastLaunch = DateTime.Now;
                     Log.Write("launch " + plan.file + " pid=" + (proc == null ? 0 : proc.Id) + " (" + plan.note + ")");
@@ -5312,6 +5321,62 @@ namespace StreamKit.Launcher
         // 只用来对账，读一次就缓存。
         private static string _pluginExpected;
         private static bool _pluginExpectedRead;
+
+        /// 游戏目录里的 asi 是不是"别的启动器装的"（哈希与本包不同，或台账记的启动器目录不是我们）
+        private static bool AsiForeign()
+        {
+            try
+            {
+                var bin = Paths.GameBin;
+                if (string.IsNullOrEmpty(bin)) return false;
+                var asi = System.IO.Path.Combine(bin, "chunithm_streamkit.asi");
+                if (!File.Exists(asi)) return false;
+                var ledgerPath = System.IO.Path.Combine(Paths.ExeDir, "data", "install.json");
+                string mine = "";
+                try
+                {
+                    var pkg = System.IO.Path.Combine(Paths.ExeDir, "plugin", "chunithm_streamkit.asi");
+                    if (File.Exists(pkg)) mine = Sha12(pkg);
+                }
+                catch { }
+                string ledgerSha = null, ledgerDir = null;
+                try
+                {
+                    if (File.Exists(ledgerPath))
+                    {
+                        var j = JsonNode.Parse(File.ReadAllText(ledgerPath)) as JsonObject;
+                        ledgerSha = j?["asi_sha256"]?.ToString();
+                        ledgerDir = j?["launcher_dir"]?.ToString();
+                    }
+                }
+                catch { }
+                // 台账记的是"哪一份启动器装的"：只有它明确指向别的目录，才算被别人装过。
+                // 哈希不同只是"我们发布了新版本"，交给版本对账/更新流程，不弹接管确认。
+                if (!string.IsNullOrEmpty(ledgerDir))
+                    return !string.Equals(System.IO.Path.GetFullPath(ledgerDir),
+                                          System.IO.Path.GetFullPath(Paths.ExeDir), StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(ledgerSha)) return false;   // 老台账（无目录）：当成自己装的
+                var actual = Sha12(asi);
+                return !string.IsNullOrEmpty(mine) && !string.Equals(mine, actual, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static string Sha12(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = File.OpenRead(path))
+                {
+                    var h = sha.ComputeHash(fs);
+                    var sb = new System.Text.StringBuilder();
+                    for (int i = 0; i < 6; i++) sb.Append(h[i].ToString("x2"));
+                    return sb.ToString();
+                }
+            }
+            catch { return ""; }
+        }
 
         private static string PluginExpectedVersion()
         {

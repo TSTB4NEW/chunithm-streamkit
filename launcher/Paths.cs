@@ -269,8 +269,11 @@ namespace StreamKit.Launcher
             set { StateSet("game_bin", value); }
         }
 
-        /// <summary>插件配置目录：ini 与 profiles 固定放游戏目录，不跟数据目录跑。</summary>
-        public static string PluginConfigDir => Path.Combine(GameBin, "chunithm_streamkit");
+        /// <summary>
+        /// 插件配置目录：**启动器自己的 data\plugin-cfg**，不再往游戏目录放目录联接。
+        /// 插件启动时按 %CSK_INI% → %LOCALAPPDATA% → 老布局 的顺序找 ini。
+        /// </summary>
+        public static string PluginConfigDir => Path.Combine(ExeDir, "data", "plugin-cfg");
 
         /// <summary>插件 ini 的唯一出处，别再各处硬拼路径（拼错一处就会出现"两套 ini"）。</summary>
         public static string PluginIni => Path.Combine(PluginConfigDir, "chunithm_streamkit.ini");
