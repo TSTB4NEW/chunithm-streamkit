@@ -254,7 +254,11 @@
 
     // 配置已应用 / 曲库上次扫描：用文件 mtime，不写死
     var cfgText = document.getElementById('cfgText');
-    if (cfgText && d && d.ini_mtime) cfgText.textContent = '配置已应用 · ' + hmOf(d.ini_mtime);
+    if (cfgText) {
+      if (d && d.ini_mtime) cfgText.textContent = '配置已应用 · ' + hmOf(d.ini_mtime);
+      else if (!(d && d.game_bin_ok)) cfgText.textContent = '还没装插件 · 先选游戏目录';
+      else cfgText.textContent = '还没装插件';
+    }
     // 版本对账：启动器 / 插件（运行中）/ 发布包里的插件；对不上出红条，点一下直接更新
     var vL = document.getElementById('verLauncher');
     if (vL) {
@@ -3649,6 +3653,24 @@
         });
         return;
       }
+      if (act.aliasSync) {
+        var btn = b;
+        var old = btn.textContent;
+        btn.disabled = true; btn.textContent = '更新中…';
+        postJson('/api/alias/sync', {}).then(function (d) {
+          btn.disabled = false; btn.textContent = old;
+          if (d && d.ok) {
+            toastMessage('别名 +' + (d.added | 0) + ' 条（共 ' + (d.total | 0) + ' 条在线，重启游戏后生效）');
+            if (typeof paintDataCards === 'function') paintDataCards();
+          } else {
+            toastMessage((d && d.error) || '更新失败 · 看日志');
+          }
+        }).catch(function () {
+          btn.disabled = false; btn.textContent = old;
+          toastMessage('更新失败 · 网络或代理问题');
+        });
+        return;
+      }
       if (act.search) {
         openSongBrowser();
         return;
@@ -5393,8 +5415,11 @@
             (acF.exists ? (' + ' + (acN != null ? acN : '?') + ' 条在线') : ''),
           alF.exists === true || acF.exists === true,
           '搜索用的歌名别名（英文名、简写、罗马音都靠它）。' +
-            '来源：落雪 lxns（maimai.lxns.net），本地那份随安装铺，在线那份游戏运行时每 6 小时同步。' +
+            '来源：落雪 lxns（maimai.lxns.net）。随包只带十几条常用种子，' +
+            '完整那份点「更新」拉一次（游戏运行时每 6 小时也会自动同步）。' +
             (acF.exists ? ('上次 ' + fmtTime(acF.mtime)) : '还没同步过')) +
+          dataAct('更新', { aliasSync: true }) +
+          (alF.exists || acF.exists ? dataAct('打开文件夹', { open: dirOf(alF.path || acF.path) }) : '') +
         drow('封面缓存',
           (cache.exists ? ((cache.count | 0) + ' 个文件 · ' + fmtBytes(cache.bytes)) : '没有缓存') +
             ' ／ 上限 ' + ((cache.limit_mb | 0) > 0 ? ((cache.limit_mb | 0) + ' MB') : '不限'),

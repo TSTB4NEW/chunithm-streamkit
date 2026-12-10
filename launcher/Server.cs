@@ -1451,11 +1451,91 @@ namespace StreamKit.Launcher
                 case "score/cleanup": ScoreCleanup(ctx, method); return;
                 case "score/account": ScoreAccount(ctx); return;
                 case "plays/recent": PlaysRecent(ctx); return;
+                case "alias/sync": AliasSyncEndpoint(ctx, method); return;
             }
             TryJson(ctx, 404, new JsonObject { ["ok"] = false, ["error"] = "未知接口 /api/" + route });
         }
 
         // ---------------- 各自的分支 ----------------
+
+        // ---- 在线别名（落雪 lxns）→ data\music_alias_cache.tsv ----
+        // 插件自己在游戏里每 6 小时同步一次；这里是给「插件设置 → 别名表 → 更新」用的手动入口。
+        private void AliasSyncEndpoint(HttpListenerContext ctx, string method)
+        {
+            if (method != "POST")
+            {
+                TryJson(ctx, 405, new JsonObject { ["ok"] = false, ["error"] = "只接受 POST" });
+                return;
+            }
+            Task.Run(() =>
+            {
+                try
+                {
+                    string json;
+                    using (var hc = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(25) })
+                    {
+                        hc.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "chunithm-streamkit");
+                        json = hc.GetStringAsync("https://maimai.lxns.net/api/v0/chunithm/alias/list")
+                                 .GetAwaiter().GetResult();
+                    }
+                    var arr = System.Text.Json.Nodes.JsonNode.Parse(json)?["aliases"] as JsonArray;
+                    if (arr == null) throw new Exception("接口返回格式不认识");
+
+                    var dir = Paths.PluginDataDir;
+                    Directory.CreateDirectory(dir);
+                    var cache = System.IO.Path.Combine(dir, "music_alias_cache.tsv");
+                    var seed = System.IO.Path.Combine(dir, "music_alias.tsv");
+
+                    var lines = new List<string>();
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
+                    string src = File.Exists(cache) ? cache : (File.Exists(seed) ? seed : null);
+                    if (src != null)
+                    {
+                        foreach (var line in File.ReadAllLines(src))
+                        {
+                            lines.Add(line);
+                            var t = line.Trim();
+                            if (t.Length > 0 && !t.StartsWith("#")) seen.Add(t);
+                        }
+                    }
+                    if (lines.Count == 0)
+                    {
+                        lines.Add("# 在线别名缓存（「插件设置 → 别名表 → 更新」写入）");
+                        lines.Add("# 格式：song_id <TAB> 别名");
+                    }
+
+                    int added = 0, total = 0;
+                    foreach (var node in arr)
+                    {
+                        var id = node?["song_id"]?.ToString();
+                        var list = node?["aliases"] as JsonArray;
+                        if (string.IsNullOrEmpty(id) || list == null) continue;
+                        foreach (var a in list)
+                        {
+                            var alias = a?.ToString();
+                            if (string.IsNullOrWhiteSpace(alias)) continue;
+                            var row = id + "\t" + alias.Trim();
+                            total++;
+                            if (seen.Add(row)) { lines.Add(row); added++; }
+                        }
+                    }
+
+                    File.WriteAllLines(cache, lines, new System.Text.UTF8Encoding(false));
+                    Log.Write("alias sync: +" + added + " / " + total + " -> " + cache);
+                    TryJson(ctx, 200, new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["added"] = added,
+                        ["total"] = total,
+                        ["file"] = cache
+                    });
+                }
+                catch (Exception e)
+                {
+                    TryJson(ctx, 200, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                }
+            });
+        }
 
         // ---- 真实运行数据：游戏进程起止 + 内存 ----
         private static bool _wasRunning;
