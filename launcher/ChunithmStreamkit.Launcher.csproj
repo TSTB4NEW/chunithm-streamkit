@@ -15,8 +15,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- 任务栏 / 资源管理器里的图标（多尺寸 ico，16px 是纯 M，256px 带 LIVE + 信号弧） -->
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.0.0</Version>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.0.1</Version>
+    <FileVersion>2.0.1.0</FileVersion>
     <AssemblyTitle>Chunithm Streamkit</AssemblyTitle>
     <Product>Chunithm Streamkit</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
