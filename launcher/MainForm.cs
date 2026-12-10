@@ -44,6 +44,14 @@ namespace StreamKit.Launcher
             _host = host;
 
             Text = "Chunithm Streamkit";
+            // 任务栏按钮用的是 Form.Icon，不设就用 WinForms 的默认图标
+            //（exe 里嵌了 app.ico，但窗口不会自动用它）
+            try
+            {
+                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                Log.Write("form icon: " + (Icon != null ? Icon.Width + "x" + Icon.Height : "none"));
+            }
+            catch (Exception e) { Log.Write("form icon failed: " + e.Message); }
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             // 设计稿是 1280×720 CSS px；屏幕缩放 150% 时窗口也要按物理像素放大，
