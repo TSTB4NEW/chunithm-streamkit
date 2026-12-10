@@ -4620,7 +4620,9 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     // ① 显示：同曲 + 同难度才亮，其他条目（含同曲不同难度）保持原样
     for (i = 0; i < items.length; ++i) {
       it = items[i];
-      it.playing = !!key && (it.song_id | 0) === mid && (it.difficulty | 0) === diff;
+      // 没指定难度（difficulty < 0）= 打这首的任何难度都算「在玩」
+      it.playing = !!key && (it.song_id | 0) === mid &&
+                   ((it.difficulty | 0) < 0 || (it.difficulty | 0) === diff);
     }
 
     // ② 生命周期
