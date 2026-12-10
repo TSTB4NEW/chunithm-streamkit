@@ -15,10 +15,8 @@ bin\
 > `<bin>\chunithm_streamkit\ini`（老布局）→ `<bin>\chunithm_streamkit.ini`（更老）的顺序找 ini。
 > `PluginConfigLink.Ensure()` 现在只负责把老布局的 ini/profiles 搬进启动器并删掉游戏侧那个目录。
 
-> 联接由 `tools\move-plugin-cfg.ps1` 建立（`tools\revert-plugin-cfg.ps1` 可还原）。
-> 插件按模块目录找配置，穿过联接读的是 `data\plugin-cfg`，所以游戏目录里零配置残留。
-> 拷贝整个游戏目录时普通复制**不跟随**联接，要么连 `data\plugin-cfg` 一起搬，要么在新机器重跑脚本。
-> web / cache / music_db 早已按 ini 的 `data_dir` 落在 `<启动器>\data\`，**不要再往游戏目录同步 web**。
+> `tools\move-plugin-cfg.ps1` / `revert-plugin-cfg.ps1` 是 2.0.0 时代的联接脚本，已废弃，别再用。
+> web / cache / music_db 按 ini 的 `data_dir` 落在 `<启动器>\data\`，**不要再往游戏目录同步 web**。
 
 - **ASI 必须复制到 `bin\chunithm_streamkit.asi`**，不是 `bin\chunithm_streamkit\` 里。
   加载器和 `27inchChuni.asi` / `music_level.asi` 一样，只扫 `bin\*.asi`。
