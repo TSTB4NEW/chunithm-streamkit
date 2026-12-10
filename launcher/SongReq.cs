@@ -737,19 +737,36 @@ namespace StreamKit.Launcher
             lock (_lock)
             {
                 var picked = new List<SongInfo>();
+                var pickedDiff = new List<int>();
                 foreach (var si in _songs.Values)
                 {
-                    if (diff >= 0 && !HasDifficulty(si, diff)) continue;
-                    double cst = CstOf(si, diff);
-                    if (cst < lo - 0.001 || cst > hi + 0.001) continue;
+                    int useDiff = diff;
+                    if (diff >= 0)
+                    {
+                        if (!HasDifficulty(si, diff)) continue;
+                        double cst = CstOf(si, diff);
+                        if (cst < lo - 0.001 || cst > hi + 0.001) continue;
+                    }
+                    else
+                    {
+                        // 没指定难度：只要这首歌**任一档**落在区间里就算命中，并记下命中的那一档
+                        useDiff = -1;
+                        for (int i = 0; i < 6; i++)
+                        {
+                            double c = (i < si.Consts.Length) ? si.Consts[i] : 0;
+                            if (c > 0 && c >= lo - 0.001 && c <= hi + 0.001) { useDiff = i; break; }
+                        }
+                        if (useDiff < 0) continue;
+                    }
                     bool inQueue = false;
                     foreach (var it in _items) if (it.SongId == si.Id) { inQueue = true; break; }
                     if (inQueue) continue;
                     picked.Add(si);
+                    pickedDiff.Add(useDiff);
                 }
                 if (picked.Count == 0) { Notice("not_found", "没有符合条件的歌"); return "not_found"; }
-                var pick = picked[new Random().Next(picked.Count)];
-                return Enqueue(user, uid, pick, "随机", diff, plat);
+                int k = new Random().Next(picked.Count);
+                return Enqueue(user, uid, picked[k], "随机", pickedDiff[k], plat);
             }
         }
 
@@ -780,9 +797,18 @@ namespace StreamKit.Launcher
                 { lo = a; hi = b; return true; }
                 return false;
             }
+            if (t.EndsWith("+", StringComparison.Ordinal))
+            {
+                // 「14+」= 后半档（14.5–15.0），和插件里的 ParseLevelToken 保持一致；
+                // 以前 TrimEnd('+') 后当 14 处理，所以 14+ 会随机到 14.0
+                double v;
+                if (!double.TryParse(t.Substring(0, t.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return false;
+                lo = v + 0.5; hi = v + 1.0;
+                return true;
+            }
             double one;
-            if (!double.TryParse(t.TrimEnd('+'), NumberStyles.Float, CultureInfo.InvariantCulture, out one)) return false;
-            lo = one; hi = one + 0.999;   // 两级都取同一档位；以前三元两边一样，写着像有区别
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out one)) return false;
+            lo = one; hi = (Math.Floor(one) == one) ? one + 0.999 : one + 0.001;
             return true;
         }
 
