@@ -542,9 +542,33 @@ static bool ParseDoubleAll(const std::string& s, double& v) {
     return end != s.c_str() && end && *end == '\0';
 }
 
+// 全角符号难倒过：用户打「14＋」「１４＋」时解析失败会被当成流派 → 变成"任意等级"随机
+static std::string NormalizeLevelToken(const std::string& in) {
+    std::string out;
+    for (size_t i = 0; i < in.size();) {
+        unsigned char c = (unsigned char)in[i];
+        // UTF-8 全角区块：EF BC xx（＋－＜＞＝）／EF BC 90-99（０-９）
+        if (c == 0xEF && i + 2 < in.size() && (unsigned char)in[i + 1] == 0xBC) {
+            unsigned char b = (unsigned char)in[i + 2];
+            if (b >= 0x90 && b <= 0x99) { out += (char)('0' + (b - 0x90)); i += 3; continue; }
+            if (b == 0x8B) { out += '+'; i += 3; continue; }   // ＋
+            if (b == 0x8D) { out += '-'; i += 3; continue; }   // －
+            if (b == 0x9C) { out += '<'; i += 3; continue; }   // ＜
+            if (b == 0x9E) { out += '>'; i += 3; continue; }   // ＞
+            if (b == 0x9D) { out += '='; i += 3; continue; }   // ＝
+        }
+        if (c == 0xEF && i + 2 < in.size() && (unsigned char)in[i + 1] == 0xBC && (unsigned char)in[i + 2] == 0x8E) {
+            out += '.'; i += 3; continue;                       // ．
+        }
+        out += (char)c;
+        i++;
+    }
+    return trim(out);
+}
+
 // 14 / 14.5 / 14+ / 13-15 / >=14
 static bool ParseLevelToken(const std::string& tok, double& lo, double& hi) {
-    std::string t = trim(tok);
+    std::string t = NormalizeLevelToken(tok);
     if (t.empty()) return false;
     if (t.compare(0, 2, ">=") == 0) {
         double v = 0;
@@ -692,6 +716,15 @@ std::string App::AddRandomRequest(const std::string& user, unsigned uid,
         }
         std::string up = UpperAscii(tok);
         if (isVersionWord(up)) continue;
+        // 像等级/范围但解析不了（例如 14＋、14~15、1４＋）时，别默默当成流派 ——
+        // 那会退化成"任意等级"随机，看起来就像条件没生效
+        std::string norm = NormalizeLevelToken(tok);
+        if (!norm.empty() && norm[0] >= '0' && norm[0] <= '9') {
+            request_last.status = "bad_query";
+            request_last.text = "看不懂的等级条件：" + tok + "（写成 14 / 14.5 / 14+ / 13-15）";
+            L().Info("random request <%s> \"%s\" -> bad level token '%s'", user.c_str(), cond.c_str(), tok.c_str());
+            return "bad_query";
+        }
         f.genre = tok;
     }
 
