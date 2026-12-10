@@ -54,7 +54,9 @@
   function send(){
     var inp = $('sendIn'), v = (inp.value || '').trim(); if (!v) return;
     inp.value = '';
-    fetch('/chat/send?msg=' + encodeURIComponent(v) + '&plat=' + encodeURIComponent(plat), { method: 'POST' }).catch(function(){});
+    // 必须带 body：HttpListener 对没有 Content-Length 的 POST 直接回 411
+    fetch('/chat/send?msg=' + encodeURIComponent(v) + '&plat=' + encodeURIComponent(plat),
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(function(){});
   }
   $('sendGo').addEventListener('click', send);
   $('sendIn').addEventListener('keydown', function(e){ if (e.key === 'Enter') send(); });

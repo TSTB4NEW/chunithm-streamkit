@@ -1332,7 +1332,8 @@ namespace StreamKit.Launcher
             {
                 using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) })
                 {
-                    var r = http.PostAsync("http://127.0.0.1:8770/chat/send?msg=" + Uri.EscapeDataString(msg), null)
+                    var r = http.PostAsync("http://127.0.0.1:8770/chat/send?msg=" + Uri.EscapeDataString(msg),
+                                            new System.Net.Http.StringContent("", System.Text.Encoding.UTF8, "application/json"))
                                 .GetAwaiter().GetResult();
                     var text = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                     TryRawJson(ctx, string.IsNullOrEmpty(text) ? "{\"ok\":true}" : text);

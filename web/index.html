@@ -4413,8 +4413,9 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     if (!msg) { setMcStatus('先输入内容', false); return; }
     mcSendEl.disabled = true;
     setMcStatus('发送中…', true);
+    // 必须带 body：没有 Content-Length 的 POST 会被 HttpListener 直接回 411
     fetch(API + '/chat/send?msg=' + encodeURIComponent(msg) + '&plat=' + encodeURIComponent(mcPlat),
-      { method: 'POST' })
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d && d.ok) {
