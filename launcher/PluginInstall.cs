@@ -55,6 +55,23 @@ namespace StreamKit.Launcher
         /// 插件数据根：<启动器>\data（docs/data-layout.md 定的布局）
         public static string LauncherDataDir => Path.Combine(Paths.ExeDir, "data");
 
+        /// 建目录；如果同名位置是个**悬空的目录联接**（目标被删了），先清掉再建，
+        /// 否则 CreateDirectory 会抛 "Could not find a part of the path."
+        private static void EnsureDir(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+            if (Directory.Exists(dir)) return;
+            try { Directory.CreateDirectory(dir); return; }
+            catch { }
+            try
+            {
+                var di = new DirectoryInfo(dir);
+                if ((di.Attributes & FileAttributes.ReparsePoint) != 0) di.Delete();
+            }
+            catch { }
+            Directory.CreateDirectory(dir);
+        }
+
         // 备份仓里的 .bak 带 ReadOnly（防止误改），直接删会 Access denied
         private static void ClearReadOnly(string dir)
         {
@@ -370,7 +387,7 @@ namespace StreamKit.Launcher
                 }
 
                 var cfgDir = Paths.PluginConfigDir;
-                Directory.CreateDirectory(data);
+                EnsureDir(data);
                 foreach (var sub in new[] { "logs", "cache" }) Directory.CreateDirectory(System.IO.Path.Combine(data, sub));
 
                 int copied = 0;
@@ -528,8 +545,8 @@ namespace StreamKit.Launcher
 
                 try
                 {
-                    Directory.CreateDirectory(cfgDir);
-                    Directory.CreateDirectory(data);
+                    EnsureDir(cfgDir);
+                    EnsureDir(data);
                     foreach (var sub in new[] { "logs", "cache" })
                         Directory.CreateDirectory(Path.Combine(data, sub));
 

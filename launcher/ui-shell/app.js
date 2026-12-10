@@ -5417,9 +5417,9 @@
           '搜索用的歌名别名（英文名、简写、罗马音都靠它）。' +
             '来源：落雪 lxns（maimai.lxns.net）。随包只带十几条常用种子，' +
             '完整那份点「更新」拉一次（游戏运行时每 6 小时也会自动同步）。' +
-            (acF.exists ? ('上次 ' + fmtTime(acF.mtime)) : '还没同步过')) +
+            (acF.exists ? ('上次 ' + fmtTime(acF.mtime)) : '还没同步过'),
           dataAct('更新', { aliasSync: true }) +
-          (alF.exists || acF.exists ? dataAct('打开文件夹', { open: dirOf(alF.path || acF.path) }) : '') +
+            (alF.exists || acF.exists ? dataAct('打开文件夹', { open: dirOf(alF.path || acF.path) }) : '')) +
         drow('封面缓存',
           (cache.exists ? ((cache.count | 0) + ' 个文件 · ' + fmtBytes(cache.bytes)) : '没有缓存') +
             ' ／ 上限 ' + ((cache.limit_mb | 0) > 0 ? ((cache.limit_mb | 0) + ' MB') : '不限'),
