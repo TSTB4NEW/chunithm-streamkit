@@ -765,7 +765,8 @@ std::string App::AddRandomRequest(const std::string& user, unsigned uid,
             }
             chosen = f.diff;
         } else if (f.lvMin >= 0) {
-            for (int i = 0; i < 5; ++i) {
+            // 没写难度但写了等级：取区间里最高的那一档（从下往上找会给出 BASIC）
+            for (int i = 5; i >= 0; --i) {
                 double c = si.diff_const[i];
                 if (c > 0 && c >= f.lvMin && c <= f.lvMax) {
                     chosen = i;
@@ -773,6 +774,13 @@ std::string App::AddRandomRequest(const std::string& user, unsigned uid,
                 }
             }
             if (chosen < 0) continue;
+        } else {
+            // 什么条件都没写：默认 MASTER，没有就用最高档
+            chosen = HasDifficulty(si, 3) ? 3 : -1;
+            if (chosen < 0) {
+                for (int i = 5; i >= 0; --i)
+                    if (si.diff_const[i] > 0) { chosen = i; break; }
+            }
         }
         if (!f.genre.empty() && !ContainsNoCase(si.genre, f.genre)) continue;
         if (!f.versions.empty()) {

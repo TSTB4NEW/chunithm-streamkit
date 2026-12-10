@@ -749,14 +749,26 @@ namespace StreamKit.Launcher
                     }
                     else
                     {
-                        // 没指定难度：只要这首歌**任一档**落在区间里就算命中，并记下命中的那一档
+                        // 没指定难度：只要**任一档**落在区间里就算命中，取区间里最高的那一档
+                        // （以前从 BASIC 往上找，随机点歌会给出 BASIC 3 这种离谱结果）
                         useDiff = -1;
-                        for (int i = 0; i < 6; i++)
+                        for (int i = 5; i >= 0; i--)
                         {
                             double c = (i < si.Consts.Length) ? si.Consts[i] : 0;
                             if (c > 0 && c >= lo - 0.001 && c <= hi + 0.001) { useDiff = i; break; }
                         }
                         if (useDiff < 0) continue;
+                        // 区间是 [0,99]（没写等级）：默认给最高档，优先 MASTER
+                        if (lo <= 0 && hi >= 99)
+                        {
+                            int best = -1;
+                            for (int i = 5; i >= 0; i--)
+                            {
+                                double c = (i < si.Consts.Length) ? si.Consts[i] : 0;
+                                if (c > 0) { best = i; break; }
+                            }
+                            if (best >= 0) useDiff = HasDifficulty(si, 3) ? 3 : best;
+                        }
                     }
                     bool inQueue = false;
                     foreach (var it in _items) if (it.SongId == si.Id) { inQueue = true; break; }
