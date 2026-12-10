@@ -223,7 +223,7 @@ static void WorkerThread() {
     App& app = App::Get();
     // 版本号带构建时间戳（build_zig.cmd 每次生成 build_stamp.h）：
     // 装完到底跑的是哪一次编译，看界面「插件版本」或日志 plugin build 就知道
-    app.version = std::string("0.3.2");   // /select 只写 +0x94（让游戏自己走换曲流程），mirror=1 才同步 +0x60
+    app.version = std::string("0.3.3");   // /select 只写 +0x94（让游戏自己走换曲流程），mirror=1 才同步 +0x60
     L().Info("plugin build: %s", app.version.c_str());
     std::string dllDir = DllDir();
     BootTrace(("dllDir=" + dllDir).c_str());

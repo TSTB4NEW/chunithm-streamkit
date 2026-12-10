@@ -464,8 +464,16 @@ std::string App::AddSongRequest(const std::string& user, unsigned uid,
     }
     if (matches.empty()) {
         request_last.status = "not_found";
+        // 曲库/别名都没加载时，说清楚是"没数据"而不是"没这首歌"
+        if (db.size() == 0) {
+            request_last.text = "曲库没加载（data_dir=" + (data_dir.empty() ? std::string("(空)") : data_dir) +
+                                "），检查启动器里的 data\\music_db.tsv";
+            L().Info("request <%s> \"%s\" -> db empty, data_dir=%s", user.c_str(), q.c_str(), data_dir.c_str());
+            return "not_found";
+        }
         request_last.text = "未找到：" + q;
-        L().Info("request <%s> \"%s\" -> not found", user.c_str(), q.c_str());
+        L().Info("request <%s> \"%s\" -> not found (db=%zu aliases=%zu)", user.c_str(), q.c_str(),
+                 db.size(), (size_t)db.AliasCount());
         return "not_found";
     }
     if ((int)requests.size() >= request_max) {
