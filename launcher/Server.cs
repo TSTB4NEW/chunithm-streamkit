@@ -158,6 +158,7 @@ namespace StreamKit.Launcher
                 _req.Max = Math.Max(1, Math.Min(30, ParseIntOr(Get("songrequest.max"), 12)));
                 // 默认值和插件侧 main.cpp 保持一致（2），否则 ini 缺这个键时启动器显示「不限」、插件却在限流
             _req.MaxPerUser = Math.Max(0, ParseIntOr(Get("songrequest.max_per_user"), 2));
+            _req.CooldownSecs = Math.Max(0, ParseIntOr(Get("songrequest.cooldown_secs"), 0));
                 _req.CooldownSecs = Math.Max(0, ParseIntOr(Get("songrequest.cooldown_secs"), 20));
                 // 行级开关 + [feature] 总闸，两个都得开
                 _req.Enabled = Get("songrequest.enabled") != "0" && Get("feature.songrequest") != "0";
@@ -1056,7 +1057,8 @@ namespace StreamKit.Launcher
                 {
                     ["enabled"] = _req.Enabled,
                     ["max"] = _req.Max,
-                    ["max_per_user"] = _req.MaxPerUser
+                    ["max_per_user"] = _req.MaxPerUser,
+                    ["cooldown_secs"] = _req.CooldownSecs
                 },
                 ["twitch"] = new JsonObject
                 {
@@ -1197,13 +1199,23 @@ namespace StreamKit.Launcher
                 if (!int.TryParse((body?["max_per_user"]?.ToString() ?? "0").Trim(), out n)) n = 0;
                 if (n < 0) n = 0;
                 if (n > 9) n = 9;
-                var ok = IniSet(new Dictionary<string, string>(StringComparer.Ordinal)
+                var changes = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["songrequest.max_per_user"] = n.ToString()
-                });
+                };
+                int cool = -1;
+                if (body?["cooldown_secs"] != null)
+                {
+                    if (!int.TryParse(body["cooldown_secs"].ToString().Trim(), out cool)) cool = 0;
+                    if (cool < 0) cool = 0;
+                    if (cool > 600) cool = 600;
+                    changes["songrequest.cooldown_secs"] = cool.ToString();
+                }
+                var ok = IniSet(changes);
                 _req.MaxPerUser = n;
-                Log.Write("songreq: max_per_user=" + n + " ini=" + ok);
-                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["max_per_user"] = n });
+                if (cool >= 0) _req.CooldownSecs = cool;
+                Log.Write("songreq: max_per_user=" + n + (cool >= 0 ? " cooldown=" + cool : "") + " ini=" + ok);
+                TryJson(ctx, 200, new JsonObject { ["ok"] = true, ["max_per_user"] = n, ["cooldown_secs"] = cool >= 0 ? cool : _req.CooldownSecs });
             });
         }
 

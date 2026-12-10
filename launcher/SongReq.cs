@@ -73,7 +73,7 @@ namespace StreamKit.Launcher
         public bool Enabled = true;
         public int Max = 12;
         public int MaxPerUser = 0;      // 0 = 不限（与启动器的 ini 默认值保持一致）
-        public int CooldownSecs = 20;
+        public int CooldownSecs = 0;    // 0 = 不限（与 ini 默认一致）
 
         public string NoticeStatus = "";
         public string NoticeText = "";

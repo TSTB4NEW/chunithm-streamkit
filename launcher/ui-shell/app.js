@@ -1234,6 +1234,40 @@
         inp.value = cur > 0 ? cur : 2;
       }
     }
+    // 点歌冷却：0 = 不限；改完立刻写 ini，插件下一次读就生效
+    (function () {
+      var cin = document.getElementById('cooldownIn');
+      if (!cin) return;
+      var sent = null;
+      function curVal() {
+        var v = 0;
+        try { v = parseInt(cin.value, 10); } catch (e) { v = 0; }
+        if (isNaN(v) || v < 0) v = 0;
+        if (v > 600) v = 600;
+        return v;
+      }
+      function paint(v) { cin.value = v; sent = v; }
+      function saveCool() {
+        var v = curVal();
+        cin.value = v;
+        if (v === sent) return;
+        postJson('/api/songreq/limit', { cooldown_secs: v }).then(function (d) {
+          sent = v;
+          toastMessage('点歌冷却：' + (v === 0 ? '不限' : v + ' 秒'));
+        });
+      }
+      cin.addEventListener('change', saveCool);
+      cin.addEventListener('blur', saveCool);
+      // 初值从 ini（PLUGIN_CFG.values）里读；插件没装时就是 0
+      var v0 = 0;
+      try {
+        var vals = (PLUGIN_CFG && PLUGIN_CFG.values) || {};
+        v0 = parseInt(vals['songrequest.cooldown_secs'], 10);
+        if (isNaN(v0) || v0 < 0) v0 = 0;
+      } catch (e) { v0 = 0; }
+      paint(v0);
+    })();
+
     function save(n) {
       postJson('/api/songreq/limit', { max_per_user: n }).then(function (d) {
         if (d && d.ok) { paint(n); toastMessage(n > 0 ? ('每人最多 ' + n + ' 首') : '不限制每人点歌'); }

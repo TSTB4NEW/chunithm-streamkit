@@ -107,7 +107,7 @@
             <div class="info">
               <div class="r2"><span class="fname">SDHD - MATE</span></div>
               <div class="desc">CHUNITHM MATE 直播叠加层。判定、进度、点歌队列、小人律动都在浏览器源里，插件只读内存。</div>
-              <div class="cfgline" id="cfgLine"><span class="dot"></span><span id="cfgText">配置已应用 · 09:02</span></div>
+              <div class="cfgline" id="cfgLine"><span class="dot"></span><span id="cfgText">还没装插件</span></div>
             </div>
             <button class="go"><i class="ico-play"></i><i class="ico-pause"></i></button>
           </div>
@@ -749,6 +749,7 @@
             <div class="srow" id="rowSong" data-row><div class="t"><div class="n">点歌功能</div><div class="d">关掉后没人能点歌，叠层也不显示点歌卡</div></div><span class="eff">即时生效</span><div class="sw on"></div></div>
             <div class="srow" id="rowLimitPerUser" data-row><div class="t"><div class="n">限制每人点歌</div><div class="d">关掉 = 谁都能点，不按人计数</div></div><span class="eff">即时生效</span><div class="sw"></div></div>
             <div class="srow" id="rowMaxPerUser" data-row><div class="t"><div class="n">每人最多</div><div class="d">同时排队的首数</div></div><span class="eff"><input class="num-in" id="maxPerUserIn" type="number" min="1" max="9" step="1" value="2" disabled> 首</span></div>
+            <div class="srow" id="rowCooldown" data-row><div class="t"><div class="n">点歌冷却</div><div class="d">同一人两次点歌的最小间隔，0 = 不限</div></div><span class="eff"><input class="num-in" id="cooldownIn" type="number" min="0" max="600" step="5" value="0"> 秒</span></div>
             <div class="srow" id="rowQArt" data-flag="queue_art" data-row><div class="t"><div class="n">曲绘</div><div class="d">预览里的封面图</div></div><span class="eff">预览</span><div class="sw on"></div></div>
             <div class="srow" id="rowQDiff" data-flag="queue_diff" data-row><div class="t"><div class="n">难度标签</div><div class="d">MASTER / ULTIMA 那行小字</div></div><span class="eff">预览</span><div class="sw on"></div></div>
           </div>
@@ -2442,7 +2443,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
         if(cfgText) cfgText.textContent='运行中 · 改动需先停止再应用';
       } else {
         if(cfg){ cfg.classList.remove('warn'); }
-        if(cfgText) cfgText.textContent='配置已应用 · 刚刚';
+        if(cfgText) cfgText.textContent='配置已应用 · 刚刚';   /* 只在写 ini 成功后才走到这里 */
       }
     };
   }catch(e){}
