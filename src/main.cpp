@@ -550,7 +550,7 @@ static void WorkerThread() {
         int reqMax = parse_i32(ini.Get("songrequest", "max", "12"), 12);
         // 默认值：每人 2 首、20 秒间隔。想全放开就在 ini 里都写 0。
         int reqPerUser = parse_i32(ini.Get("songrequest", "max_per_user", "2"), 2);
-        int reqCool = parse_i32(ini.Get("songrequest", "cooldown_secs", "20"), 20);
+        int reqCool = parse_i32(ini.Get("songrequest", "cooldown_secs", "0"), 0);
         app.ConfigureRequests(reqOn, reqMax, reqPerUser, reqCool);
         app.SetQueuePath(dataDir + "\\songrequest.tsv");
         if (reqOn) app.LoadQueue();
