@@ -726,12 +726,19 @@ namespace StreamKit.Launcher
             var tokens = (cond ?? "").Split(new[] { ' ', '	', '　' }, StringSplitOptions.RemoveEmptyEntries);
             int diff = -1;
             double lo = 0, hi = 99;
+            string ver = null, genre = null;
             foreach (var tk in tokens)
             {
                 var d = DifficultyFromToken(tk);
                 if (d >= 0) { diff = d; continue; }
                 double a, b;
-                if (ParseLevel(tk, out a, out b)) { lo = a; hi = b; }
+                if (ParseLevel(tk, out a, out b)) { lo = a; hi = b; continue; }
+                // 版本词（MATE / NEW / X-VERSE-X …）：以前被直接丢掉，
+                // 所以「随机点歌 MATE」是拿全库在随机，会给出 NEW 版本的曲子
+                var vn = MatchVersionName(tk);
+                if (vn != null) { ver = vn; continue; }
+                var g = (tk ?? "").Trim();
+                if (g.Length > 0) genre = g;
             }
 
             lock (_lock)
@@ -740,6 +747,8 @@ namespace StreamKit.Launcher
                 var pickedDiff = new List<int>();
                 foreach (var si in _songs.Values)
                 {
+                    if (ver != null && VersionKey(si.Version) != VersionKey(ver)) continue;
+                    if (genre != null && (si.Genre ?? "").IndexOf(genre, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     int useDiff = diff;
                     if (diff >= 0)
                     {
@@ -780,6 +789,38 @@ namespace StreamKit.Launcher
                 int k = new Random().Next(picked.Count);
                 return Enqueue(user, uid, picked[k], "随机", pickedDiff[k], plat);
             }
+        }
+
+        // 版本名：长的在前，避免 "X-VERSE" 抢先于 "X-VERSE-X"
+        private static readonly string[] kVersionNames =
+        {
+            "PARADISE LOST", "LUMINOUS PLUS", "AMAZON PLUS", "CRYSTAL PLUS", "STAR PLUS",
+            "SUN PLUS", "NEW PLUS", "AIR PLUS", "X-VERSE-X", "X-VERSE",
+            "MATE", "CHUNITHM", "AIR", "STAR", "AMAZON", "CRYSTAL", "PARADISE",
+            "NEW", "SUN", "LUMINOUS", "VERSE", "PLUS",
+        };
+
+        /// <summary>忽略空格/连字符/大小写比较版本名（XVERSE == X-VERSE）</summary>
+        internal static string VersionKey(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (var c in s)
+            {
+                if (c == ' ' || c == '-' || c == '_' || c == '\t') continue;
+                sb.Append(char.ToUpperInvariant(c));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>把用户写的词对到标准版本名；不是版本词返回 null</summary>
+        private static string MatchVersionName(string tk)
+        {
+            var key = VersionKey((tk ?? "").Trim());
+            if (key.Length == 0) return null;
+            foreach (var v in kVersionNames)
+                if (VersionKey(v) == key) return v;
+            return null;
         }
 
         /// <summary>等级条件：14 / 14+ / 14.5 / 13-15 / &gt;=14</summary>
