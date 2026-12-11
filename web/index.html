@@ -2822,9 +2822,14 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   // 从判定计数的增量推算连击：命中 +1，MISS 归零；计数变小视为新一局
   var _cmb = { jc: 0, ju: 0, at: 0, mi: 0, combo: 0, max: 0 };
   var LAST_MID = -1;   // 上一帧的 music_id：换曲时把连击/判定状态清零
+  var RUN_MAX = 0;     // 本曲历史最大连击：单调递增，只有换曲才清零
+                       // （以前直接取 max(推算, hook)，推算被一次计数回落清零后
+                       //   maxcombo 会跟着往下掉，直播里看着像"没有 miss 却在换计数"）
   function calcCombo(g) {
     var jc = g.justice_crit | 0, ju = g.justice | 0, at = g.attack | 0, mi = g.miss | 0;
-    if (jc < _cmb.jc || ju < _cmb.ju || at < _cmb.at || mi < _cmb.mi) { _cmb.combo = 0; _cmb.max = 0; }
+    // 计数回落（重读/换曲瞬间/钩子抖动）只清当前连击，不清历史最大；
+    // 历史上这里是 combo=0 且 max=0，于是 maxcombo 会"倒退"
+    if (jc < _cmb.jc || ju < _cmb.ju || at < _cmb.at || mi < _cmb.mi) { _cmb.combo = 0; }
     var dHit = (jc - _cmb.jc) + (ju - _cmb.ju) + (at - _cmb.at);
     var dMi = mi - _cmb.mi;
     if (dMi > 0) _cmb.combo = 0;
@@ -4780,11 +4785,13 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     if ((g.music_id | 0) !== LAST_MID) {
       LAST_MID = g.music_id | 0;
       _cmb.jc = _cmb.ju = _cmb.at = _cmb.mi = _cmb.combo = _cmb.max = 0;
+      RUN_MAX = 0;                 // 换曲才允许最大连击归零
     }
     var calcC = calcCombo(g);
     // 连击本身可以不靠钩子：判定计数一变就知道这一次是命中还是 MISS
     var cNow = calcC.combo || (g.combo | 0);
-    var mcNow = Math.max(calcC.max, g.max_combo | 0);
+    RUN_MAX = Math.max(RUN_MAX, calcC.max | 0, g.max_combo | 0);
+    var mcNow = RUN_MAX;
     setDigB($('combo'), cNow, 'sd cmb');
     // 追平最大连击 → 数字放大强调
     $('combo').classList.toggle('full', mcNow > 0 && cNow >= mcNow);
