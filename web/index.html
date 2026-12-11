@@ -2783,10 +2783,17 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var nt = noteTotalOf(g);
     var judged = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0) + (g.miss | 0);
     if (nt <= 0 || judged <= 0) return { plus: 0, minus: 0, nt: nt };   // 判定还没读到 → 交给钩子
-    var got  = 1.01 * (g.justice_crit | 0) + 1.0 * (g.justice | 0) + 0.5 * (g.attack | 0);
-    var lost = 0.01 * (g.justice | 0) + 0.51 * (g.attack | 0) + 1.01 * (g.miss | 0);
-    var plus = Math.floor(got / nt * 1000000);
-    var minus = 1010000 - Math.floor(lost / nt * 1000000);
+    // 用整数权重算，别用 1.01 / 0.51 这种浮点乘法：
+    //   CHUNITHM 权重是 CRITICAL 101 / JUSTICE 100 / ATTACK 50 / MISS 0（以 100 为底），
+    //   满分 1,010,000 = 1.01e6。浮点 1.01 在二进制里不精确，2000+ 音符时会
+    //   在 floor 边界上错 1 分；整数乘除不会有这个问题。
+    var jc = g.justice_crit | 0, ju = g.justice | 0, at = g.attack | 0, mi = g.miss | 0;
+    var num = 101 * jc + 100 * ju + 50 * at;          // 已拿到的权重和
+    var den = 101 * nt;                               // 满分权重（全 CRITICAL）
+    var plus = Math.floor(1010000 * num / den);
+    // SCORE−：扣分 = 少了 1 分（JUSTICE）、51 分（ATTACK）、101 分（MISS）每音符权重
+    var lostNum = 1 * ju + 51 * at + 101 * mi;
+    var minus = 1010000 - Math.floor(1010000 * lostNum / den);
     return { plus: Math.min(plus, 1010000), minus: Math.max(minus, 0), nt: nt };
   }
 
