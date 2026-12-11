@@ -2798,7 +2798,13 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var hook = g.score_cur | 0;
     var res = g.result_score | 0;
     var plus, srcPlus;
-    if (hook > 0 && hook <= 1010000) {
+    // 打完（判定数 ≥ 物量）时以游戏自己的结算分为准：公式是 floor 取整，
+    // 与游戏逐段累加会差 ±1，结算帧用 res 就不会再抖
+    var judgedAll = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0) + (g.miss | 0);
+    var runDone = f.nt > 0 && judgedAll >= f.nt;
+    if (runDone && res > 0 && res <= 1010000) {
+      plus = res; srcPlus = 'result';
+    } else if (hook > 0 && hook <= 1010000) {
       plus = hook; srcPlus = 'hook';
     } else if (!g.in_game && res > 0 && res <= 1010000) {
       // 结算分只在「不在对局」时用；对局中 hook 还没出值（开局第一拍）时
