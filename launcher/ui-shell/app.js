@@ -3765,6 +3765,18 @@
         openBestImport();
         return;
       }
+      if (act.mergeLocal) {
+        // 把本机打出的新高分并回 best.json（叠层本来就取三方最大值，这里是为了推分表）
+        toastMessage('正在合并本机记录…');
+        postJson('/api/best/merge-local', {}).then(function (d) {
+          if (!d || !d.ok) { toastMessage('合并失败：' + ((d && d.error) || '没有响应')); return; }
+          toastMessage('已合并 · 抬高 ' + (d.raised | 0) + ' 条，未变 ' + (d.same | 0) +
+                       ' 条，未收录 ' + (d.missing | 0) + ' 条');
+          refreshDoctor();
+          try { if (typeof paintDataCards === 'function') paintDataCards(); } catch (e) {}
+        });
+        return;
+      }
       if (act.sync) {
         cskConfirm({
           title: '从游戏目录重建曲库',
@@ -5525,7 +5537,8 @@
           playsF.exists ? ((playsN != null ? playsN : '—') + ' 首') : '还没有',
           playsF.exists === true,
           '每局打完自动记一次，记的是最高分和玩了几次。' +
-            '来源：插件自己写，不用你管。' + when(playsF)) +
+            '来源：插件自己写，不用你管。' + when(playsF),
+          dataAct('合并到成绩', { mergeLocal: true })) +
         // 实验性入口：只做一个不起眼的小字链接，不占行、不占按钮位；
         // 点开的第一屏是风险和「不成熟」说明，勾选 + 二次确认后才出表单
         drow('成绩归属', '', null,

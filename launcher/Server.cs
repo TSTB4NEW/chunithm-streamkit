@@ -1440,6 +1440,7 @@ namespace StreamKit.Launcher
                 case "cache/limit": CacheLimitEndpoint(ctx); return;
                 case "data/reset": ResetFileEndpoint(ctx); return;
                 case "best/import": BestImportEndpoint(ctx); return;
+                case "best/merge-local": BestMergeLocal(ctx); return;
                 case "card/save": CardSaveEndpoint(ctx); return;
                 case "card/delete": CardDeleteEndpoint(ctx); return;
                 case "card/switch": CardSwitchEndpoint(ctx); return;
@@ -2559,6 +2560,91 @@ namespace StreamKit.Launcher
         /// 不带 path 就弹选择框；带 path 没 confirm 只回计划；confirm 才备份并覆盖。
         /// 落地两处：当前激活的 web\\best.json（插件读它）+ data\\cards\\&lt;当前卡号&gt;\\best.json。
         /// </summary>
+        /// <summary>
+        /// 把本机记录（plays*.json：曲_难度 → [最高分, 次数]）合并进 best.json。
+        /// 只抬高已有条目的分数（不动 level/notes/rank），没收录的条目跳过。
+        /// 叠层本身自动取 best.json / plays.json / harvest.json 的最大值，
+        /// 这里是为了「推分表」这类只读 best.json 的地方也能看到本机新高。
+        /// </summary>
+        private void BestMergeLocal(HttpListenerContext ctx)
+        {
+            var web = System.IO.Path.Combine(Paths.PluginDataDir, "web");
+            var bestPath = System.IO.Path.Combine(web, "best.json");
+            var playsPath = PlaysTablePath();
+            if (!File.Exists(bestPath))
+            {
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "还没有 best.json，先导入成绩" });
+                return;
+            }
+            if (!File.Exists(playsPath))
+            {
+                TryJson(ctx, 400, new JsonObject { ["ok"] = false, ["error"] = "还没有本机记录（打完一局才有）" });
+                return;
+            }
+
+            int raised = 0, same = 0, missing = 0;
+            var detail = new JsonArray();
+            try
+            {
+                var best = JsonNode.Parse(File.ReadAllText(bestPath)) as JsonObject;
+                var plays = JsonNode.Parse(File.ReadAllText(playsPath)) as JsonObject;
+                if (best == null || plays == null) throw new InvalidOperationException("文件顶层不是对象");
+
+                foreach (var kv in plays)
+                {
+                    var key = kv.Key ?? "";
+                    if (key.Length == 0) continue;
+                    if (!(kv.Value is JsonArray parr) || parr.Count == 0) continue;
+                    long pscore = (long)Num(parr[0]);
+                    if (pscore <= 0) continue;
+
+                    if (!best.TryGetPropertyValue(key, out var node) || !(node is JsonArray barr) || barr.Count < 4)
+                    {
+                        missing++;
+                        continue;
+                    }
+                    long bscore = (long)Num(barr[0]);
+                    if (pscore <= bscore) { same++; continue; }
+                    barr[0] = pscore;
+                    raised++;
+                    if (detail.Count < 20)
+                        detail.Add(new JsonObject { ["key"] = key, ["from"] = bscore, ["to"] = pscore });
+                }
+
+                if (raised > 0)
+                {
+                    File.Copy(bestPath, bestPath + ".bak", true);
+                    File.WriteAllText(bestPath, best.ToJsonString());
+                    var card = ReadCurrentCard();
+                    if (IsValidCard(card))
+                    {
+                        try
+                        {
+                            var cf = System.IO.Path.Combine(CardsDir, card, "best.json");
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cf));
+                            File.Copy(bestPath, cf, true);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                TryJson(ctx, 500, new JsonObject { ["ok"] = false, ["error"] = e.Message });
+                return;
+            }
+
+            Log.Write("best merge-local: raised=" + raised + " same=" + same + " missing=" + missing);
+            TryJson(ctx, 200, new JsonObject
+            {
+                ["ok"] = true,
+                ["raised"] = raised,
+                ["same"] = same,
+                ["missing"] = missing,
+                ["detail"] = detail
+            });
+        }
+
         private void BestImportEndpoint(HttpListenerContext ctx)
         {
             ReadBody(ctx, body =>
