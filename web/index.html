@@ -2800,7 +2800,9 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var plus, srcPlus;
     if (hook > 0 && hook <= 1010000) {
       plus = hook; srcPlus = 'hook';
-    } else if (res > 0 && res <= 1010000) {
+    } else if (!g.in_game && res > 0 && res <= 1010000) {
+      // 结算分只在「不在对局」时用；对局中 hook 还没出值（开局第一拍）时
+      // 以前会落回上一局的 result_score → 直播里会突然蹦出上一把的 1,009,995
       plus = res; srcPlus = 'result';
     } else if (f.plus > 0) {
       plus = f.plus; srcPlus = 'formula';
@@ -2819,6 +2821,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
 
   // 从判定计数的增量推算连击：命中 +1，MISS 归零；计数变小视为新一局
   var _cmb = { jc: 0, ju: 0, at: 0, mi: 0, combo: 0, max: 0 };
+  var LAST_MID = -1;   // 上一帧的 music_id：换曲时把连击/判定状态清零
   function calcCombo(g) {
     var jc = g.justice_crit | 0, ju = g.justice | 0, at = g.attack | 0, mi = g.miss | 0;
     if (jc < _cmb.jc || ju < _cmb.ju || at < _cmb.at || mi < _cmb.mi) { _cmb.combo = 0; _cmb.max = 0; }
@@ -4773,6 +4776,11 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     })();
     lastSnap = s;
     renderScore();
+    // 换曲：清掉上一局的连击状态，否则会看到「COMBO 3 / 446」这种上一局的残留
+    if ((g.music_id | 0) !== LAST_MID) {
+      LAST_MID = g.music_id | 0;
+      _cmb.jc = _cmb.ju = _cmb.at = _cmb.mi = _cmb.combo = _cmb.max = 0;
+    }
     var calcC = calcCombo(g);
     // 连击本身可以不靠钩子：判定计数一变就知道这一次是命中还是 MISS
     var cNow = calcC.combo || (g.combo | 0);
@@ -4889,7 +4897,11 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var nAT = g.attack | 0, nMI = g.miss | 0;
     var total = nJC + nJ + nAT + nMI;
     var tag = '';
-    if (total > 0) {
+    // 只有「打完」（判定数 ≥ 物量）才可能给出 FC / AJ / AJC；
+    // 对局中计数还在涨的时候挂 ALL JUSTICE 是假的
+    var ntBadge = noteTotalOf(g);
+    var finished = ntBadge > 0 && total >= ntBadge;
+    if (total > 0 && finished) {
       if (nMI > 0) tag = '';
       else if (nAT > 0) tag = 'FC';
       else if (nJ > 0) tag = 'AJ';
