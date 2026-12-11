@@ -2213,6 +2213,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
   if(flSw) flSw.addEventListener('click', function(){ setTimeout(render, 0); });
   var cbSw=document.getElementById('swCombo');
   if(cbSw) cbSw.addEventListener('click', function(){ setTimeout(render, 0); });
+  var cbSwV=document.getElementById('swComboVal');
+  if(cbSwV) cbSwV.addEventListener('click', function(){ setTimeout(render, 0); });
   // 卡片总开关：关掉后组内全部锁定
   function syncCardLock(){
     // 曲目分总开关：关掉后曲绘/最佳成绩不可点
