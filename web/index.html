@@ -2804,8 +2804,10 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
       plus = hook; srcPlus = 'hook';
     } else if (f.plus > 0) {
       plus = f.plus; srcPlus = 'formula';
-    } else if (res > 0 && res <= 1010000) {
-      plus = res; srcPlus = 'result';   // 兜底：钩子没值、公式也还没够数据
+    } else if (!g.in_game && res > 0 && res <= 1010000) {
+      // 兜底：钩子没值、公式也没数据，且不在对局中 —— 只用来在结算界面
+      // 显示一个数，对局中绝不拿它（否则开局第一拍会蹦上一局的分）
+      plus = res; srcPlus = 'result';
     } else {
       plus = 0; srcPlus = 'none';
     }
@@ -2816,7 +2818,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var minus = (msHook > 0 && msHook <= 1010000) ? msHook : (f.minus > 0 ? f.minus : 0);
     return {
       plus: plus, minus: minus, nt: f.nt, srcPlus: srcPlus,
-      srcMinus: f.minus > 0 ? 'formula' : (g.max_score ? 'hook' : 'none')
+      srcMinus: (msHook > 0 && msHook <= 1010000) ? 'hook' : (f.minus > 0 ? 'formula' : 'none')
     };
   }
   window.__cskScorePair = scorePair;   // 自检用
