@@ -2177,7 +2177,8 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
     var bl=blankList(); if(bl.length) extra.push('blank='+bl.join(','));
     var flS=document.getElementById('swFastLate');
     if(flS && !flS.classList.contains('on')) extra.push('nofast=1');
-    var cbS=document.getElementById('swCombo');
+    // 「连击 显示」控制画不画（swComboVal）；「连击钩子」只决定数据来源（推算 / hook）
+    var cbS=document.getElementById('swComboVal');
     if(cbS && !cbS.classList.contains('on')) extra.push('nocombo=1');
     var siS=document.getElementById('swSongInfo');
     if(siS && !siS.classList.contains('on')) extra.push('nosong=1');
@@ -2922,7 +2923,7 @@ document.querySelectorAll('.mini-mascot .acts button').forEach(function(b){
 
 /* ---------- 计分板预览联动：开关只影响预览，OBS 地址保持不变 ---------- */
 (function(){
-  var MAP={swCombo:'nocombo',swBest:'nobest',swRank:'norank',swBadge:'nobadge',
+  var MAP={swComboVal:'nocombo',swBest:'nobest',swRank:'norank',swBadge:'nobadge',
            swJacket:'nojacket',swSongInfo:'nosong',swQueue:'noqueue',swDiffBar:'nodiffbar',
            swFastLate:'nofast',swScoreCard:'noscore',swJudgeCard:'nojudge'};
   var last='';
