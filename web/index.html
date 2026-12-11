@@ -2750,6 +2750,15 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   function noteTotalOf(g) {
     var key = (g.music_id | 0) + '_' + (g.difficulty | 0);
     var nt = g.note_total | 0, ms = g.max_score | 0;
+    // 判定总数已经超过数据库里的物量 → 数据库这档的物量是旧的（新谱面/改谱后没同步），
+    // 以判定合计为准，否则 COMBO 的分母、SCORE− 的校准、评级都会跟着错。
+    // 例：Dark Falchion MASTER 库里 2192，实际判定 2329+55+2+1 = 2387。
+    var judgedNow = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0) + (g.miss | 0);
+    if (judgedNow > nt) {
+      nt = judgedNow;
+      NT_CACHE[key] = nt;
+      try { localStorage.setItem('csk_nt_' + key, nt); } catch (e) {}
+    }
     if (ms > 0 && ms < 1010000) {
       var loss = 0.01 * (g.justice | 0) + 0.51 * (g.attack | 0) + 1.01 * (g.miss | 0);
       var lost = 1010000 - ms;
