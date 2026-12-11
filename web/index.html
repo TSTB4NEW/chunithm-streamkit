@@ -2815,7 +2815,11 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     } else {
       plus = 0; srcPlus = 'none';
     }
-    var minus = f.minus > 0 ? f.minus : (g.max_score | 0);
+    // SCORE− 也改成「钩子优先、公式兜底」：max_score hook（0x…）就是游戏自己算的
+    // 理论最高分，逐分准确；公式是 floor 取整，会差 ±1。以前公式抢在前面，
+    // 所以开了「score− 钩子」也照样偏 1 分。
+    var msHook = g.max_score | 0;
+    var minus = (msHook > 0 && msHook <= 1010000) ? msHook : (f.minus > 0 ? f.minus : 0);
     return {
       plus: plus, minus: minus, nt: f.nt, srcPlus: srcPlus,
       srcMinus: f.minus > 0 ? 'formula' : (g.max_score ? 'hook' : 'none')
