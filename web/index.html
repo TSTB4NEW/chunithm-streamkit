@@ -2798,20 +2798,14 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     var hook = g.score_cur | 0;
     var res = g.result_score | 0;
     var plus, srcPlus;
-    // 打完（判定数 ≥ 物量）时以游戏自己的结算分为准：公式是 floor 取整，
-    // 与游戏逐段累加会差 ±1，结算帧用 res 就不会再抖
-    var judgedAll = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0) + (g.miss | 0);
-    var runDone = f.nt > 0 && judgedAll >= f.nt;
-    if (runDone && res > 0 && res <= 1010000) {
-      plus = res; srcPlus = 'result';
-    } else if (hook > 0 && hook <= 1010000) {
+    // 只有两条来源：钩子有值 → 用钩子；没有 → 公式。结算不换源。
+    // （result_score 只在钩子和公式都拿不到时兜底，见最后一个分支）
+    if (hook > 0 && hook <= 1010000) {
       plus = hook; srcPlus = 'hook';
-    } else if (!g.in_game && res > 0 && res <= 1010000) {
-      // 结算分只在「不在对局」时用；对局中 hook 还没出值（开局第一拍）时
-      // 以前会落回上一局的 result_score → 直播里会突然蹦出上一把的 1,009,995
-      plus = res; srcPlus = 'result';
     } else if (f.plus > 0) {
       plus = f.plus; srcPlus = 'formula';
+    } else if (res > 0 && res <= 1010000) {
+      plus = res; srcPlus = 'result';   // 兜底：钩子没值、公式也还没够数据
     } else {
       plus = 0; srcPlus = 'none';
     }
