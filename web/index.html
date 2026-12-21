@@ -2846,29 +2846,49 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
 
   function rawScore(g) { return scorePair(g).plus; }
 
-  // 从判定计数的增量推算连击：命中 +1，MISS 归零；计数变小视为新一局
-  var _cmb = { jc: 0, ju: 0, at: 0, mi: 0, combo: 0, max: 0 };
-  var LAST_MID = -1;   // 上一帧的 music_id：换曲时把连击/判定状态清零
-  var RUN_MAX = 0;     // 本曲历史最大连击：单调递增，只有换曲才清零
-  var RUN_HAS_DISP = false;   // 本局已读到游戏自己的 combo 字段（分数结构体 +0x180）
-  var RUN_ACTIVE = false;     // 当前是否处于一局的有效显示期（含结算）
-  var RUN_DONE = false;       // 已到最后一个判定：封存当前连击/峰值，不读结算动画
-  var RUN_LAST_C = 0;
-  var RUN_LAST_JUDGED = 0;
-                       // （以前直接取 max(推算, hook)，推算被一次计数回落清零后
-                       //   maxcombo 会跟着往下掉，直播里看着像"没有 miss 却在换计数"）
-  function calcCombo(g) {
-    var jc = g.justice_crit | 0, ju = g.justice | 0, at = g.attack | 0, mi = g.miss | 0;
-    // 计数回落（重读/换曲瞬间/钩子抖动）只清当前连击，不清历史最大；
-    // 历史上这里是 combo=0 且 max=0，于是 maxcombo 会"倒退"
-    if (jc < _cmb.jc || ju < _cmb.ju || at < _cmb.at || mi < _cmb.mi) { _cmb.combo = 0; }
-    var dHit = (jc - _cmb.jc) + (ju - _cmb.ju) + (at - _cmb.at);
-    var dMi = mi - _cmb.mi;
-    if (dMi > 0) _cmb.combo = 0;
-    if (dHit > 0) _cmb.combo += dHit;
-    if (_cmb.combo > _cmb.max) _cmb.max = _cmb.combo;
-    _cmb.jc = jc; _cmb.ju = ju; _cmb.at = at; _cmb.mi = mi;
-    return _cmb;
+  var comboRun = null;
+  function calcCombo(g, runtime) {
+    if (!runtime.inGame) {
+      comboRun = null;
+      return { combo: 0, max: 0 };
+    }
+    var key = (g.music_id | 0) + ':' + (g.difficulty | 0);
+    var hits = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0);
+    var miss = g.miss | 0, judged = hits + miss;
+    // 结算动画清空计数时保留上一帧，重新进入游玩态才按新局处理。
+    if (!comboRun || key !== comboRun.key ||
+        (runtime.playing && (comboRun.result || judged < comboRun.judged))) {
+      comboRun = { key: key, combo: 0, max: 0, done: false, hasDisp: false };
+    }
+    var run = comboRun;
+    run.result = runtime.result;
+    run.judged = judged;
+    if (run.done || (runtime.result && !judged)) return run;
+
+    var current = g.combo | 0, peak = g.max_combo | 0;
+    if (typeof g.raw_combo_valid === 'boolean') {
+      // 新插件：只接受本局验证过的原生值，最后一拍后封存，不用估值补差。
+      if (!g.raw_combo_valid || !judged || current < 0 || current > judged ||
+          peak < current || peak > judged) return { combo: 0, max: run.max };
+      // 与插件 SetExpectedNotes 一致。物量未知时 noteTotalOf 会返回当前判定数，不能据此封存。
+      var nt = g.note_total | 0;
+      run.done = nt > 0 && judged >= nt;
+    } else {
+      // 旧插件：快照里命中和 MISS 的先后未知，不能把整批命中加在最后一次 MISS 后。
+      // 优先取本局 HUD；没有 HUD 时，首次 MISS 前用累计命中，之后用插件值（包括 0）。
+      var disp = g.score_disp_combo | 0;
+      if (disp > 0 && disp <= hits) run.hasDisp = true;
+      if (run.hasDisp && typeof g.score_disp_combo === 'number' && disp >= 0 && disp <= hits) {
+        current = disp;
+      } else if (!miss) {
+        current = hits;
+      }
+      if (current < 0 || current > hits) current = 0;
+      if (peak < 0 || peak > hits) peak = 0;
+    }
+    run.combo = current;
+    run.max = Math.max(run.max, current, peak);
+    return run;
   }
 
   function scoreValue(g) {
@@ -3207,7 +3227,7 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
   }
 
   function setMaxCombo(el, v) {
-    if (!NUM_B || !v) { el.innerHTML = ''; return; }
+    if (!NUM_B || !v) { el._dv = null; el.innerHTML = ''; return; }
     if (el._dv === v) return;
     el._dv = v;
     var str = String(v), out = '<i class="mslash-black">/</i>';
@@ -4812,62 +4832,8 @@ if (/[?&]noqdiff=1/.test(location.search)) document.documentElement.classList.ad
     lastTh = scorePair(g).minus;
     lastSnap = s;
     renderScore();
-    // 新一局（不在游玩/结算态、或判定计数回落）清空上一局状态；
-    // 只按 music_id 判断会把同一首歌重开时的 RUN_MAX 留成上一把的数。
-    var judgedNow = (g.justice_crit | 0) + (g.justice | 0) + (g.attack | 0) + (g.miss | 0);
-    if (!inGame || !RUN_ACTIVE) {
-      RUN_ACTIVE = !!inGame;
-      RUN_MAX = 0;
-      RUN_DONE = false;
-      RUN_LAST_C = 0;
-      RUN_HAS_DISP = false;
-      _cmb.jc = _cmb.ju = _cmb.at = _cmb.mi = _cmb.combo = _cmb.max = 0;
-    } else if (judgedNow < RUN_LAST_JUDGED) {
-      RUN_MAX = 0;
-      RUN_DONE = false;
-      RUN_LAST_C = 0;
-      RUN_HAS_DISP = false;
-      _cmb.jc = _cmb.ju = _cmb.at = _cmb.mi = _cmb.combo = _cmb.max = 0;
-    }
-    RUN_LAST_JUDGED = judgedNow;
-    LAST_MID = g.music_id | 0;
-    var calcC = calcCombo(g);
-    var cNow = 0, mcNow = 0;
-    if (typeof g.raw_combo_valid === 'boolean') {
-      // 新插件只转交本局已通过校验的 +0x180，并在终局封存峰值。
-      if (!RUN_DONE) {
-        var rawC = g.combo | 0, rawMc = g.max_combo | 0;
-        var rawOk = g.raw_combo_valid === true && judgedNow > 0 &&
-                    rawC >= 0 && rawC <= judgedNow &&
-                    rawMc >= rawC && rawMc <= judgedNow;
-        if (rawOk) {
-          cNow = rawC;
-          RUN_MAX = Math.max(RUN_MAX | 0, rawC, rawMc);
-          RUN_LAST_C = cNow;
-        }
-        mcNow = RUN_MAX | 0;
-        var ntDone = noteTotalOf(g);
-        if (rawOk && judgedNow > 0 && ntDone > 0 && judgedNow >= ntDone) RUN_DONE = true;
-      } else {
-        cNow = RUN_LAST_C;
-        mcNow = RUN_MAX;
-      }
-    } else {
-      // 旧插件没有有效性字段，保留原来的候选路径。
-      var dispC = g.score_disp_combo | 0;
-      if (dispC > 0 && dispC <= 1010000) {
-        RUN_HAS_DISP = true;
-        if (dispC > RUN_MAX) RUN_MAX = dispC;
-      }
-      if (RUN_HAS_DISP) {
-        cNow = dispC;
-        mcNow = RUN_MAX;
-      } else {
-        cNow = calcC.combo || (g.combo | 0);
-        RUN_MAX = Math.max(RUN_MAX, calcC.max | 0, g.max_combo | 0);
-        mcNow = RUN_MAX;
-      }
-    }
+    var calcC = calcCombo(g, runtime);
+    var cNow = calcC.combo, mcNow = calcC.max;
     setDigB($('combo'), cNow, 'sd cmb');
     // 追平最大连击 → 数字放大强调
     $('combo').classList.toggle('full', mcNow > 0 && cNow >= mcNow);
