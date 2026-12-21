@@ -417,10 +417,10 @@ public:
                 combo_disp_last_ = 0;
                 ring_head_valid_ = false;
             }
-            if (!useRingEvents) {
-                EmitCounterDiffs(jc, ju, at, mi, snap);
-                last_ = CounterSet{jc, ju, at, mi};
-            }
+            if (!useRingEvents) EmitCounterDiffs(jc, ju, at, mi, snap);
+            // 事件去重只影响推送，不应吞掉首次采样的连击，也不能让 ring 模式漏算。
+            UpdateCombo(jc, ju, at, mi);
+            last_ = CounterSet{jc, ju, at, mi};
         }
 
         snap.jc = jc; snap.ju = ju; snap.at = at; snap.mi = mi;
@@ -534,10 +534,11 @@ public:
         snap.best_score = best_sticky_;
         // 只用本局已验证的 +0x180 读数；在有效采样之间保持最后一个有效值。
         // 从未验证成功时给 0（游玩标志已确认），不让差值推算冒充权威连击。
-        if (rawActive || combo_disp_valid_) combo_ = combo_disp_last_;
+        // 只在输出时选源，不能用原生值（或占位 0）覆盖计数器兜底的累加状态。
+        const bool useRawCombo = rawActive || combo_disp_valid_;
         snap.raw_combo_valid = combo_disp_valid_;
-        snap.combo = combo_;
-        snap.max_combo = (rawActive || combo_disp_valid_)
+        snap.combo = useRawCombo ? combo_disp_last_ : combo_;
+        snap.max_combo = useRawCombo
             ? combo_disp_max_
             : ((maxCombo > combo_max_) ? maxCombo : combo_max_);
         snap.note_total = noteTotal;
@@ -660,17 +661,21 @@ private:
         emit(ju, last_.ju, JUDGE_JU);
         emit(at, last_.at, JUDGE_AT);
         emit(mi, last_.mi, JUDGE_MI);
+    }
 
-        // —— combo 推断：命中判定增加则累加，MISS 增加则归零 ——
+    void UpdateCombo(uint64_t jc, uint64_t ju, uint64_t at, uint64_t mi) {
+        // 首次 MISS 前，累计命中数就是精确连击，包括建立事件基线时已命中的音符。
+        // MISS 和命中在同一采样间隔内时无法确定顺序，沿用保守的归零策略。
         uint64_t dh = 0;
         if (jc > last_.jc) dh += jc - last_.jc;
         if (ju > last_.ju) dh += ju - last_.ju;
         if (at > last_.at) dh += at - last_.at;
         uint64_t dm = (mi > last_.mi) ? (mi - last_.mi) : 0;
-        if (dm > 0) {
+        if (mi == 0 && last_.mi == 0) {
+            combo_ = (uint32_t)(jc + ju + at);
+        } else if (dm > 0) {
             combo_ = 0;
         } else if (dh > 0) {
-            if (dh > 32) dh = 32;
             combo_ += (uint32_t)dh;
         }
         if (combo_ > combo_max_) combo_max_ = combo_;

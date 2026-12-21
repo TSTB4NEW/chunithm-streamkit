@@ -42,6 +42,11 @@ echo == runtime_state_test ==
 node tests\runtime_state_test.js || exit /b 1
 
 echo.
+echo == combo_test ==
+call :zigbuild tests\bin\combo_test.exe tests\combo_test.cpp src\hook.cpp || exit /b 1
+tests\bin\combo_test.exe || exit /b 1
+
+echo.
 echo == queue_test ==
 call :zigbuild tests\bin\queue_test.exe tests\queue_test.cpp src\app.cpp src\hook.cpp tests\stub_account.cpp || exit /b 1
 tests\bin\queue_test.exe || exit /b 1
